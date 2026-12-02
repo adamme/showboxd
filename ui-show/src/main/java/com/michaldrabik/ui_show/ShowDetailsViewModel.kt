@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.michaldrabik.common.errors.ErrorHelper
 import com.michaldrabik.common.errors.ShowlyError.CoroutineCancellation
 import com.michaldrabik.common.errors.ShowlyError.ResourceNotFoundError
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.UserTraktManager
 import com.michaldrabik.repository.images.ShowImagesProvider
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_base.Logger
 import com.michaldrabik.ui_base.common.sheets.remove_trakt.RemoveTraktBottomSheet
@@ -64,6 +66,7 @@ class ShowDetailsViewModel @Inject constructor(
   private val userManager: UserTraktManager,
   private val seasonsCache: SeasonsCache,
   private val imagesProvider: ShowImagesProvider,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) : ViewModel(),
   ChannelsDelegate by DefaultChannelsDelegate() {
 
@@ -77,6 +80,9 @@ class ShowDetailsViewModel @Inject constructor(
   private val imageState = MutableStateFlow<Image?>(null)
   private val followedState = MutableStateFlow<FollowedState?>(null)
   private val ratingState = MutableStateFlow<RatingState?>(null)
+  private val seriesAverageStarsState = MutableStateFlow<Float?>(null)
+  private val priorityState = MutableStateFlow<MoviePriority?>(null)
+  private val heartedState = MutableStateFlow(false)
   private val translationState = MutableStateFlow<Translation?>(null)
   private val listsCountState = MutableStateFlow(0)
   private val spoilersState = MutableStateFlow<SpoilersSettings?>(null)
@@ -109,6 +115,8 @@ class ShowDetailsViewModel @Inject constructor(
         showState.value = show
         showLoadingState.value = false
         followedState.value = isFollowed
+        priorityState.value = scrobSyncRepository.getShowPriorityForTmdb(show.ids.tmdb.id)
+        heartedState.value = scrobSyncRepository.isHearted(show.ids.tmdb.id, "series")
         ratingState.value = RatingState(rateLoading = false)
         spoilersState.value = settingsRepository.spoilers.getAll()
         metaState.value = ShowDetailsMeta(
@@ -176,10 +184,32 @@ class ShowDetailsViewModel @Inject constructor(
       try {
         ratingState.value = RatingState(rateLoading = true)
         val rating = ratingsCase.loadRating(show)
+        seriesAverageStarsState.value = ratingsCase.loadSeriesAverageStars(show.traktId)
+        heartedState.value = scrobSyncRepository.isHearted(show.ids.tmdb.id, "series")
         ratingState.value =
           RatingState(rateLoading = false, userRating = rating ?: TraktRating.EMPTY)
       } catch (error: Throwable) {
         ratingState.value = RatingState(rateLoading = false)
+        rethrowCancellation(error)
+      }
+    }
+  }
+
+  fun setWatchPriority(priority: MoviePriority) {
+    viewModelScope.launch {
+      try {
+        if (!this@ShowDetailsViewModel::show.isInitialized) return@launch
+        scrobSyncRepository.applyShowPriorityChange(show, priority)
+        priorityState.value = priority
+        val currentFollowed = followedState.value
+        if (priority in listOf(MoviePriority.HIGH, MoviePriority.MEDIUM, MoviePriority.LOW) &&
+          currentFollowed?.isMyShows != true &&
+          currentFollowed?.isWatchlist != true
+        ) {
+          followedState.value = FollowedState.inWatchlist()
+        }
+      } catch (error: Throwable) {
+        Timber.e(error)
         rethrowCancellation(error)
       }
     }
@@ -298,12 +328,21 @@ class ShowDetailsViewModel @Inject constructor(
     super.onCleared()
   }
 
+  private data class RatingPriorityBundle(
+    val rating: RatingState?,
+    val avg: Float?,
+    val priority: MoviePriority?,
+    val hearted: Boolean,
+  )
+
   val uiState = combine(
     showState,
     showLoadingState,
     imageState,
     followedState,
-    ratingState,
+    kotlinx.coroutines.flow.combine(ratingState, seriesAverageStarsState, priorityState, heartedState) { r, avg, p, h ->
+      RatingPriorityBundle(r, avg, p, h)
+    },
     translationState,
     listsCountState,
     metaState,
@@ -314,7 +353,10 @@ class ShowDetailsViewModel @Inject constructor(
       showLoading = s2,
       image = s3,
       followedState = s4,
-      ratingState = s5,
+      ratingState = s5.rating,
+      seriesAverageStars = s5.avg,
+      watchPriority = s5.priority,
+      isHearted = s5.hearted,
       translation = s6,
       listsCount = s7,
       meta = s8,

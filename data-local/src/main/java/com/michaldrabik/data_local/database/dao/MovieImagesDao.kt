@@ -11,6 +11,12 @@ import com.michaldrabik.data_local.sources.MovieImagesLocalDataSource
 @Dao
 interface MovieImagesDao : MovieImagesLocalDataSource {
 
+  @Query("SELECT * FROM movies_images")
+  override suspend fun getAll(): List<MovieImage>
+
+  @Query("SELECT * FROM movies_images WHERE type = :type")
+  override suspend fun getAllByType(type: String): List<MovieImage>
+
   @Query("SELECT * FROM movies_images WHERE id_tmdb = :tmdbId AND type = :type")
   override suspend fun getByMovieId(
     tmdbId: Long,
@@ -30,6 +36,9 @@ interface MovieImagesDao : MovieImagesLocalDataSource {
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   override suspend fun upsert(image: MovieImage)
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  override suspend fun upsertAll(images: List<MovieImage>)
 
   @Query("DELETE FROM movies_images WHERE id_tmdb = :id AND type = :type")
   override suspend fun deleteByMovieId(

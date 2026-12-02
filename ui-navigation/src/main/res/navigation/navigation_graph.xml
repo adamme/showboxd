@@ -74,6 +74,14 @@
     app:popUpToInclusive="true"
     />
 
+  <action
+    android:id="@+id/actionNavigateDiaryMainFragment"
+    app:destination="@id/diaryMainFragment"
+    app:launchSingleTop="true"
+    app:popUpTo="@id/navigationGraph"
+    app:popUpToInclusive="true"
+    />
+
   <fragment
     android:id="@+id/discoverFragment"
     android:name="com.michaldrabik.ui_discover.DiscoverFragment"
@@ -82,6 +90,13 @@
     <action
       android:id="@+id/actionDiscoverFragmentToShowDetailsFragment"
       app:destination="@id/showDetailsFragment"
+      app:enterAnim="@anim/anim_fade_in"
+      app:launchSingleTop="true"
+      app:popExitAnim="@anim/anim_fade_out"
+      />
+    <action
+      android:id="@+id/actionDiscoverFragmentToMovieDetailsFragment"
+      app:destination="@id/movieDetailsFragment"
       app:enterAnim="@anim/anim_fade_in"
       app:launchSingleTop="true"
       app:popExitAnim="@anim/anim_fade_out"
@@ -133,6 +148,13 @@
     <action
       android:id="@+id/actionDiscoverMoviesFragmentToMovieDetailsFragment"
       app:destination="@id/movieDetailsFragment"
+      app:enterAnim="@anim/anim_fade_in"
+      app:launchSingleTop="true"
+      app:popExitAnim="@anim/anim_fade_out"
+      />
+    <action
+      android:id="@+id/actionDiscoverMoviesFragmentToShowDetailsFragment"
+      app:destination="@id/showDetailsFragment"
       app:enterAnim="@anim/anim_fade_in"
       app:launchSingleTop="true"
       app:popExitAnim="@anim/anim_fade_out"
@@ -297,6 +319,46 @@
     <action
       android:id="@+id/actionProgressMoviesFragmentToDateSelection"
       app:destination="@id/dateSelectionDialog"
+      app:launchSingleTop="true"
+      />
+  </fragment>
+
+  <fragment
+    android:id="@+id/diaryMainFragment"
+    android:name="com.michaldrabik.ui_progress_movies.diary.DiaryMainFragment"
+    android:label="fragmentDiaryMain"
+    >
+    <action
+      android:id="@+id/actionDiaryMainFragmentToMovieDetailsFragment"
+      app:destination="@id/movieDetailsFragment"
+      app:enterAnim="@anim/anim_fade_in"
+      app:launchSingleTop="true"
+      app:popExitAnim="@anim/anim_fade_out"
+      />
+    <action
+      android:id="@+id/actionDiaryMainFragmentToShowDetailsFragment"
+      app:destination="@id/showDetailsFragment"
+      app:enterAnim="@anim/anim_fade_in"
+      app:launchSingleTop="true"
+      app:popExitAnim="@anim/anim_fade_out"
+      />
+    <action
+      android:id="@+id/actionDiaryMainFragmentToSettingsFragment"
+      app:destination="@id/settingsFragment"
+      app:enterAnim="@anim/anim_fade_in"
+      app:launchSingleTop="true"
+      app:popExitAnim="@anim/anim_fade_out"
+      />
+    <action
+      android:id="@+id/actionDiaryMainFragmentToTraktSyncFragment"
+      app:destination="@id/traktSyncFragment"
+      app:enterAnim="@anim/anim_fade_in"
+      app:launchSingleTop="true"
+      app:popExitAnim="@anim/anim_fade_out"
+      />
+    <action
+      android:id="@+id/actionDiaryMainFragmentToRating"
+      app:destination="@id/ratingDialog"
       app:launchSingleTop="true"
       />
   </fragment>

@@ -6,7 +6,7 @@ object Config {
   const val TRAKT_VERSION = "2"
   const val TRAKT_BASE_URL = "https://apiz.trakt.tv/"
   const val TRAKT_CLIENT_ID = BuildConfig.TRAKT_CLIENT_ID
-  const val TRAKT_REDIRECT_URL = "showly2://trakt"
+  const val TRAKT_REDIRECT_URL = "showboxd://trakt"
   const val TRAKT_AUTHORIZE_URL =
     "https://trakt.tv/oauth/authorize?response_type=code&client_id=$TRAKT_CLIENT_ID&redirect_uri=$TRAKT_REDIRECT_URL"
   val TRAKT_TOKEN_REFRESH_DURATION: Duration = Duration.ofHours(12)
@@ -19,6 +19,8 @@ object Config {
 
   const val TMDB_BASE_URL = "https://api.themoviedb.org/3/"
   const val TMDB_API_KEY = BuildConfig.TMDB_API_KEY
+  const val OMDB_API_KEY = BuildConfig.OMDB_API_KEY
+  const val DEFAULT_SCROB_URL = BuildConfig.DEFAULT_SCROB_URL
 
   const val AWS_BASE_URL = "https://showly2.s3.eu-west-2.amazonaws.com/"
 
@@ -27,7 +29,6 @@ object Config {
     buildCode: Int,
     androidVersion: Int,
   ): String {
-    // "Showly/3.55.1 (com.michaldrabik.showly; build:1254; Android)"
-    return "Showly/$buildVersion (com.michaldrabik.showly; build:$buildCode; Android $androidVersion)"
+    return "Showboxd/$buildVersion (com.showboxd.app; build:$buildCode; Android $androidVersion)"
   }
 }

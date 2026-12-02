@@ -84,7 +84,7 @@ class BackupExportViewModel @Inject constructor(
    * @return A [Result] object containing the parsed [BackupScheme] on success, or an [Error] on failure.
    */
   fun validateExportData(jsonInput: String): Result<BackupScheme> {
-    val jsonError = Error("Failed to validate export file. Please try again or contact us if this keeps happening.")
+    val jsonError = Error("Failed to validate export file. Please try again.")
     return createBackupSchemeFromJsonUseCase(jsonInput).fold(
       onSuccess = {
         if (it != null) {

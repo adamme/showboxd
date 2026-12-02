@@ -50,6 +50,8 @@ class ShowContextMenuBottomSheet : ContextMenuBottomSheet() {
     with(binding) {
       contextMenuItemMoveToMyButton.text = getString(R.string.textMoveToMyShows)
       contextMenuItemRemoveFromMyButton.text = getString(R.string.textRemoveFromMyShows)
+      contextMenuItemMoveToHiddenButton.text = getString(R.string.textDropShow)
+      contextMenuItemRemoveFromHiddenButton.text = getString(R.string.textUndropShow)
 
       contextMenuItemMoveToMyButton.onClick { viewModel.moveToMyShows() }
       contextMenuItemRemoveFromMyButton.onClick { viewModel.removeFromMyShows() }
@@ -133,7 +135,7 @@ class ShowContextMenuBottomSheet : ContextMenuBottomSheet() {
       if (!item.isInCollection()) {
         contextMenuItemMoveToMyButton.text = getString(R.string.textAddToMyShows)
         contextMenuItemMoveToWatchlistButton.text = getString(R.string.textAddToWatchlist)
-        contextMenuItemMoveToHiddenButton.text = getString(R.string.textHide)
+        contextMenuItemMoveToHiddenButton.text = getString(R.string.textDropShow)
       }
     }
   }

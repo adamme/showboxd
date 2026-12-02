@@ -75,6 +75,15 @@ class SeasonView : FrameLayout {
       seasonViewTitle.setTextColor(color)
       seasonViewProgressText.setTextColor(color)
       ImageViewCompat.setImageTintList(seasonViewArrow, ColorStateList.valueOf(color))
+
+      val userRating = item.userRating.userRating
+      if (userRating != null) {
+        seasonViewUserRating.visibility = android.view.View.VISIBLE
+        seasonViewUserRating.text =
+          com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet.formatStars(userRating.rating)
+      } else {
+        seasonViewUserRating.visibility = android.view.View.GONE
+      }
     }
   }
 
@@ -83,6 +92,8 @@ class SeasonView : FrameLayout {
       seasonViewTitle.text = ""
       seasonViewProgress.progress = 0
       seasonViewProgress.max = 0
+      seasonViewUserRating.text = ""
+      seasonViewUserRating.visibility = android.view.View.GONE
       seasonViewCheckbox.setOnCheckedChangeListener(null)
     }
   }

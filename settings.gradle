@@ -1,4 +1,4 @@
-rootProject.name = 'Showly 2.0'
+rootProject.name = 'Showboxd'
 include ':app'
 include ':common'
 include ':common-test'

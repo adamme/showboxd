@@ -148,7 +148,6 @@ class ShowDetailsFragment : BaseFragment<ShowDetailsViewModel>(R.layout.fragment
         onAddWatchlistClickListener = { viewModel.addWatchlistShow() }
         onRemoveClickListener = { viewModel.removeFromFollowed() }
       }
-      showDetailsManageListsLabel.onClick { openListsDialog() }
       showDetailsHideLabel.onClick { viewModel.addHiddenShow() }
       showDetailsTitle.onClick {
         requireContext().copyToClipboard(showDetailsTitle.text.toString())
@@ -185,6 +184,8 @@ class ShowDetailsFragment : BaseFragment<ShowDetailsViewModel>(R.layout.fragment
     }
   }
 
+  private var isSyncingPriorityChips = false
+
   private fun render(uiState: ShowDetailsUiState) {
     uiState.run {
       with(binding) {
@@ -209,10 +210,6 @@ class ShowDetailsFragment : BaseFragment<ShowDetailsViewModel>(R.layout.fragment
             alpha = if (isEnabled) 1.0F else 0.35F
             onClick { openShareSheet(show) }
           }
-          showDetailsActions.commentsChip.onClick {
-            val bundle = CommentsFragment.createBundle(show)
-            navigateToSafe(R.id.actionShowDetailsFragmentToComments, bundle)
-          }
           showDetailsAddButton.isEnabled = true
         }
         showLoading?.let {
@@ -228,17 +225,9 @@ class ShowDetailsFragment : BaseFragment<ShowDetailsViewModel>(R.layout.fragment
           }
           showDetailsHideLabel.visibleIf(!it.isHidden)
         }
-        listsCount?.let {
-          val text =
-            if (it > 0) {
-              getString(R.string.textShowManageListsCount, it)
-            } else {
-              getString(R.string.textShowManageLists)
-            }
-          showDetailsManageListsLabel.text = text
-        }
         image?.let { renderImage(it) }
-        ratingState?.let { renderRating(it) }
+        ratingState?.let { renderRating(it, seriesAverageStars, isHearted) }
+        watchPriority?.let { renderWatchPriority(it) }
       }
     }
   }
@@ -315,19 +304,62 @@ class ShowDetailsFragment : BaseFragment<ShowDetailsViewModel>(R.layout.fragment
     binding.showDetailsExtraInfo.text = extraInfoText
   }
 
-  private fun renderRating(rating: RatingState) {
+  private fun renderRating(
+    rating: RatingState,
+    seriesAverageStars: Float? = null,
+    isHearted: Boolean = false,
+  ) {
     with(binding.showDetailsActions.rateChip) {
       isEnabled = rating.rateLoading == false
       alpha = if (isEnabled) 1.0F else 0.35F
 
-      text = if (rating.hasRating()) {
-        "${rating.userRating?.rating} / 10"
-      } else {
-        getString(R.string.textRate)
+      val heartSuffix = if (isHearted) "  ♥" else ""
+      val avgSuffix = seriesAverageStars?.let {
+        "Series ★${String.format(java.util.Locale.US, "%.1f", it)}"
+      }
+      text = when {
+        rating.hasRating() && avgSuffix != null -> {
+          val userStr = com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
+            .formatStars(rating.userRating?.rating ?: 0)
+          "Rated $userStr · $avgSuffix$heartSuffix"
+        }
+        rating.hasRating() -> {
+          val userStr = com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
+            .formatStars(rating.userRating?.rating ?: 0)
+          "Rated $userStr$heartSuffix"
+        }
+        avgSuffix != null -> "${getString(R.string.textRate)} · $avgSuffix$heartSuffix"
+        else -> "${getString(R.string.textRate)}$heartSuffix"
       }
 
       onClick {
         openRateDialog()
+      }
+    }
+  }
+
+  private fun renderWatchPriority(priority: com.michaldrabik.data_remote.scrob.model.MoviePriority) {
+    val prioHigh = com.michaldrabik.data_remote.scrob.model.MoviePriority.HIGH
+    val prioMedium = com.michaldrabik.data_remote.scrob.model.MoviePriority.MEDIUM
+    val prioLow = com.michaldrabik.data_remote.scrob.model.MoviePriority.LOW
+    val prioNone = com.michaldrabik.data_remote.scrob.model.MoviePriority.UNPRIORITIZED
+
+    with(binding) {
+      chipDetailsPrioHigh.isChecked = priority == prioHigh
+      chipDetailsPrioMedium.isChecked = priority == prioMedium
+      chipDetailsPrioLow.isChecked = priority == prioLow
+
+      chipDetailsPrioHigh.setOnClickListener {
+        val next = if (priority == prioHigh) prioNone else prioHigh
+        viewModel.setWatchPriority(next)
+      }
+      chipDetailsPrioMedium.setOnClickListener {
+        val next = if (priority == prioMedium) prioNone else prioMedium
+        viewModel.setWatchPriority(next)
+      }
+      chipDetailsPrioLow.setOnClickListener {
+        val next = if (priority == prioLow) prioNone else prioLow
+        viewModel.setWatchPriority(next)
       }
     }
   }
@@ -387,12 +419,18 @@ class ShowDetailsFragment : BaseFragment<ShowDetailsViewModel>(R.layout.fragment
   }
 
   private fun openShareSheet(show: Show) {
+    val links = buildList {
+      if (show.ids.imdb.id.isNotBlank()) add("https://www.imdb.com/title/${show.ids.imdb.id}")
+      if (show.ids.tmdb.id > 0L) add("https://www.themoviedb.org/tv/${show.ids.tmdb.id}")
+      if (show.traktId > 0L && show.ids.slug.id.isNotBlank() && !show.ids.slug.id.startsWith("scrob-")) {
+        add("https://trakt.tv/shows/${show.ids.slug.id}")
+      }
+    }
     val intent = Intent().apply {
-      val text = "${show.title}:" +
-        "\n" +
-        "https://www.imdb.com/title/${show.ids.imdb.id}" +
-        "\n" +
-        "https://trakt.tv/shows/${show.ids.slug.id}"
+      val text = buildString {
+        append("${show.title}:")
+        links.forEach { append("\n$it") }
+      }
       action = Intent.ACTION_SEND
       putExtra(Intent.EXTRA_TEXT, text)
       type = "text/plain"
@@ -415,36 +453,7 @@ class ShowDetailsFragment : BaseFragment<ShowDetailsViewModel>(R.layout.fragment
     navigateToSafe(R.id.actionShowDetailsFragmentToRating, bundle)
   }
 
-  private fun openListsDialog() {
-    if (findNavControl()?.currentDestination?.id != R.id.showDetailsFragment) {
-      return
-    }
-    setFragmentResultListener(REQUEST_MANAGE_LISTS) { _, _ -> viewModel.loadListsCount() }
-    val bundle = bundleOf(
-      ARG_ID to showId.id,
-      ARG_TYPE to Mode.SHOWS.type,
-    )
-    navigateToSafe(R.id.actionShowDetailsFragmentToManageLists, bundle)
-  }
-
-  fun showStreamingsView(animate: Boolean) {
-    with(binding) {
-      if (!animate) {
-        showDetailsStreamingsFragment.visible()
-        return
-      }
-      val animation = ConstraintSet().apply {
-        clone(showDetailsMainContent)
-        setVisibility(showDetailsStreamingsFragment.id, View.VISIBLE)
-      }
-      val transition = AutoTransition().apply {
-        interpolator = DecelerateInterpolator(1.5F)
-        duration = 200
-      }
-      TransitionManager.beginDelayedTransition(showDetailsMainContent, transition)
-      animation.applyTo(showDetailsMainContent)
-    }
-  }
+  fun showStreamingsView(animate: Boolean) = Unit
 
   override fun setupBackPressed() {
     val dispatcher = requireActivity().onBackPressedDispatcher

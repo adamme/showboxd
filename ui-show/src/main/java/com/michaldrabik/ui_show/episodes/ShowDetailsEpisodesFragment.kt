@@ -165,7 +165,7 @@ class ShowDetailsEpisodesFragment :
               },
           )
 
-          renderSeasonRating(season)
+          renderSeasonRating(season, seriesAverageStars)
         }
         episodes?.let {
           episodesAdapter?.setItems(it)
@@ -177,7 +177,10 @@ class ShowDetailsEpisodesFragment :
     }
   }
 
-  private fun renderSeasonRating(season: SeasonListItem) {
+  private fun renderSeasonRating(
+    season: SeasonListItem,
+    seriesAverageStars: Float? = null,
+  ) {
     with(binding) {
       val seasonRating = season.season.rating
       episodesStarIcon.visibleIf(seasonRating > 0F)
@@ -202,11 +205,15 @@ class ShowDetailsEpisodesFragment :
       val ratingState = season.userRating
       episodesSeasonRateButton.visibleIf(ratingState.userRating == null)
       episodesSeasonMyStarIcon.visibleIf(ratingState.userRating != null)
-      episodesSeasonMyRating.visibleIf(ratingState.userRating != null)
-      ratingState.userRating?.let {
-        episodesSeasonMyStarIcon.isEnabled = true
-        episodesSeasonMyRating.text = String.format(Locale.ENGLISH, "%d", it.rating)
+      val avgLabel = seriesAverageStars?.let {
+        "Series ★${String.format(Locale.US, "%.1f", it)}"
       }
+      episodesSeasonMyRating.visibleIf(ratingState.userRating != null || avgLabel != null)
+      val seasonUserRatingText = ratingState.userRating?.let {
+        episodesSeasonMyStarIcon.isEnabled = true
+        com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet.formatStars(it.rating)
+      }
+      episodesSeasonMyRating.text = listOfNotNull(seasonUserRatingText, avgLabel).joinToString(" · ")
     }
   }
 

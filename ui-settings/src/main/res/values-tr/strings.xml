@@ -11,7 +11,7 @@
   <string name="textSettingsTraktAuthorizeSummarySignOut">Giriş yapıldı. Çıkış yapmak için tıklayın.</string>
   <string name="textSettingsTraktAuthorizeSummarySignOutUser">%1$s olarak giriş yapıldı.\nÇıkış yapmak için tıklayın.</string>
   <string name="textSettingsTraktSyncTitle">Trakt.tv Eşitlemesi</string>
-  <string name="textSettingsTraktSyncSummary">Trakt.tv ve Showly arasında verileri eşitleyin.</string>
+  <string name="textSettingsTraktSyncSummary">Trakt.tv ve Showboxd arasında verileri eşitleyin.</string>
   <string name="textSettingsTraktQuickSyncTitle">Trakt.tv Anlık Karşıya Yükleme</string>
   <string name="textSettingsTraktQuickSyncSummary">Verileri, uygulamaya ekledikten sonra anında Trakt.tv hizmetine yükleyin.</string>
   <string name="textSettingsTraktQuickRemoveTitle">Trakt.tv Verisini Sil</string>
@@ -44,7 +44,7 @@
   <string name="textSettingsContactDevsTitle">Geliştiriciler İle İletişime Geç</string>
   <string name="textSettingsContactDevsSummary">Bir sorununuz mu var? Bize e-posta göndermek için dokunun (showlyapp@gmail.com).</string>
   <string name="textSettingsRateAppTitle">Geri Bildirim Gönder</string>
-  <string name="textSettingsRateAppSummary">Showly uygulamasından keyif alıyor musunuz? PlayStore\'da yorum yapabilirsiniz. Teşekkürler!</string>
+  <string name="textSettingsRateAppSummary">Showboxd uygulamasından keyif alıyor musunuz? PlayStore\'da yorum yapabilirsiniz. Teşekkürler!</string>
   <string name="textSettingsDeleteCacheTitle">Görüntü Önbelleğini Temizle</string>
   <string name="textSettingsDeleteCacheSummary">Yerel görüntü önbelleğini temizlemek için dokunun. Bu, dizi görüntülerinin doğru yüklenmediğinde yardımcı olabilir.</string>
   <string name="textSettingsQuickSyncConfirmationTitle">Otomatik Eşitlemeyi Devre Dışı Bırak</string>

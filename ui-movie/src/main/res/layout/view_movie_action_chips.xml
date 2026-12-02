@@ -1,60 +1,109 @@
 <?xml version="1.0" encoding="utf-8"?>
-<HorizontalScrollView
+<LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
   android:layout_width="match_parent"
   android:layout_height="wrap_content"
-  android:clipToPadding="false"
-  android:overScrollMode="never"
-  android:paddingStart="@dimen/screenMarginHorizontal"
-  android:paddingEnd="@dimen/screenMarginHorizontal"
-  android:scrollbars="none"
+  android:orientation="vertical"
+  android:paddingHorizontal="@dimen/screenMarginHorizontal"
   >
 
-  <com.google.android.material.chip.ChipGroup
-    android:id="@+id/chipsLayout"
+  <com.google.android.material.button.MaterialButton
+    android:id="@+id/rateChip"
+    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
     android:layout_width="wrap_content"
+    android:layout_height="42dp"
+    android:insetTop="0dp"
+    android:insetBottom="0dp"
+    android:minWidth="124dp"
+    android:paddingStart="20dp"
+    android:paddingEnd="22dp"
+    android:text="@string/textMovieRate"
+    android:textAllCaps="false"
+    android:textColor="@color/showboxd_chip_checked_text"
+    android:textSize="16sp"
+    android:textStyle="bold"
+    app:backgroundTint="@color/showboxd_chip_checked_bg"
+    app:cornerRadius="21dp"
+    app:icon="@drawable/ic_star"
+    app:iconGravity="textStart"
+    app:iconPadding="8dp"
+    app:iconSize="20dp"
+    app:iconTint="#FBBF24"
+    app:strokeColor="@color/showboxd_chip_checked_stroke"
+    app:strokeWidth="1dp"
+    tools:text="Rate"
+    />
+
+  <LinearLayout
+    android:id="@+id/detailsPriorityRow"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    app:selectionRequired="false"
-    app:singleLine="true"
-    app:singleSelection="true"
+    android:layout_marginTop="10dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
     >
 
-    <com.google.android.material.chip.Chip
-      android:id="@+id/rateChip"
-      style="@style/ShowlyChip.Button"
-      android:text="@string/textMovieRate"
-      app:chipIcon="@drawable/ic_star"
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="10dp"
+      android:text="Watch Priority"
+      android:textColor="?android:attr/textColorSecondary"
+      android:textSize="12.5sp"
+      android:textStyle="bold"
       />
 
-    <com.google.android.material.chip.Chip
-      android:id="@+id/commentsChip"
-      style="@style/ShowlyChip.Button"
-      android:text="@string/textMovieComments2"
-      app:chipIcon="@drawable/ic_comment"
-      />
+    <com.google.android.material.chip.ChipGroup
+      android:id="@+id/detailsPriorityChips"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      app:chipSpacingHorizontal="6dp"
+      app:selectionRequired="false"
+      app:singleLine="true"
+      app:singleSelection="true"
+      >
 
-    <com.google.android.material.chip.Chip
-      android:id="@+id/trailerChip"
-      style="@style/ShowlyChip.Button"
-      android:text="@string/textMovieTrailer"
-      app:chipIcon="@drawable/ic_play"
-      />
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipDetailsPrioHigh"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="High"
+        android:textColor="@color/selector_prio_high_text"
+        app:chipBackgroundColor="@color/selector_prio_high_bg"
+        app:chipStrokeColor="@color/selector_prio_high_stroke"
+        app:chipStrokeWidth="1dp"
+        />
 
-    <com.google.android.material.chip.Chip
-      android:id="@+id/linksChip"
-      style="@style/ShowlyChip.Button"
-      android:text="@string/textLink"
-      app:chipIcon="@drawable/ic_link"
-      />
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipDetailsPrioMedium"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Medium"
+        android:textColor="@color/selector_prio_medium_text"
+        app:chipBackgroundColor="@color/selector_prio_medium_bg"
+        app:chipStrokeColor="@color/selector_prio_medium_stroke"
+        app:chipStrokeWidth="1dp"
+        />
 
-    <com.google.android.material.chip.Chip
-      android:id="@+id/shareChip"
-      style="@style/ShowlyChip.Button"
-      android:text="@string/textShare"
-      app:chipIcon="@drawable/ic_share"
-      />
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipDetailsPrioLow"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Low"
+        android:textColor="@color/selector_prio_low_text"
+        app:chipBackgroundColor="@color/selector_prio_low_bg"
+        app:chipStrokeColor="@color/selector_prio_low_stroke"
+        app:chipStrokeWidth="1dp"
+        />
 
-  </com.google.android.material.chip.ChipGroup>
+    </com.google.android.material.chip.ChipGroup>
 
-</HorizontalScrollView>
+  </LinearLayout>
+
+</LinearLayout>

@@ -28,6 +28,11 @@ abstract class BaseActivity : AppCompatActivity() {
 
   protected abstract fun handleSearchWidgetClick(bundle: Bundle?)
 
+  protected open fun onBeforeShowMovieNotificationNavigate(
+    isShow: Boolean,
+    openBrowse: Boolean,
+  ) = Unit
+
   fun handleNotification(
     extras: Bundle?,
     action: () -> Unit = {},
@@ -40,6 +45,7 @@ abstract class BaseActivity : AppCompatActivity() {
     actionKeys.forEach {
       if (extras.containsKey(it)) {
         handleShowMovieExtra(extras, it, action)
+        return
       }
     }
   }
@@ -50,7 +56,9 @@ abstract class BaseActivity : AppCompatActivity() {
     key: String,
     action: () -> Unit,
   ) {
-    val itemId = extras.getString(key)?.toLong() ?: -1
+    val itemId = extras.getString(key)?.toLongOrNull() ?: return
+    if (itemId == 0L || itemId == -1L) return
+    val openBrowse = extras.getBoolean("EXTRA_OPEN_BROWSE", false)
     val bundle = Bundle().apply {
       putLong(ARG_SHOW_ID, itemId)
       putLong(ARG_MOVIE_ID, itemId)
@@ -59,6 +67,7 @@ abstract class BaseActivity : AppCompatActivity() {
     findNavHostFragment()?.findNavController()?.run {
       try {
         val isShow = key in arrayOf(EXTRA_SHOW_ID, FcmExtra.SHOW_ID.key)
+        onBeforeShowMovieNotificationNavigate(isShow = isShow, openBrowse = openBrowse)
         if (isShow) {
           navigate(R.id.actionNavigateShowDetailsFragment, bundle)
         } else {
@@ -76,7 +85,7 @@ abstract class BaseActivity : AppCompatActivity() {
     findNavHostFragment()?.findNavController()?.currentDestination?.id?.let {
       val navHost = supportFragmentManager.findFragmentById(R.id.navigationHost)
       navHost?.childFragmentManager?.primaryNavigationFragment?.let {
-        if (authData.toString().startsWith("showly2://trakt")) {
+        if (authData.toString().startsWith("showboxd://trakt")) {
           (it as? OnTraktAuthorizeListener)?.onAuthorizationResult(authData)
         }
       }

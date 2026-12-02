@@ -4,13 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
 import com.michaldrabik.common.Config
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.repository.TranslationsRepository
 import com.michaldrabik.repository.UserTraktManager
 import com.michaldrabik.repository.images.ShowImagesProvider
 import com.michaldrabik.repository.settings.SettingsRepository
+import com.michaldrabik.ui_base.scrob.ScrobSyncWorker
 import com.michaldrabik.ui_base.trakt.TraktSyncWorker
 import com.michaldrabik.ui_base.utilities.events.Event
 import com.michaldrabik.ui_base.utilities.extensions.SUBSCRIBE_STOP_TIMEOUT
+import com.michaldrabik.ui_base.utilities.extensions.combine
 import com.michaldrabik.ui_base.utilities.extensions.findReplace
 import com.michaldrabik.ui_base.viewmodel.ChannelsDelegate
 import com.michaldrabik.ui_base.viewmodel.DefaultChannelsDelegate
@@ -30,7 +33,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,6 +47,7 @@ class ProgressViewModel @Inject constructor(
   private val filtersCase: ProgressFiltersCase,
   private val imagesProvider: ShowImagesProvider,
   private val userTraktManager: UserTraktManager,
+  private val scrobConfig: ScrobConfigProvider,
   private val workManager: WorkManager,
   private val translationsRepository: TranslationsRepository,
   private val settingsRepository: SettingsRepository,
@@ -56,6 +59,8 @@ class ProgressViewModel @Inject constructor(
   private val itemsState = MutableStateFlow<List<ProgressListItem>?>(null)
   private val loadingState = MutableStateFlow(false)
   private val overscrollState = MutableStateFlow(false)
+  private val scrobConfiguredState = MutableStateFlow(scrobConfig.isScrobConfigured)
+  private val traktAuthorizedState = MutableStateFlow(userTraktManager.isAuthorized())
   private val scrollState = MutableStateFlow(Event(false))
   private val sortOrderState = MutableStateFlow<Event<Triple<SortOrder, SortType, Boolean>>?>(null)
 
@@ -80,11 +85,16 @@ class ProgressViewModel @Inject constructor(
     loadItemsJob = viewModelScope.launch {
       loadingState.value = true
 
+      val hasScrob = scrobConfig.isScrobConfigured
+      val hasTrakt = userTraktManager.isAuthorized()
+      scrobConfiguredState.value = hasScrob
+      traktAuthorizedState.value = hasTrakt
+
       val items = itemsCase.loadItems(searchQuery ?: "")
       itemsState.value = items
       loadingState.value = false
       scrollState.value = Event(resetScroll)
-      overscrollState.value = userTraktManager.isAuthorized() && items.isNotEmpty()
+      overscrollState.value = (hasTrakt || hasScrob) && items.isNotEmpty()
 
       eventChannel.send(RequestWidgetsUpdate)
     }
@@ -167,12 +177,17 @@ class ProgressViewModel @Inject constructor(
   }
 
   fun startTraktSync() {
-    TraktSyncWorker.scheduleOneOff(
-      workManager,
-      isImport = true,
-      isExport = true,
-      isSilent = false,
-    )
+    if (scrobConfig.isScrobConfigured) {
+      ScrobSyncWorker.scheduleOneOff(workManager)
+    }
+    if (userTraktManager.isAuthorized()) {
+      TraktSyncWorker.scheduleOneOff(
+        workManager,
+        isImport = true,
+        isExport = true,
+        isSilent = false,
+      )
+    }
   }
 
   private fun updateItem(newItem: ProgressListItem) {
@@ -190,13 +205,17 @@ class ProgressViewModel @Inject constructor(
     sortOrderState,
     loadingState,
     overscrollState,
-  ) { s1, s2, s3, s4, s5 ->
+    scrobConfiguredState,
+    traktAuthorizedState,
+  ) { s1, s2, s3, s4, s5, s6, s7 ->
     ProgressUiState(
       items = s1,
       scrollReset = s2,
       sortOrder = s3,
       isLoading = s4,
       isOverScrollEnabled = s5,
+      isScrobConfigured = s6,
+      isTraktAuthorized = s7,
     )
   }.stateIn(
     scope = viewModelScope,

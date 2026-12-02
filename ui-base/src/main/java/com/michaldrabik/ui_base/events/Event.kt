@@ -31,3 +31,5 @@ object TraktListQuickSyncSuccess : Event()
 data class ShowsMoviesSyncComplete(
   val count: Int,
 ) : Event()
+
+data object ScrobSyncComplete : Event()

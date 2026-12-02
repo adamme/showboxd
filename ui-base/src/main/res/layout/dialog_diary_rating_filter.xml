@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical"
+  android:padding="16dp"
+  >
+
+  <TextView
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:text="Filter by Rating"
+    android:textColor="?android:attr/textColorPrimary"
+    android:textSize="16sp"
+    android:textStyle="bold"
+    />
+
+  <com.google.android.material.chip.ChipGroup
+    android:id="@+id/ratingFilterModeChips"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="10dp"
+    app:chipSpacingHorizontal="6dp"
+    app:selectionRequired="true"
+    app:singleLine="true"
+    app:singleSelection="true"
+    >
+
+    <com.google.android.material.chip.Chip
+      android:id="@+id/chipRatingModeExact"
+      style="@style/Widget.Showboxd.Chip.Choice"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:checked="true"
+      android:text="Exact"
+      />
+
+    <com.google.android.material.chip.Chip
+      android:id="@+id/chipRatingModeAtLeast"
+      style="@style/Widget.Showboxd.Chip.Choice"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="At least (≥)"
+      />
+
+  </com.google.android.material.chip.ChipGroup>
+
+  <GridLayout
+    android:id="@+id/ratingStarsGrid"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="10dp"
+    android:columnCount="2"
+    android:useDefaultMargins="false"
+    />
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="10dp"
+    android:orientation="horizontal"
+    >
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/ratingFilterUnratedBtn"
+      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+      android:layout_width="0dp"
+      android:layout_height="38dp"
+      android:layout_marginEnd="6dp"
+      android:layout_weight="1"
+      android:insetTop="0dp"
+      android:insetBottom="0dp"
+      android:text="Unrated"
+      android:textAllCaps="false"
+      android:textColor="?android:attr/textColorPrimary"
+      android:textSize="12.5sp"
+      app:backgroundTint="@color/showboxd_chip_unchecked_bg"
+      app:cornerRadius="10dp"
+      app:strokeColor="@color/showboxd_chip_unchecked_stroke"
+      app:strokeWidth="1dp"
+      />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/ratingFilterAnyBtn"
+      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+      android:layout_width="0dp"
+      android:layout_height="38dp"
+      android:layout_marginStart="6dp"
+      android:layout_weight="1"
+      android:insetTop="0dp"
+      android:insetBottom="0dp"
+      android:text="Any Rating"
+      android:textAllCaps="false"
+      android:textColor="?android:attr/textColorPrimary"
+      android:textSize="12.5sp"
+      app:backgroundTint="@color/showboxd_chip_unchecked_bg"
+      app:cornerRadius="10dp"
+      app:strokeColor="@color/showboxd_chip_unchecked_stroke"
+      app:strokeWidth="1dp"
+      />
+
+  </LinearLayout>
+
+</LinearLayout>

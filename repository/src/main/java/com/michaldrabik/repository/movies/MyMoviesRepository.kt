@@ -1,21 +1,31 @@
 package com.michaldrabik.repository.movies
 
+import com.michaldrabik.common.extensions.nowUtc
 import com.michaldrabik.common.extensions.nowUtcMillis
 import com.michaldrabik.common.extensions.toMillis
 import com.michaldrabik.common.extensions.toUtcZone
 import com.michaldrabik.data_local.LocalDataSource
 import com.michaldrabik.data_local.database.model.MyMovie
 import com.michaldrabik.data_local.utilities.TransactionsProvider
+import com.michaldrabik.data_remote.RemoteDataSource
 import com.michaldrabik.repository.mappers.Mappers
 import com.michaldrabik.ui_model.IdTrakt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import timber.log.Timber
 import java.time.ZonedDateTime
 import javax.inject.Inject
 
 class MyMoviesRepository @Inject constructor(
   private val localSource: LocalDataSource,
+  private val remoteSource: RemoteDataSource,
   private val transactions: TransactionsProvider,
   private val mappers: Mappers,
 ) {
+
+  private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   suspend fun load(id: IdTrakt) =
     localSource.myMovies.getById(id.id)?.let {
@@ -43,20 +53,45 @@ class MyMoviesRepository @Inject constructor(
     id: IdTrakt,
     customDate: ZonedDateTime?,
   ) {
+    val watchedZdt = customDate?.toUtcZone() ?: nowUtc()
     val movie = MyMovie.fromTraktId(
       traktId = id.id,
-      timestamp = customDate?.toUtcZone()?.toMillis() ?: nowUtcMillis(),
+      timestamp = watchedZdt.toMillis(),
     )
     transactions.withTransaction {
       with(localSource) {
+        myMovies.deleteById(id.id)
         myMovies.insert(listOf(movie))
         watchlistMovies.deleteById(id.id)
         archiveMovies.deleteById(id.id)
       }
     }
+    val tmdbId = localSource.movies.getById(id.id)?.idTmdb ?: 0L
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      val watchedIso = watchedZdt.toInstant().toString()
+      bgScope.launch {
+        runCatching {
+          remoteSource.scrob.postHistory(
+            tmdbId = tmdbId,
+            mediaType = "movie",
+            watchedAtIso = watchedIso,
+          )
+        }.onFailure { Timber.w(it, "Failed to push watched movie to Scrob") }
+      }
+    }
   }
 
-  suspend fun delete(id: IdTrakt) = localSource.myMovies.deleteById(id.id)
+  suspend fun delete(id: IdTrakt) {
+    val tmdbId = localSource.movies.getById(id.id)?.idTmdb ?: 0L
+    localSource.myMovies.deleteById(id.id)
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      bgScope.launch {
+        runCatching {
+          remoteSource.scrob.deleteHistoryItem(tmdbId = tmdbId, mediaType = "movie")
+        }.onFailure { Timber.w(it, "Failed to push unwatched movie to Scrob") }
+      }
+    }
+  }
 
   suspend fun exists(id: IdTrakt) = localSource.myMovies.checkExists(id.id)
 }

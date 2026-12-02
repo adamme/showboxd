@@ -11,7 +11,7 @@
   <string name="textSettingsTraktAuthorizeSummarySignOut">Has iniciado sesión. Haz clic para cerrarla.</string>
   <string name="textSettingsTraktAuthorizeSummarySignOutUser">Registrado/a como %1$s. Haz clic para cerrar sesión.</string>
   <string name="textSettingsTraktSyncTitle">Sincronizar Trakt.tv</string>
-  <string name="textSettingsTraktSyncSummary">Sincronizar datos entre Trakt.tv y Showly.</string>
+  <string name="textSettingsTraktSyncSummary">Sincronizar datos entre Trakt.tv y Showboxd.</string>
   <string name="textSettingsTraktQuickSyncTitle">Subida Instantánea Trakt.tv</string>
   <string name="textSettingsTraktQuickSyncSummary">Sube datos instantáneamente a Trakt.tv después de añadirlos en la aplicación.</string>
   <string name="textSettingsTraktQuickRemoveTitle">Eliminar Datos de Trakt.tv</string>
@@ -44,7 +44,7 @@
   <string name="textSettingsContactDevsTitle">Contactar Desarrolladores</string>
   <string name="textSettingsContactDevsSummary">¿Tienes algún problema? Haz clic aquí para enviar un correo electrónico (showlyapp@gmail.com).</string>
   <string name="textSettingsRateAppTitle">Dar Opinion</string>
-  <string name="textSettingsRateAppSummary">¿Disfrutando de Showly? Escribe una reseña en PlayStore. ¡Gracias!</string>
+  <string name="textSettingsRateAppSummary">¿Disfrutando de Showboxd? Escribe una reseña en PlayStore. ¡Gracias!</string>
   <string name="textSettingsDeleteCacheTitle">Borrar caché de imágenes</string>
   <string name="textSettingsDeleteCacheSummary">Haz clic para borrar la caché de imágenes locales. Esto puede ayudar si las imágenes de las series no se cargan correctamente.</string>
   <string name="textSettingsQuickSyncConfirmationTitle">Deshabilitar la Sincronización Automática</string>

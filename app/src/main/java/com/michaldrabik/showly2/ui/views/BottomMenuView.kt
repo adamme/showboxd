@@ -88,7 +88,7 @@ class BottomMenuView : FrameLayout {
         }
         with(binding) {
           if (isModeMenu) {
-            if (ev.x > screenWidth / 2) {
+            if (ev.x > screenWidth / 2f) {
               bottomMenuModeShows.setTextColor(itemIdleColor)
               bottomMenuModeMovies.setTextColor(itemSelectedColor)
             } else {
@@ -102,10 +102,8 @@ class BottomMenuView : FrameLayout {
         if (isModeMenu) {
           hideModeMenu()
           isModeMenu = false
-          when {
-            ev.x > screenWidth / 2 -> onModeSelected?.invoke(Mode.MOVIES)
-            else -> onModeSelected?.invoke(Mode.SHOWS)
-          }
+          val mode = if (ev.x > screenWidth / 2f) Mode.MOVIES else Mode.SHOWS
+          onModeSelected?.invoke(mode)
         }
       }
     }

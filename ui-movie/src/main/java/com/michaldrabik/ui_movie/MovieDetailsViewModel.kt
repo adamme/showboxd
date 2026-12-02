@@ -8,8 +8,10 @@ import com.michaldrabik.common.errors.ShowlyError.ResourceNotFoundError
 import com.michaldrabik.common.extensions.dateFromMillis
 import com.michaldrabik.common.extensions.nowUtc
 import com.michaldrabik.common.extensions.toUtcZone
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.UserTraktManager
 import com.michaldrabik.repository.images.MovieImagesProvider
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_base.Logger
 import com.michaldrabik.ui_base.dates.DateFormatProvider
@@ -68,6 +70,7 @@ class MovieDetailsViewModel @Inject constructor(
   private val imagesProvider: MovieImagesProvider,
   private val dateFormatProvider: DateFormatProvider,
   private val announcementManager: AnnouncementManager,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) : ViewModel(),
   ChannelsDelegate by DefaultChannelsDelegate() {
 
@@ -78,6 +81,8 @@ class MovieDetailsViewModel @Inject constructor(
   private val imageState = MutableStateFlow<Image?>(null)
   private val followedState = MutableStateFlow<FollowedState?>(null)
   private val ratingState = MutableStateFlow<RatingState?>(null)
+  private val priorityState = MutableStateFlow<MoviePriority?>(null)
+  private val heartedState = MutableStateFlow(false)
   private val translationState = MutableStateFlow<Translation?>(null)
   private val metaState = MutableStateFlow<MovieDetailsMeta?>(null)
   private val spoilersState = MutableStateFlow<SpoilersSettings?>(null)
@@ -112,6 +117,8 @@ class MovieDetailsViewModel @Inject constructor(
         movieState.value = movie
         movieLoadingState.value = false
         followedState.value = isFollowed
+        priorityState.value = scrobSyncRepository.getPriorityForTmdb(movie.ids.tmdb.id)
+        heartedState.value = scrobSyncRepository.isHearted(movie.ids.tmdb.id, "movie")
         ratingState.value = RatingState(rateLoading = false)
         spoilersState.value = settingsRepository.spoilers.getAll()
         metaState.value = MovieDetailsMeta(
@@ -188,10 +195,30 @@ class MovieDetailsViewModel @Inject constructor(
       try {
         ratingState.value = RatingState(rateLoading = true)
         val rating = ratingsCase.loadRating(movie)
+        heartedState.value = scrobSyncRepository.isHearted(movie.ids.tmdb.id, "movie")
         ratingState.value =
           RatingState(rateLoading = false, userRating = rating ?: TraktRating.EMPTY)
       } catch (error: Throwable) {
         ratingState.value = RatingState(rateLoading = false)
+        rethrowCancellation(error)
+      }
+    }
+  }
+
+  fun setWatchPriority(priority: MoviePriority) {
+    viewModelScope.launch {
+      try {
+        scrobSyncRepository.applyPriorityChange(movie, priority)
+        priorityState.value = priority
+        val currentFollowed = followedState.value
+        if (priority in listOf(MoviePriority.HIGH, MoviePriority.MEDIUM, MoviePriority.LOW) &&
+          currentFollowed?.isMyMovie != true &&
+          currentFollowed?.isWatchlist != true
+        ) {
+          followedState.value = FollowedState.inWatchlist()
+        }
+      } catch (error: Throwable) {
+        Timber.e(error)
         rethrowCancellation(error)
       }
     }
@@ -292,7 +319,7 @@ class MovieDetailsViewModel @Inject constructor(
     movieLoadingState,
     imageState,
     followedState,
-    ratingState,
+    kotlinx.coroutines.flow.combine(ratingState, priorityState, heartedState) { r, p, h -> Triple(r, p, h) },
     translationState,
     listsCountState,
     metaState,
@@ -303,7 +330,9 @@ class MovieDetailsViewModel @Inject constructor(
       movieLoading = s2,
       image = s3,
       followedState = s4,
-      ratingState = s5,
+      ratingState = s5.first,
+      watchPriority = s5.second,
+      isHearted = s5.third,
       translation = s6,
       listsCount = s7,
       meta = s8,

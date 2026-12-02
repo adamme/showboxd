@@ -167,7 +167,10 @@ class ProgressItemView : ShowView<ProgressListItem.Episode> {
           progressItemRating.visibleIf(!isNew && !isUpcoming && hasRating)
           progressItemRatingStar.visibleIf(!isNew && !isUpcoming && hasRating)
           progressItemRatingStar.imageTintList = context.colorStateListFromAttr(android.R.attr.textColorPrimary)
-          progressItemRating.text = String.format(ENGLISH, "%d", episodeItem.userRating)
+          progressItemRating.text = episodeItem.userRating?.let {
+            val s = it / 2f
+            if (s % 1f == 0f) "${s.toInt()}" else "$s"
+          }.orEmpty()
         }
         else -> {
           progressItemRating.gone()
@@ -180,6 +183,8 @@ class ProgressItemView : ShowView<ProgressListItem.Episode> {
   private fun bindProgress(item: ProgressListItem.Episode) {
     binding.progressItemProgress.max = item.totalCount
     binding.progressItemProgress.progress = item.watchedCount
+    binding.progressItemSeasonRatings.visibleIf(!item.seasonRatingsSummary.isNullOrBlank())
+    binding.progressItemSeasonRatings.text = item.seasonRatingsSummary.orEmpty()
     renderEpisodesLeft()
   }
 
@@ -240,6 +245,7 @@ class ProgressItemView : ShowView<ProgressListItem.Episode> {
       progressItemSubtitle.text = ""
       progressItemSubtitle2.text = ""
       progressItemProgressText.text = ""
+      progressItemSeasonRatings.gone()
       progressItemPlaceholder.gone()
       Glide.with(this@ProgressItemView).clear(progressItemImage)
     }

@@ -11,7 +11,7 @@
   <string name="textSettingsTraktAuthorizeSummarySignOut">Accesso effettuato. Clicca qui per uscire.</string>
   <string name="textSettingsTraktAuthorizeSummarySignOutUser">Accesso effettuato come %1$s. Clicca qui per uscire.</string>
   <string name="textSettingsTraktSyncTitle">Sincronizzazione Trakt.tv</string>
-  <string name="textSettingsTraktSyncSummary">Sincronizza dati fra Trakt.tv e Showly.</string>
+  <string name="textSettingsTraktSyncSummary">Sincronizza dati fra Trakt.tv e Showboxd.</string>
   <string name="textSettingsTraktQuickSyncTitle">Caricamento istantaneo su Trakt.tv</string>
   <string name="textSettingsTraktQuickSyncSummary">Carica istantaneamente i dati su Trakt.tv dopo averli aggiunti all\'app.</string>
   <string name="textSettingsTraktQuickRemoveTitle">Rimozione dati Trakt.tv</string>
@@ -44,7 +44,7 @@
   <string name="textSettingsContactDevsTitle">Contatta gli sviluppatori</string>
   <string name="textSettingsContactDevsSummary">Hai un problema? Clicca qui per inviarci un\'email (showlyapp@gmail.com).</string>
   <string name="textSettingsRateAppTitle">Dacci la tua opinione</string>
-  <string name="textSettingsRateAppSummary">Ti piace Showly? Scrivi la tua recensione sul PlayStore. Grazie!</string>
+  <string name="textSettingsRateAppSummary">Ti piace Showboxd? Scrivi la tua recensione sul PlayStore. Grazie!</string>
   <string name="textSettingsDeleteCacheTitle">Pulisci la cache delle immagini</string>
   <string name="textSettingsDeleteCacheSummary">Clicca per pulire la cache delle immagini. Questo potrebbe aiutare nel caso le immagini degli show non venissero scaricate correttamente.</string>
   <string name="textSettingsQuickSyncConfirmationTitle">Disattiva la sincronizzazione automatica</string>

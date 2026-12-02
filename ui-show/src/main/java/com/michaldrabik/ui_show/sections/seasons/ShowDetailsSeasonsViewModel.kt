@@ -112,6 +112,9 @@ class ShowDetailsSeasonsViewModel @Inject constructor(
         eventChannel.send(event)
       }
       refreshSeasons()
+      if (isChecked && season.number > 0) {
+        eventChannel.send(ShowDetailsSeasonsEvent.OpenRateSeason(season))
+      }
     }
   }
 

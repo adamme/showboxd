@@ -2,6 +2,7 @@ package com.michaldrabik.common.extensions
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -31,14 +32,15 @@ fun ZonedDateTime.toUtcZone(): ZonedDateTime = this.withZoneSameInstant(ZoneId.o
 fun ZonedDateTime.isSameDayOrAfter(date: ZonedDateTime): Boolean =
   this.isEqual(date.truncatedTo(DAYS)) || this.isAfter(date.truncatedTo(DAYS))
 
-fun String?.toZonedDateTime(): ZonedDateTime? = if (this.isNullOrBlank()) null else ZonedDateTime.parse(this)
+fun String?.toZonedDateTime(): ZonedDateTime? {
+  val clean = this?.trim().orEmpty()
+  if (clean.isEmpty() || clean == "null") return null
+  return runCatching { ZonedDateTime.parse(clean) }
+    .recoverCatching { Instant.parse(clean).atZone(ZoneOffset.UTC) }
+    .recoverCatching { LocalDateTime.parse(clean).atZone(ZoneOffset.UTC) }
+    .recoverCatching { LocalDate.parse(clean.take(10)).atStartOfDay(ZoneOffset.UTC) }
+    .getOrNull()
+}
 
 fun String?.toUtcDateTime(): ZonedDateTime? =
-  if (this.isNullOrBlank()) {
-    null
-  } else {
-    ZonedDateTime
-      .parse(
-        this,
-      ).withZoneSameInstant(ZoneId.of("UTC"))
-  }
+  toZonedDateTime()?.withZoneSameInstant(ZoneId.of("UTC"))

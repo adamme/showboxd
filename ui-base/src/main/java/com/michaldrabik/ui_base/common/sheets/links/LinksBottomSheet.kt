@@ -12,6 +12,7 @@ import com.michaldrabik.common.Mode
 import com.michaldrabik.ui_base.BaseBottomSheetFragment
 import com.michaldrabik.ui_base.R
 import com.michaldrabik.ui_base.databinding.ViewLinksBinding
+import com.michaldrabik.ui_base.utilities.extensions.gone
 import com.michaldrabik.ui_base.utilities.extensions.onClick
 import com.michaldrabik.ui_base.utilities.extensions.openWebUrl
 import com.michaldrabik.ui_base.utilities.extensions.requireParcelable
@@ -117,9 +118,8 @@ class LinksBottomSheet : BaseBottomSheetFragment(R.layout.view_links) {
 
   private fun setTraktLink() {
     binding.viewLinksTrakt.run {
-      if (ids.trakt.id == -1L) {
-        alpha = 0.5F
-        isEnabled = false
+      if (ids.trakt.id <= 0L) {
+        gone()
       } else {
         onClick { openWebUrl("https://trakt.tv/search/trakt/${ids.trakt.id}?id_type=${type.type}") }
       }

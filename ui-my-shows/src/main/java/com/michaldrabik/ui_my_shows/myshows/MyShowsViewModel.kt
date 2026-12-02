@@ -8,6 +8,8 @@ import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_base.common.ListViewMode
 import com.michaldrabik.ui_base.events.EventsManager
 import com.michaldrabik.ui_base.events.ReloadData
+import com.michaldrabik.ui_base.events.ScrobSyncComplete
+import com.michaldrabik.ui_base.events.ShowsMoviesSyncComplete
 import com.michaldrabik.ui_base.events.TraktSyncAuthError
 import com.michaldrabik.ui_base.events.TraktSyncError
 import com.michaldrabik.ui_base.events.TraktSyncSuccess
@@ -56,6 +58,7 @@ class MyShowsViewModel @Inject constructor(
   private val settingsRepository: SettingsRepository,
   private val imagesProvider: ShowImagesProvider,
   private val eventsManager: EventsManager,
+  private val scrobSyncRepository: com.michaldrabik.repository.scrob.ScrobSyncRepository,
 ) : ViewModel(),
   ChannelsDelegate by DefaultChannelsDelegate() {
 
@@ -97,9 +100,13 @@ class MyShowsViewModel @Inject constructor(
       val genres = settingsRepository.filters.myShowsGenres
       val spoilers = settingsRepository.spoilers.getAll()
 
-      val shows = loadShowsCase
-        .loadAllShows()
+      val rawShows = loadShowsCase.loadAllShows()
+      val seasonSummaries = scrobSyncRepository.loadShowSeasonRatingsSummary(
+        rawShows.map { it.traktId },
+      )
+      val shows = rawShows
         .map {
+          val summary = seasonSummaries[it.traktId]
           toListItemAsync(
             itemType = Type.ALL_SHOWS_ITEM,
             show = it,
@@ -107,6 +114,8 @@ class MyShowsViewModel @Inject constructor(
             userRating = ratings[it.ids.trakt],
             sortOrder = sortOrder,
             spoilers = spoilers,
+            seasonRatingsSummary = summary?.seasonRatingsSummary,
+            seriesAverageStars = summary?.seriesAverageStars,
           )
         }.awaitAll()
 
@@ -119,23 +128,8 @@ class MyShowsViewModel @Inject constructor(
         genres = genres.map { it.slug },
       )
 
-      val recentShows = if (settings.myRecentsAmount > 0) {
-        loadShowsCase
-          .loadRecentShows()
-          .map {
-            toListItemAsync(Type.RECENT_SHOWS, it, ImageType.FANART, ratings[it.ids.trakt], null, spoilers)
-          }.awaitAll()
-      } else {
-        emptyList()
-      }
-
-      val isNotSearching = searchQuery.isNullOrBlank()
       val listItems = mutableListOf<MyShowsItem>()
       listItems.run {
-        if (isNotSearching && recentShows.isNotEmpty()) {
-          add(MyShowsItem.createHeader(RECENTS, recentShows.count(), null, null, null))
-          add(MyShowsItem.createRecentsSection(recentShows))
-        }
         if (shows.isNotEmpty()) {
           add(
             MyShowsItem.createHeader(
@@ -206,6 +200,8 @@ class MyShowsViewModel @Inject constructor(
     userRating: TraktRating?,
     sortOrder: SortOrder?,
     spoilers: SpoilersSettings,
+    seasonRatingsSummary: String? = null,
+    seriesAverageStars: Float? = null,
   ) = async {
     val image = imagesProvider.findCachedImage(show, type)
     val translation = translationsCase.loadTranslation(show, true)
@@ -218,6 +214,8 @@ class MyShowsViewModel @Inject constructor(
       isLoading = false,
       translation = translation,
       userRating = userRating?.rating,
+      seasonRatingsSummary = seasonRatingsSummary,
+      seriesAverageStars = seriesAverageStars,
       sortOrder = sortOrder,
       spoilers = MyShowsItem.Spoilers(
         isSpoilerHidden = spoilers.isMyShowsHidden,
@@ -232,6 +230,8 @@ class MyShowsViewModel @Inject constructor(
       is TraktSyncSuccess -> loadShows()
       is TraktSyncError -> loadShows()
       is TraktSyncAuthError -> loadShows()
+      is ScrobSyncComplete -> loadShows()
+      is ShowsMoviesSyncComplete -> loadShows()
       is ReloadData -> loadShows()
       else -> Unit
     }

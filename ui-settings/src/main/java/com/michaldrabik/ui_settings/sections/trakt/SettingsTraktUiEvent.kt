@@ -8,4 +8,6 @@ sealed class SettingsTraktUiEvent<T>(
   data object StartAuthorization : SettingsTraktUiEvent<Unit>(Unit)
 
   data object RequestNotificationsPermission : SettingsTraktUiEvent<Unit>(Unit)
+
+  data class RequiresScrob2fa(val tempToken: String) : SettingsTraktUiEvent<String>(tempToken)
 }

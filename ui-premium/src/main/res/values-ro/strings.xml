@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="textPremium">Showly Premium</string>
+    <string name="textPremium">Showboxd Premium</string>
     <string name="textPremiumAdFull2">Deblochează toate funcțiile și devino susținător!</string>
     <string name="textLightThemeTitle">Tema deschisă</string>
     <string name="textLightThemeDesc">Alătură-te părții luminoase a forței cu o temă suplimentară luminoasă aplicabilă aplicației principale și widgeturilor.</string>
@@ -18,10 +18,10 @@
     <string name="textViewsDesc">Activează tipuri suplimentare de vizualizare a colecției, cum ar fi lista compactă sau vizualizarea grilă.</string>
     <string name="textPremiumExpired">Accesul premium a expirat.</string>
     <string name="textPremiumExpired2">Dorești să reînnoiești accesul premium acum?</string>
-    <string name="textTraktVipDescription">Showly face parte din Programul de parteneriat VIP Trakt. Membrii VIP Trakt beneficiază de acces gratuit la toate funcțiile Showly Premium, precum și de alte avantaje exclusive Trakt. Atinge pentru a afla mai multe.</string>
+    <string name="textTraktVipDescription">Showboxd face parte din Programul de parteneriat VIP Trakt. Membrii VIP Trakt beneficiază de acces gratuit la toate funcțiile Showboxd Premium, precum și de alte avantaje exclusive Trakt. Atinge pentru a afla mai multe.</string>
     <string name="textTryForFree">Încearcă gratuit</string>
     <string name="textNoPaymentRequired">Nu este necesară nicio plată în acest moment</string>
     <string name="textHappyUsers">Peste 50.000 de utilizatori mulțumiți</string>
     <string name="textPurchaseRestore">Restabilire achiziții</string>
-    <string name="textPurchaseThanks">Acum ești susținător Showly!\nÎți mulțumim și îți dorim utilizare plăcută a aplicației!</string>
+    <string name="textPurchaseThanks">Acum ești susținător Showboxd!\nÎți mulțumim și îți dorim utilizare plăcută a aplicației!</string>
 </resources>

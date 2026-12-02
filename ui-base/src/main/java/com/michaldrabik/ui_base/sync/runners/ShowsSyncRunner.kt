@@ -40,7 +40,7 @@ class ShowsSyncRunner @Inject constructor(
     val watchlistShowsIds = watchlistShows.map { it.traktId }
 
     val showsToSync = (myShows + watchlistShows)
-      .filter { it.status !in arrayOf(ENDED, CANCELED, UNKNOWN) }
+      .filter { it.traktId > 0L && it.status !in arrayOf(ENDED, CANCELED, UNKNOWN) }
 
     Timber.i("Shows to sync: ${showsToSync.size}.")
     if (showsToSync.isEmpty()) {

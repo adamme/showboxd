@@ -55,7 +55,7 @@
   <androidx.constraintlayout.widget.ConstraintLayout
     android:id="@+id/settingsWhenToNotify"
     style="@style/Settings.ItemLayout"
-    app:layout_constraintBottom_toBottomOf="parent"
+    app:layout_constraintBottom_toTopOf="@id/settingsMovieReleaseCategories"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
     app:layout_constraintTop_toBottomOf="@id/settingsShowsNotifications"
@@ -95,6 +95,100 @@
       app:layout_constraintEnd_toEndOf="parent"
       app:layout_constraintStart_toEndOf="@id/settingsWhenToNotifyDescription"
       app:layout_constraintTop_toTopOf="parent"
+      />
+
+  </androidx.constraintlayout.widget.ConstraintLayout>
+
+  <androidx.constraintlayout.widget.ConstraintLayout
+    android:id="@+id/settingsMovieReleaseCategories"
+    style="@style/Settings.ItemLayout"
+    app:layout_constraintBottom_toTopOf="@id/settingsMovieReleaseTime"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toBottomOf="@id/settingsWhenToNotify"
+    >
+
+    <TextView
+      android:id="@+id/settingsMovieReleaseCategoriesTitle"
+      style="@style/Settings.Title"
+      android:text="Movie Release Categories"
+      app:layout_constraintBottom_toTopOf="@id/settingsMovieReleaseCategoriesDescription"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toTopOf="parent"
+      app:layout_constraintVertical_chainStyle="packed"
+      />
+
+    <TextView
+      android:id="@+id/settingsMovieReleaseCategoriesDescription"
+      style="@style/Settings.Summary"
+      android:layout_marginEnd="@dimen/spaceSmall"
+      android:text="Choose which release types trigger notifications"
+      app:layout_constrainedWidth="true"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintEnd_toStartOf="@id/settingsMovieReleaseCategoriesValue"
+      app:layout_constraintHorizontal_bias="0"
+      app:layout_constraintHorizontal_chainStyle="spread_inside"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toBottomOf="@id/settingsMovieReleaseCategoriesTitle"
+      />
+
+    <TextView
+      android:id="@+id/settingsMovieReleaseCategoriesValue"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:textColor="?attr/colorAccent"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toEndOf="@id/settingsMovieReleaseCategoriesDescription"
+      app:layout_constraintTop_toTopOf="parent"
+      tools:text="VOD / Streaming"
+      />
+
+  </androidx.constraintlayout.widget.ConstraintLayout>
+
+  <androidx.constraintlayout.widget.ConstraintLayout
+    android:id="@+id/settingsMovieReleaseTime"
+    style="@style/Settings.ItemLayout"
+    app:layout_constraintBottom_toBottomOf="parent"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toBottomOf="@id/settingsMovieReleaseCategories"
+    >
+
+    <TextView
+      android:id="@+id/settingsMovieReleaseTimeTitle"
+      style="@style/Settings.Title"
+      android:text="Movie Release Notification Time"
+      app:layout_constraintBottom_toTopOf="@id/settingsMovieReleaseTimeDescription"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toTopOf="parent"
+      app:layout_constraintVertical_chainStyle="packed"
+      />
+
+    <TextView
+      android:id="@+id/settingsMovieReleaseTimeDescription"
+      style="@style/Settings.Summary"
+      android:layout_marginEnd="@dimen/spaceSmall"
+      android:text="Daily time to send new movie release alerts"
+      app:layout_constrainedWidth="true"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintEnd_toStartOf="@id/settingsMovieReleaseTimeValue"
+      app:layout_constraintHorizontal_bias="0"
+      app:layout_constraintHorizontal_chainStyle="spread_inside"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toBottomOf="@id/settingsMovieReleaseTimeTitle"
+      />
+
+    <TextView
+      android:id="@+id/settingsMovieReleaseTimeValue"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:textColor="?attr/colorAccent"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toEndOf="@id/settingsMovieReleaseTimeDescription"
+      app:layout_constraintTop_toTopOf="parent"
+      tools:text="12:00 PM"
       />
 
   </androidx.constraintlayout.widget.ConstraintLayout>

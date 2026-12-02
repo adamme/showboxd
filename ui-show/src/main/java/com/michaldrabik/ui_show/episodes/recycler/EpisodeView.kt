@@ -10,6 +10,7 @@ import com.michaldrabik.common.Config
 import com.michaldrabik.common.Config.SPOILERS_HIDE_SYMBOL
 import com.michaldrabik.common.Config.SPOILERS_REGEX
 import com.michaldrabik.common.extensions.toLocalZone
+import com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
 import com.michaldrabik.ui_base.utilities.extensions.addRipple
 import com.michaldrabik.ui_base.utilities.extensions.capitalizeWords
 import com.michaldrabik.ui_base.utilities.extensions.gone
@@ -49,7 +50,9 @@ class EpisodeView : ConstraintLayout {
       episodeCheckbox.isEnabled = hasAired || !isLocked
 
       val rating = String.format(ENGLISH, "%.1f", item.episode.rating)
-      episodeRating.visibleIf(item.episode.rating != 0F)
+      val hasRating = item.episode.rating > 0F
+      episodeStarIcon.visibleIf(hasRating)
+      episodeRating.visibleIf(hasRating)
       if (!item.isWatched && item.spoilers.isEpisodeRatingHidden) {
         episodeRating.tag = rating
         episodeRating.text = Config.SPOILERS_RATINGS_HIDE_SYMBOL
@@ -65,11 +68,8 @@ class EpisodeView : ConstraintLayout {
         episodeRating.text = rating
       }
 
-      item.myRating?.let {
-        episodeMyStarIcon.visible()
-        episodeMyRating.visible()
-        episodeMyRating.text = String.format(ENGLISH, "%d", item.myRating.rating)
-      }
+      episodeMyStarIcon.gone()
+      episodeMyRating.gone()
 
       if (!hasAired) {
         val date = item.episode.firstAired?.toLocalZone()

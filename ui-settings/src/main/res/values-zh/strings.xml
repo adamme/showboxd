@@ -11,7 +11,7 @@
   <string name="textSettingsTraktAuthorizeSummarySignOut">已登录。点击登出。</string>
   <string name="textSettingsTraktAuthorizeSummarySignOutUser">已以用户： %1$s 登录，点击登出。</string>
   <string name="textSettingsTraktSyncTitle">Trakt.tv 同步</string>
-  <string name="textSettingsTraktSyncSummary">双向同步 Trakt.tv 和 Showly 的数据。</string>
+  <string name="textSettingsTraktSyncSummary">双向同步 Trakt.tv 和 Showboxd 的数据。</string>
   <string name="textSettingsTraktQuickSyncTitle">Trakt.tv 即时上传</string>
   <string name="textSettingsTraktQuickSyncSummary">在此应用中添加数据后，立即上传同步到 Trakt.tv。</string>
   <string name="textSettingsTraktQuickRemoveTitle">Trakt.tv 数据移除</string>
@@ -44,7 +44,7 @@
   <string name="textSettingsContactDevsTitle">联系开发者</string>
   <string name="textSettingsContactDevsSummary">遇到了问题？点击后向我们发送邮件 (showlyapp@gmail.com)。</string>
   <string name="textSettingsRateAppTitle">提供反馈</string>
-  <string name="textSettingsRateAppSummary">喜欢 Showly 吗？请在 PlayStore 上给我们留下评论。谢谢！</string>
+  <string name="textSettingsRateAppSummary">喜欢 Showboxd 吗？请在 PlayStore 上给我们留下评论。谢谢！</string>
   <string name="textSettingsDeleteCacheTitle">清理图片缓存</string>
   <string name="textSettingsDeleteCacheSummary">点击清除本地图片缓存。如果显示图片未正确加载，这可能会有帮助。</string>
   <string name="textSettingsQuickSyncConfirmationTitle">禁用自动同步</string>

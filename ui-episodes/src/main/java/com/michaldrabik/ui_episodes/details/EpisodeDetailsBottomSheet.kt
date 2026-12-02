@@ -209,23 +209,13 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
             comments.size,
           )
         }
-        rating?.let { state ->
-          episodeDetailsRateProgress.visibleIf(state.rateLoading == true)
-          episodeDetailsRateButton.visibleIf(state.rateLoading == false, gone = false)
-          episodeDetailsRateButton.isEnabled = state.rateLoading == false
-          episodeDetailsRateButton.onClick { openRateDialog() }
-          if (state.hasRating()) {
-            episodeDetailsRateButton.text = "${state.userRating?.rating} / 10"
-          } else {
-            episodeDetailsRateButton.setText(R.string.textRate)
-          }
-        }
+        episodeDetailsRateProgress.gone()
+        episodeDetailsRateButton.gone()
         spoilers?.let { renderRating(it) }
         isCommentsLoading.let {
           episodeDetailsCommentsProgress.visibleIf(it)
           episodeDetailsCommentsButton.visibleIf(!it, gone = false)
           episodeDetailsCommentsButton.isEnabled = !it
-          episodeDetailsRateButton.isEnabled = !it
         }
         renderTitle(translation, spoilers)
         renderDescription(translation, spoilers)
@@ -365,9 +355,17 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
       }
       episodeDetailsImage.visible()
       episodeDetailsImagePlaceholder.invisible()
+      val resolvedStillUrl = when {
+        image.fileUrl.startsWith("https://image.tmdb.org/t/p/w500/") ->
+          image.fileUrl.replace("/t/p/w500/", "/t/p/w780/")
+        image.fileUrl.startsWith("http://") || image.fileUrl.startsWith("https://") ->
+          image.fileUrl
+        else ->
+          "${Config.TMDB_IMAGE_BASE_STILL_URL}${image.fileUrl}"
+      }
       Glide
         .with(this@EpisodeDetailsBottomSheet)
-        .load("${Config.TMDB_IMAGE_BASE_STILL_URL}${image.fileUrl}")
+        .load(resolvedStillUrl)
         .transform(CenterCrop(), GranularRoundedCorners(cornerRadius, cornerRadius, 0F, 0F))
         .transition(DrawableTransitionOptions.withCrossFade(IMAGE_FADE_DURATION_MS))
         .withFailListener {

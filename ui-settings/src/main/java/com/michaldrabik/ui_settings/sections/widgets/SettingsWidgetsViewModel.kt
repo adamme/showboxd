@@ -25,7 +25,7 @@ class SettingsWidgetsViewModel @Inject constructor(
 
   private val widgetThemeState = MutableStateFlow(AppTheme.DARK)
   private val widgetTransparencyState = MutableStateFlow(WidgetTransparency.SOLID)
-  private val premiumState = MutableStateFlow(false)
+  private val premiumState = MutableStateFlow(true)
 
   fun loadSettings() {
     viewModelScope.launch {

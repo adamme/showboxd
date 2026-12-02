@@ -1,12 +1,12 @@
 <resources>
-  <string name="app_name" translatable="false">Showly</string>
+  <string name="app_name" translatable="false">Showboxd</string>
 
   <string name="menuProgress">Progress</string>
   <string name="menuDiscover">Discover</string>
   <string name="menuCollection">Collection</string>
   <string name="menuNews">News</string>
 
-  <string name="textRateAppTitle">Enjoying Showly 2.0?</string>
+  <string name="textRateAppTitle">Enjoying Showboxd?</string>
   <string name="textRateAppMessage">Would you like to rate the app?\nIt only takes a few seconds. Thanks!\n\n<i>The app will not be closed.</i></string>
   <string name="textRateAppYesButton">Sure, why not?</string>
   <string name="textRateAppNoButton">Not now</string>
@@ -22,6 +22,7 @@
   <string name="textWhatsNewSubtitle">Version %s</string>
 
   <string name="shortcutDiscover">Discover</string>
+  <string name="shortcutDiary" translatable="false">Diary</string>
   <string name="shortcutCollection">Collection</string>
   <string name="shortcutSearch">Search</string>
   <string name="shortcutProgress">Progress</string>

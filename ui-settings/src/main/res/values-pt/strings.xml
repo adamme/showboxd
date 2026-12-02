@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="textTraktLoginSuccess">Você foi autorizado com sucesso.</string>
-    <string name="textTraktVipLoginSuccess">Você foi autorizado com sucesso. Como um Trakt VIP, você agora pode usar todos os recursos do Showly Premium de graça!</string>
+    <string name="textTraktVipLoginSuccess">Você foi autorizado com sucesso. Como um Trakt VIP, você agora pode usar todos os recursos do Showboxd Premium de graça!</string>
   <string name="textTraktLogoutSuccess">Você foi desconectado.</string>
   <string name="textImagesCacheCleared">O cache foi liberado.</string>
   <string name="textTurnOff">Desativar</string>
@@ -12,7 +12,7 @@
   <string name="textSettingsTraktAuthorizeSummarySignOut">Conectado. Clique para sair.</string>
   <string name="textSettingsTraktAuthorizeSummarySignOutUser">Conectado como %1$s. Clique para sair.</string>
   <string name="textSettingsTraktSyncTitle">Sincronizar Trakt.tv</string>
-  <string name="textSettingsTraktSyncSummary">Sincronizar dados entre Trakt.tv e Showly.</string>
+  <string name="textSettingsTraktSyncSummary">Sincronizar dados entre Trakt.tv e Showboxd.</string>
   <string name="textSettingsTraktQuickSyncTitle">Envio instantâneo de Trakt.tv</string>
   <string name="textSettingsTraktQuickSyncSummary">Envie instantaneamente dados para Trakt.tv depois de adicioná-los no aplicativo.</string>
   <string name="textSettingsTraktQuickRemoveTitle">Remoção de Dados Trakt.tv</string>
@@ -45,7 +45,7 @@
   <string name="textSettingsContactDevsTitle">Contate os desenvolvedores</string>
   <string name="textSettingsContactDevsSummary">Tem um problema? Clique para nos enviar um e-mail (showlyapp@gmail.com).</string>
   <string name="textSettingsRateAppTitle">Dar feedback</string>
-  <string name="textSettingsRateAppSummary">Gostando do Showly? Nos envie uma avaliação na PlayStore. Obrigado!</string>
+  <string name="textSettingsRateAppSummary">Gostando do Showboxd? Nos envie uma avaliação na PlayStore. Obrigado!</string>
   <string name="textSettingsDeleteCacheTitle">Limpar cache de imagens</string>
   <string name="textSettingsDeleteCacheSummary">Clique para limpar o cache de imagens locais. Isso pode ajudar se imagens não estão sendo carregadas corretamente.</string>
   <string name="textSettingsQuickSyncConfirmationTitle">Desativar a sincronização automática</string>

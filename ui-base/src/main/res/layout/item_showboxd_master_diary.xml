@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:background="?attr/selectableItemBackground"
+  android:orientation="vertical"
+  >
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="8dp"
+    >
+
+    <TextView
+      android:id="@+id/diaryItemDayBox"
+      android:layout_width="38dp"
+      android:layout_height="38dp"
+      android:background="@drawable/bg_diary_day_box"
+      android:fontFamily="sans-serif-light"
+      android:gravity="center"
+      android:includeFontPadding="false"
+      android:textColor="@color/showboxd_diary_day_text"
+      android:textSize="17sp"
+      tools:text="23"
+      />
+
+    <com.google.android.material.card.MaterialCardView
+      android:id="@+id/diaryItemPosterCard"
+      android:layout_width="34dp"
+      android:layout_height="50dp"
+      android:layout_marginStart="10dp"
+      app:cardBackgroundColor="@color/showboxd_diary_poster_bg"
+      app:cardCornerRadius="4dp"
+      app:cardElevation="0dp"
+      app:strokeColor="@color/showboxd_diary_poster_stroke"
+      app:strokeWidth="0.5dp"
+      >
+
+      <ImageView
+        android:id="@+id/diaryItemPoster"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_media_view_placeholder"
+        android:contentDescription="Open details"
+        android:scaleType="centerCrop"
+        />
+
+    </com.google.android.material.card.MaterialCardView>
+
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="12dp"
+      android:layout_weight="1"
+      android:orientation="vertical"
+      >
+
+      <TextView
+        android:id="@+id/diaryItemTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:lineSpacingExtra="1dp"
+        android:maxLines="2"
+        android:textColor="@color/showboxd_diary_title"
+        android:textSize="15sp"
+        tools:text="Steps 2026"
+        />
+
+      <LinearLayout
+        android:id="@+id/diaryItemBadgesRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        >
+
+        <TextView
+          android:id="@+id/diaryItemRating"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:includeFontPadding="false"
+          android:letterSpacing="0.03"
+          android:textColor="@color/showboxd_stars_green"
+          android:textSize="13sp"
+          tools:text="★★★★½"
+          />
+
+        <ImageView
+          android:id="@+id/diaryItemHeartIcon"
+          android:layout_width="13dp"
+          android:layout_height="13dp"
+          android:layout_marginStart="5dp"
+          android:contentDescription="Favorited"
+          android:src="@drawable/ic_heart"
+          android:visibility="gone"
+          app:tint="@color/showboxd_heart_filled"
+          tools:visibility="visible"
+          />
+
+        <TextView
+          android:id="@+id/diaryItemSeriesAvg"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="8dp"
+          android:textColor="@color/showboxd_diary_year"
+          android:textSize="11sp"
+          android:visibility="gone"
+          tools:text="Series ★4.8"
+          tools:visibility="visible"
+          />
+
+      </LinearLayout>
+
+    </LinearLayout>
+
+  </LinearLayout>
+
+  <View
+    android:id="@+id/diaryItemDivider"
+    android:layout_width="match_parent"
+    android:layout_height="1dp"
+    android:background="@color/showboxd_diary_divider"
+    />
+
+</LinearLayout>

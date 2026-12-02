@@ -325,7 +325,7 @@ class ListsFragment :
           fragmentListsFilters.setSorting(it.first, it.second)
         }
         isSyncing?.let {
-          fragmentListsSearchView.setTraktProgress(it)
+          fragmentListsSearchView.setTraktProgress(it, syncLabel = syncLabel)
           fragmentListsSearchView.isEnabled = !it
         }
       }

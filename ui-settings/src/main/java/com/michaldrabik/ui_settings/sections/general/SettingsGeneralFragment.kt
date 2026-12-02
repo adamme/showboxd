@@ -61,9 +61,6 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
       settingsMoviesEnabled.onClick {
         viewModel.enableMovies(!settingsMoviesEnabledSwitch.isChecked)
       }
-      settingsStreamingsEnabled.onClick {
-        viewModel.enableStreamings(!settingsStreamingsEnabledSwitch.isChecked)
-      }
     }
   }
 
@@ -73,7 +70,6 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
         settingsRecentShowsAmount.onClick { showRecentShowsDialog(settings) }
 
         settingsMoviesEnabledSwitch.isChecked = moviesEnabled
-        settingsStreamingsEnabledSwitch.isChecked = streamingsEnabled
 
         renderSettings(settings)
         renderLanguage(language)
@@ -113,9 +109,22 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
     with(binding) {
       settingsThemeValue.setText(theme.displayName)
       settingsTheme.onClick {
-        onPremiumAction(tag)
+        showThemeDialog(theme)
       }
     }
+  }
+
+  private fun showThemeDialog(theme: AppTheme) {
+    val options = AppTheme.values()
+    val selected = options.indexOf(theme)
+    MaterialAlertDialogBuilder(requireContext(), R.style.AlertDialog)
+      .setBackground(ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog))
+      .setSingleChoiceItems(options.map { getString(it.displayName) }.toTypedArray(), selected) { dialog, index ->
+        if (index != selected) {
+          viewModel.setTheme(options[index])
+        }
+        dialog.dismiss()
+      }.show()
   }
 
   private fun renderTabletColumns(columns: Int) {

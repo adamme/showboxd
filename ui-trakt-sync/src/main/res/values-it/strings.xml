@@ -4,9 +4,9 @@
   <string name="textTraktSyncStarted">Sincronizzazione avviata. Continuerà l\'esecuzione in background.</string>
   <string name="textTraktSyncStart">Sincronizza ora</string>
   <string name="textTraktSyncSchedule">Pianifica</string>
-  <string name="textTraktSyncFromTraktToShowly">Importa da Trakt.tv in Showly</string>
-  <string name="textTraktSyncFromShowlyToTrakt">Esporta da Showly in Trakt.tv</string>
-  <string name="textTraktSyncDescription">Sincronizza i progressi e la lista da vedere del tuo account Trakt.tv con Showly.\n\nNessuno degli elementi della tua attuale raccolta verrà eliminato. La sincronizzazione si occuperà solo degli elementi non presenti nelle tue raccolte.</string>
+  <string name="textTraktSyncFromTraktToShowboxd">Importa da Trakt.tv in Showboxd</string>
+  <string name="textTraktSyncFromShowboxdToTrakt">Esporta da Showboxd in Trakt.tv</string>
+  <string name="textTraktSyncDescription">Sincronizza i progressi e la lista da vedere del tuo account Trakt.tv con Showboxd.\n\nNessuno degli elementi della tua attuale raccolta verrà eliminato. La sincronizzazione si occuperà solo degli elementi non presenti nelle tue raccolte.</string>
   <string name="textTraktSyncLastTimestamp">Ultima sincronizzazione: %s</string>
   <string name="textSettingsTraktAuthorizeTitle">Autorizzazione Trakt.tv</string>
   <string name="textSettingsScheduleImportConfirmationTitle">Sincronizzazione istantanea attiva</string>

@@ -46,7 +46,17 @@ class ShowDetailsRatingsFragment : BaseFragment<ShowDetailsRatingsViewModel>(R.l
           }
           showDetailsRatings.bind(ratings)
           show?.let {
-            showDetailsRatings.onTraktClick = { openLink(ShowLink.TRAKT, show.traktId.toString()) }
+            if (show.traktId > 0L) {
+              showDetailsRatings.setPrimarySourceLabel("Trakt.tv")
+              showDetailsRatings.onTraktClick = { openLink(ShowLink.TRAKT, show.traktId.toString()) }
+            } else {
+              showDetailsRatings.setPrimarySourceLabel("TMDB")
+              showDetailsRatings.onTraktClick = {
+                if (show.ids.tmdb.id > 0L) {
+                  openWebUrl("https://www.themoviedb.org/tv/${show.ids.tmdb.id}")
+                }
+              }
+            }
             showDetailsRatings.onImdbClick = { openLink(ShowLink.IMDB, show.ids.imdb.id) }
             showDetailsRatings.onMetaClick = { openLink(ShowLink.METACRITIC, show.title) }
             showDetailsRatings.onRottenClick = {

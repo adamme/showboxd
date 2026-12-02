@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:id="@+id/diaryMainRoot"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:orientation="vertical"
+  >
+
+  <LinearLayout
+    android:id="@+id/diaryTopHeader"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/screenMarginHorizontal"
+    android:paddingTop="8dp"
+    android:paddingBottom="4dp"
+    >
+
+    <TextView
+      android:id="@+id/diaryHeaderTitle"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:gravity="center"
+      android:maxLines="1"
+      android:singleLine="true"
+      android:text="Diary"
+      android:textColor="?android:attr/textColorPrimary"
+      android:textSize="22sp"
+      android:textStyle="bold"
+      />
+
+    <Space
+      android:layout_width="0dp"
+      android:layout_height="1dp"
+      android:layout_weight="1"
+      />
+
+    <ProgressBar
+      android:id="@+id/diarySyncProgress"
+      style="?android:attr/progressBarStyleSmall"
+      android:layout_width="20dp"
+      android:layout_height="20dp"
+      android:layout_marginEnd="6dp"
+      android:visibility="gone"
+      />
+
+    <ImageButton
+      android:id="@+id/diarySettingsBtn"
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:background="?attr/selectableItemBackgroundBorderless"
+      android:contentDescription="Settings"
+      android:padding="7dp"
+      android:src="@drawable/ic_settings"
+      app:tint="?android:attr/textColorPrimary"
+      />
+
+  </LinearLayout>
+
+  <FrameLayout
+    android:id="@+id/diarySubTabBar"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="@dimen/screenMarginHorizontal"
+    android:paddingBottom="6dp"
+    >
+
+    <com.google.android.material.chip.ChipGroup
+      android:id="@+id/diaryMainTabChips"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:chipSpacingHorizontal="5dp"
+      app:selectionRequired="true"
+      app:singleLine="true"
+      app:singleSelection="true"
+      >
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipDiaryTabAll"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:checked="true"
+        android:text="All"
+        />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipDiaryTabMovies"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Movies"
+        />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipDiaryTabShows"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="TV Shows"
+        />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipDiaryTabRewind"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="The Rewind"
+        />
+
+    </com.google.android.material.chip.ChipGroup>
+
+  </FrameLayout>
+
+  <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    android:id="@+id/diarySwipeRefresh"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    >
+
+    <FrameLayout
+      android:id="@+id/diaryPageHost"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      >
+
+      <com.michaldrabik.ui_base.common.views.ShowboxdMasterDiaryView
+        android:id="@+id/diaryMasterView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        />
+
+      <include
+        android:id="@+id/pageDiaryRewind"
+        layout="@layout/view_movies_rewind_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        />
+
+    </FrameLayout>
+
+  </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+</LinearLayout>

@@ -1,10 +1,12 @@
 package com.michaldrabik.ui_progress.history
 
+import com.michaldrabik.repository.scrob.DiaryEntry
+import com.michaldrabik.repository.scrob.DiaryFilter
 import com.michaldrabik.ui_base.utilities.events.Event
-import com.michaldrabik.ui_progress.history.entities.HistoryListItem
 
 internal data class HistoryUiState(
-  val items: List<HistoryListItem> = emptyList(),
+  val entries: List<DiaryEntry> = emptyList(),
+  val filter: DiaryFilter = DiaryFilter.ALL,
   val isLoading: Boolean = false,
   val resetScrollEvent: Event<Boolean>? = null,
 )

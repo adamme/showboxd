@@ -10,6 +10,7 @@ import com.michaldrabik.ui_base.viewmodel.DefaultChannelsDelegate
 import com.michaldrabik.ui_model.NotificationDelay
 import com.michaldrabik.ui_model.Settings
 import com.michaldrabik.ui_settings.sections.notifications.SettingsNotificationsUiEvent.RequestNotificationsPermission
+import com.michaldrabik.ui_settings.sections.notifications.cases.MovieReleaseNotificationPrefs
 import com.michaldrabik.ui_settings.sections.notifications.cases.SettingsNotificationsMainCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,7 @@ class SettingsNotificationsViewModel @Inject constructor(
   ChannelsDelegate by DefaultChannelsDelegate() {
 
   private val settingsState = MutableStateFlow<Settings?>(null)
+  private val moviePrefsState = MutableStateFlow(mainCase.getMovieReleasePrefs())
   private val loadingState = MutableStateFlow(false)
 
   fun loadSettings(context: Context) {
@@ -56,8 +58,29 @@ class SettingsNotificationsViewModel @Inject constructor(
     }
   }
 
+  fun setMovieReleaseCategories(
+    theaters: Boolean,
+    vodStreaming: Boolean,
+  ) {
+    viewModelScope.launch {
+      mainCase.setMovieReleaseCategories(theaters, vodStreaming)
+      refreshSettings()
+    }
+  }
+
+  fun setMovieReleaseTime(
+    hour: Int,
+    minute: Int,
+  ) {
+    viewModelScope.launch {
+      mainCase.setMovieReleaseTime(hour, minute)
+      refreshSettings()
+    }
+  }
+
   private suspend fun refreshSettings() {
     settingsState.value = mainCase.getSettings()
+    moviePrefsState.value = mainCase.getMovieReleasePrefs()
   }
 
   private suspend fun ensureNotificationsPermission(context: Context): Boolean {
@@ -74,10 +97,15 @@ class SettingsNotificationsViewModel @Inject constructor(
 
   val uiState = combine(
     settingsState,
+    moviePrefsState,
     loadingState,
-  ) { s1, _ ->
+  ) { s1, mp, _ ->
     SettingsNotificationsUiState(
       settings = s1,
+      notifyMovieTheaters = mp.notifyTheaters,
+      notifyMovieVodStreaming = mp.notifyVodStreaming,
+      movieReleaseNotifyHour = mp.notifyHour,
+      movieReleaseNotifyMinute = mp.notifyMinute,
     )
   }.stateIn(
     scope = viewModelScope,

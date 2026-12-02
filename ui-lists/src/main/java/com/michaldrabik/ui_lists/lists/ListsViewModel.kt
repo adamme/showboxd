@@ -1,5 +1,6 @@
 package com.michaldrabik.ui_lists.lists
 
+import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
@@ -7,9 +8,12 @@ import androidx.work.WorkManager
 import com.michaldrabik.repository.images.MovieImagesProvider
 import com.michaldrabik.repository.images.ShowImagesProvider
 import com.michaldrabik.ui_base.events.EventsManager
+import com.michaldrabik.ui_base.events.ReloadData
+import com.michaldrabik.ui_base.events.ScrobSyncComplete
 import com.michaldrabik.ui_base.events.TraktSyncAuthError
 import com.michaldrabik.ui_base.events.TraktSyncError
 import com.michaldrabik.ui_base.events.TraktSyncSuccess
+import com.michaldrabik.ui_base.scrob.ScrobSyncWorker
 import com.michaldrabik.ui_base.trakt.TraktSyncWorker
 import com.michaldrabik.ui_base.utilities.events.Event
 import com.michaldrabik.ui_base.utilities.extensions.SUBSCRIBE_STOP_TIMEOUT
@@ -38,7 +42,7 @@ class ListsViewModel @Inject constructor(
   private val showImagesProvider: ShowImagesProvider,
   private val movieImagesProvider: MovieImagesProvider,
   private val eventsManager: EventsManager,
-  workManager: WorkManager,
+  private val workManager: WorkManager,
 ) : ViewModel() {
 
   private var loadItemsJob: Job? = null
@@ -47,14 +51,43 @@ class ListsViewModel @Inject constructor(
   private val scrollState = MutableStateFlow(Event(false))
   private val sortOrderState = MutableStateFlow<Pair<SortOrder, SortType>?>(null)
   private val syncingState = MutableStateFlow(false)
+  private val syncLabelState = MutableStateFlow<String?>(null)
+
+  private var isTraktSyncRunning = false
+  private var isScrobSyncRunning = false
+
+  private val traktWorkObserver = Observer<List<WorkInfo>> { work ->
+    isTraktSyncRunning = work.any { it.state == WorkInfo.State.RUNNING }
+    updateSyncState()
+  }
+
+  private val scrobWorkObserver = Observer<List<WorkInfo>> { work ->
+    isScrobSyncRunning = work.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+    updateSyncState()
+  }
 
   init {
     viewModelScope.launch {
       eventsManager.events.collect { onEvent(it) }
     }
-    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever { work ->
-      syncingState.value = work.any { it.state == WorkInfo.State.RUNNING }
+    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever(traktWorkObserver)
+    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observeForever(scrobWorkObserver)
+  }
+
+  private fun updateSyncState() {
+    syncingState.value = isTraktSyncRunning || isScrobSyncRunning
+    syncLabelState.value = when {
+      isScrobSyncRunning && isTraktSyncRunning -> "Scrob & Trakt Sync"
+      isScrobSyncRunning -> "Scrob Sync"
+      isTraktSyncRunning -> "Trakt.tv Sync"
+      else -> null
     }
+  }
+
+  override fun onCleared() {
+    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).removeObserver(traktWorkObserver)
+    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).removeObserver(scrobWorkObserver)
+    super.onCleared()
   }
 
   fun loadItems(
@@ -115,7 +148,7 @@ class ListsViewModel @Inject constructor(
   }
 
   private fun onEvent(event: EventSync) {
-    if (event in arrayOf(TraktSyncError, TraktSyncAuthError, TraktSyncSuccess)) {
+    if (event in arrayOf(TraktSyncError, TraktSyncAuthError, TraktSyncSuccess, ReloadData) || event is ScrobSyncComplete) {
       loadItems(resetScroll = true)
     }
   }
@@ -125,12 +158,14 @@ class ListsViewModel @Inject constructor(
     scrollState,
     sortOrderState,
     syncingState,
-  ) { s1, s2, s3, s4 ->
+    syncLabelState,
+  ) { s1, s2, s3, s4, s5 ->
     ListsUiState(
       items = s1,
       resetScroll = s2,
       sortOrder = s3,
       isSyncing = s4,
+      syncLabel = s5,
     )
   }.stateIn(
     scope = viewModelScope,

@@ -27,10 +27,9 @@ android {
   compileSdkVersion versions.compileSdk
 
   defaultConfig {
-    applicationId "com.michaldrabik.showly2"
+    applicationId "com.showboxd.app"
     minSdkVersion versions.minSdk
     targetSdkVersion versions.targetSdk
-    compileSdkVersion versions.compileSdk
     compileSdkVersion versions.compileSdk
     versionCode versions.versionCode
     versionName versions.versionName
@@ -41,31 +40,39 @@ android {
 
   signingConfigs {
     def keystorePropertiesFile = rootProject.file("app/keystore.properties")
-    def keystoreProperties = new Properties()
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-
-    release {
-      storeFile file("keystore")
-      storePassword keystoreProperties['storePassword']
-      keyAlias keystoreProperties['keyAlias']
-      keyPassword keystoreProperties['keyPassword']
+    def keystoreFile = file("keystore")
+    if (keystorePropertiesFile.exists() && keystoreFile.exists()) {
+      def keystoreProperties = new Properties()
+      keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+      release {
+        storeFile keystoreFile
+        storePassword keystoreProperties['storePassword']
+        keyAlias keystoreProperties['keyAlias']
+        keyPassword keystoreProperties['keyPassword']
+      }
     }
   }
 
   buildTypes {
     debug {
-      applicationIdSuffix '.debugoss'
       versionNameSuffix '-debug'
       minifyEnabled false
+      if (signingConfigs.findByName('release') != null) {
+        signingConfig signingConfigs.release
+      }
       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
       manifestPlaceholders = [
-          appIcon     : "@mipmap/ic_launcher_gray",
-          appIconRound: "@mipmap/ic_launcher_round_gray"
+          appIcon     : "@mipmap/ic_launcher",
+          appIconRound: "@mipmap/ic_launcher_round"
       ]
     }
     release {
       minifyEnabled true
-      signingConfig signingConfigs.release
+      if (signingConfigs.findByName('release') != null) {
+        signingConfig signingConfigs.release
+      } else {
+        signingConfig signingConfigs.debug
+      }
       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
       manifestPlaceholders = [
           appIcon     : "@mipmap/ic_launcher",

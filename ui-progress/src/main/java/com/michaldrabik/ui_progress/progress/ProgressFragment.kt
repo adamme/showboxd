@@ -31,6 +31,8 @@ import com.michaldrabik.ui_base.utilities.extensions.fadeIn
 import com.michaldrabik.ui_base.utilities.extensions.gone
 import com.michaldrabik.ui_base.utilities.extensions.navigateToSafe
 import com.michaldrabik.ui_base.utilities.extensions.onClick
+import com.michaldrabik.ui_base.utilities.extensions.requireParcelable
+import com.michaldrabik.ui_base.utilities.extensions.visible
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_base.utilities.extensions.withSpanSizeLookup
 import com.michaldrabik.ui_base.utilities.viewBinding
@@ -123,7 +125,7 @@ class ProgressFragment :
 
   private fun setupView() {
     with(binding) {
-      progressEmptyView.progressEmptyTraktButton.onClick { requireMainFragment().openTraktSync() }
+      progressEmptyView.progressEmptyTraktButton.gone()
       progressEmptyView.progressEmptyDiscoverButton.onClick {
         (requireActivity() as NavigationHost).navigateToDiscover()
       }
@@ -179,32 +181,19 @@ class ProgressFragment :
 
   private fun setupInsets() {
     with(binding) {
-      val recyclerPadding =
-        if (moviesEnabled) R.dimen.progressTabsViewPadding else R.dimen.progressTabsViewPaddingNoModes
-
-      val overscrollPadding =
-        if (moviesEnabled) R.dimen.progressOverscrollPadding else R.dimen.progressOverscrollPaddingNoModes
-
-      if (statusBarHeight != 0) {
-        (progressOverscroll.layoutParams as ViewGroup.MarginLayoutParams)
-          .updateMargins(top = statusBarHeight + dimenToPx(overscrollPadding))
-      }
-
-      root.doOnApplyWindowInsets { _, insets, padding, _ ->
-        val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
+      root.doOnApplyWindowInsets { _, insets, _, _ ->
         val systemInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-        statusBarHeight = systemInsets.top + tabletOffset
 
         progressRecycler.updatePadding(
-          top = statusBarHeight + dimenToPx(recyclerPadding),
+          top = dimenToPx(R.dimen.spaceTiny),
           bottom = systemInsets.bottom + dimenToPx(R.dimen.bottomNavigationHeightPadded),
         )
 
         (progressEmptyView.root.layoutParams as ViewGroup.MarginLayoutParams)
-          .updateMargins(top = statusBarHeight + dimenToPx(R.dimen.spaceBig))
+          .updateMargins(top = dimenToPx(R.dimen.spaceBig))
 
         (progressOverscroll.layoutParams as ViewGroup.MarginLayoutParams)
-          .updateMargins(top = statusBarHeight + dimenToPx(overscrollPadding))
+          .updateMargins(top = dimenToPx(R.dimen.spaceNormal))
       }
     }
   }
@@ -304,24 +293,14 @@ class ProgressFragment :
 
   override fun onEnterSearch() {
     isSearching = true
-
-    with(binding) {
-      progressRecycler.translationY = dimenToPx(R.dimen.progressSearchLocalOffset).toFloat()
-      progressRecycler.smoothScrollToPosition(0)
-    }
-
+    binding.progressRecycler.smoothScrollToPosition(0)
     overscroll?.detach()
     overscroll = null
   }
 
   override fun onExitSearch() {
     isSearching = false
-
-    with(binding) {
-      progressRecycler.translationY = 0F
-      progressRecycler.smoothScrollToPosition(0)
-    }
-
+    binding.progressRecycler.smoothScrollToPosition(0)
     setupOverscroll()
   }
 
@@ -342,6 +321,7 @@ class ProgressFragment :
   private fun render(uiState: ProgressUiState) {
     uiState.run {
       with(binding) {
+        updateEmptySyncAction(isScrobConfigured, isTraktAuthorized)
         items?.let {
           val resetScroll = scrollReset?.consume() == true
           adapter?.setItems(it, resetScroll)
@@ -366,6 +346,32 @@ class ProgressFragment :
       sortOrder?.let { event ->
         event.consume()?.let {
           openSortOrderDialog(it.first, it.second, it.third)
+        }
+      }
+    }
+  }
+
+  private fun updateEmptySyncAction(
+    isScrobConfigured: Boolean,
+    isTraktAuthorized: Boolean,
+  ) {
+    with(binding.progressEmptyView) {
+      when {
+        isScrobConfigured -> {
+          progressEmptyDescription.setText(R.string.textProgressEmptyScrob)
+          progressEmptyTraktButton.visible()
+          progressEmptyTraktButton.setText(R.string.textScrobSynchronize)
+          progressEmptyTraktButton.onClick { viewModel.startTraktSync() }
+        }
+        isTraktAuthorized -> {
+          progressEmptyDescription.setText(R.string.textProgressEmptyTrakt)
+          progressEmptyTraktButton.visible()
+          progressEmptyTraktButton.setText(R.string.textTraktSynchronize)
+          progressEmptyTraktButton.onClick { requireMainFragment().openTraktSync() }
+        }
+        else -> {
+          progressEmptyDescription.setText(R.string.textProgressEmpty)
+          progressEmptyTraktButton.gone()
         }
       }
     }
@@ -397,10 +403,6 @@ class ProgressFragment :
   override fun onDestroyView() {
     overscrollJob?.cancel()
     overscrollJob = null
-    overscroll?.run {
-      setOverScrollUpdateListener(null)
-      detach()
-    }
     overscroll = null
     adapter = null
     layoutManager = null

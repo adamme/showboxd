@@ -2,6 +2,7 @@ package com.michaldrabik.ui_progress.history
 
 import android.os.Bundle
 import android.view.View
+import androidx.core.os.bundleOf
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.setFragmentResultListener
@@ -9,36 +10,24 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView.LayoutManager
-import androidx.recyclerview.widget.SimpleItemAnimator
-import com.michaldrabik.repository.settings.SettingsViewModeRepository
+import com.michaldrabik.repository.scrob.DiaryEntry
+import com.michaldrabik.repository.scrob.DiaryEntryType
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.OnScrollResetListener
 import com.michaldrabik.ui_base.common.OnSearchClickListener
+import com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
 import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
-import com.michaldrabik.ui_base.utilities.extensions.fadeIn
-import com.michaldrabik.ui_base.utilities.extensions.gone
 import com.michaldrabik.ui_base.utilities.extensions.navigateToSafe
-import com.michaldrabik.ui_base.utilities.extensions.requireSerializable
-import com.michaldrabik.ui_base.utilities.extensions.visibleIf
-import com.michaldrabik.ui_base.utilities.extensions.withSpanSizeLookup
 import com.michaldrabik.ui_base.utilities.viewBinding
-import com.michaldrabik.ui_model.HistoryPeriod
+import com.michaldrabik.ui_model.Movie
+import com.michaldrabik.ui_model.Show
+import com.michaldrabik.ui_navigation.java.NavigationArgs
 import com.michaldrabik.ui_progress.R
 import com.michaldrabik.ui_progress.databinding.FragmentHistoryBinding
-import com.michaldrabik.ui_progress.helpers.ProgressLayoutManagerProvider
-import com.michaldrabik.ui_progress.history.entities.HistoryListItem
-import com.michaldrabik.ui_progress.history.filters.HistoryPeriodFilterBottomSheet
-import com.michaldrabik.ui_progress.history.filters.HistoryPeriodFilterBottomSheet.Companion.ARG_SELECTED_FILTER
-import com.michaldrabik.ui_progress.history.filters.HistoryPeriodFilterBottomSheet.Companion.REQUEST_KEY
-import com.michaldrabik.ui_progress.history.recycler.HistoryAdapter
-import com.michaldrabik.ui_progress.main.ProgressMainFragment
 import com.michaldrabik.ui_progress.main.ProgressMainViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @AndroidEntryPoint
 internal class HistoryFragment :
@@ -46,146 +35,157 @@ internal class HistoryFragment :
   OnSearchClickListener,
   OnScrollResetListener {
 
-  @Inject lateinit var settings: SettingsViewModeRepository
-
-  override val navigationId = R.id.progressMainFragment
-  private val binding by viewBinding(FragmentHistoryBinding::bind)
-
   override val viewModel by viewModels<HistoryViewModel>()
   private val parentViewModel by viewModels<ProgressMainViewModel>({ requireParentFragment() })
-
-  private var adapter: HistoryAdapter? = null
-  private var layoutManager: LayoutManager? = null
-  private var isSearching = false
+  private val binding by viewBinding(FragmentHistoryBinding::bind)
 
   override fun onViewCreated(
     view: View,
     savedInstanceState: Bundle?,
   ) {
     super.onViewCreated(view, savedInstanceState)
-    setupRecycler()
+    setupDiaryView()
     setupInsets()
 
     viewLifecycleOwner.lifecycleScope.launch {
       viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
         with(parentViewModel) {
-          launch { uiState.collect { viewModel.handleParentAction(it) } }
+          launch {
+            uiState.collect {
+              viewModel.handleParentAction(it)
+              binding.historyMasterDiary.setSearchQuery(it.searchQuery.orEmpty())
+            }
+          }
         }
         with(viewModel) {
           launch { uiState.collect { render(it) } }
+          launch { messageFlow.collect { showSnack(it) } }
         }
       }
     }
   }
 
-  private fun setupRecycler() {
-    val gridSpanSize = settings.tabletGridSpanSize
-    layoutManager = ProgressLayoutManagerProvider.provideLayoutManger(requireContext(), gridSpanSize)
-    (layoutManager as? GridLayoutManager)?.run {
-      withSpanSizeLookup { position ->
-        when (adapter?.getItems()?.get(position)) {
-          is HistoryListItem.Header -> gridSpanSize
-          is HistoryListItem.Filters -> gridSpanSize
-          is HistoryListItem.Episode -> 1
-          else -> throw IllegalStateException()
-        }
-      }
-    }
-    adapter = HistoryAdapter(
-      onItemClick = { requireMainFragment().openShowDetails(it.show) },
-      onDetailsClick = {
-        requireMainFragment().openEpisodeDetails(
-          show = it.show,
-          episode = it.episode,
-          season = it.season,
+  override fun onResume() {
+    super.onResume()
+    (parentFragment as? com.michaldrabik.ui_progress.main.ProgressMainFragment)?.resetTranslations(duration = 0L)
+    viewModel.loadEntries()
+  }
+
+  private fun setupDiaryView() {
+    binding.historyMasterDiary.getRecycler().isNestedScrollingEnabled = false
+    binding.historyMasterDiary.configure(
+      onFilterChanged = { viewModel.setFilter(it) },
+      onEntryRateClick = { openRateSheet(it) },
+      onEntryDetailsClick = { openDetails(it) },
+      onHeartToggle = { viewModel.toggleHeart(it) },
+      onLogWatchClick = {
+        binding.historyMasterDiary.showQuickLogDialog(
+          repository = viewModel.scrobSyncRepository,
+          scope = viewLifecycleOwner.lifecycleScope,
+          onRateMovie = { movie -> openRateMovie(movie) },
+          onOpenShow = { show -> openShowDetails(show) },
         )
       },
-      onDatesFilterClick = { openPeriodFilterDialog(it) },
-      onImageMissing = { item, force -> viewModel.findMissingImage(item, force) },
-      onTranslationMissing = { viewModel.findMissingTranslation(it) },
-      listChangeListener = {
-        requireMainFragment().resetTranslations()
-        layoutManager?.scrollToPosition(0)
-      },
     )
-    binding.recycler.apply {
-      adapter = this@HistoryFragment.adapter
-      layoutManager = this@HistoryFragment.layoutManager
-      (itemAnimator as SimpleItemAnimator).supportsChangeAnimations = false
-      setHasFixedSize(true)
+  }
+
+  private fun openRateSheet(entry: DiaryEntry) {
+    val bundle = when (entry.type) {
+      DiaryEntryType.MOVIE -> {
+        val movie = entry.movie ?: return
+        RatingsBottomSheet.createBundle(
+          id = movie.ids.trakt,
+          type = RatingsBottomSheet.Options.Type.MOVIE,
+        )
+      }
+      DiaryEntryType.SEASON -> {
+        val season = entry.season ?: return
+        RatingsBottomSheet.createBundle(
+          id = season.ids.trakt,
+          type = RatingsBottomSheet.Options.Type.SEASON,
+          seasonNumber = entry.seasonNumber ?: season.number,
+        )
+      }
     }
+    requireParentFragment().setFragmentResultListener(NavigationArgs.REQUEST_RATING) { _, _ ->
+      viewModel.loadEntries()
+    }
+    navigateToSafe(R.id.actionProgressFragmentToRating, bundle)
+  }
+
+  private fun openRateMovie(movie: Movie) {
+    requireParentFragment().setFragmentResultListener(NavigationArgs.REQUEST_RATING) { _, _ ->
+      viewModel.loadEntries()
+    }
+    val bundle = RatingsBottomSheet.createBundle(
+      id = movie.ids.trakt,
+      type = RatingsBottomSheet.Options.Type.MOVIE,
+      isNewWatchLog = true,
+    )
+    navigateToSafe(R.id.actionProgressFragmentToRating, bundle)
+  }
+
+  private fun openDetails(entry: DiaryEntry) {
+    when (entry.type) {
+      DiaryEntryType.MOVIE -> {
+        val movie = entry.movie ?: return
+        navigateToSafe(
+          R.id.actionProgressFragmentToMovieDetailsFragment,
+          bundleOf(NavigationArgs.ARG_MOVIE_ID to movie.traktId),
+        )
+      }
+      DiaryEntryType.SEASON -> {
+        val show = entry.show ?: return
+        openShowDetails(show)
+      }
+    }
+  }
+
+  private fun openShowDetails(show: Show) {
+    navigateToSafe(
+      R.id.actionProgressFragmentToShowDetailsFragment,
+      bundleOf(NavigationArgs.ARG_SHOW_ID to show.traktId),
+    )
   }
 
   private fun setupInsets() {
-    val recyclerPadding = if (moviesEnabled) {
-      R.dimen.progressHistoryTabsViewPadding
+    val headerPadding = if (moviesEnabled) {
+      R.dimen.progressCalendarTabsViewPadding
     } else {
-      R.dimen.progressHistoryTabsViewPaddingNoModes
+      R.dimen.progressCalendarTabsViewPaddingNoModes
     }
-
-    binding.recycler.doOnApplyWindowInsets { view, insets, padding, _ ->
+    binding.historyRoot.doOnApplyWindowInsets { _, insets, padding, _ ->
       val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
-      val systemInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-      view.updatePadding(
-        top = systemInsets.top + tabletOffset + dimenToPx(recyclerPadding),
-        bottom = systemInsets.bottom + padding.bottom,
+      val inset = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+      binding.historyMasterDiary.setHeaderTopPadding(inset.top + tabletOffset + dimenToPx(headerPadding))
+      binding.historyMasterDiary.getRecycler().updatePadding(
+        bottom = inset.bottom + padding.bottom + dimenToPx(com.michaldrabik.ui_base.R.dimen.bottomNavigationHeightPadded),
       )
     }
   }
 
   override fun onEnterSearch() {
-    isSearching = true
-
-    with(binding) {
-      recycler.translationY = dimenToPx(R.dimen.progressSearchLocalOffset).toFloat()
-      recycler.smoothScrollToPosition(0)
-    }
+    binding.historyMasterDiary.translationY = dimenToPx(R.dimen.progressSearchLocalOffset).toFloat()
+    binding.historyMasterDiary.getRecycler().smoothScrollToPosition(0)
   }
 
   override fun onExitSearch() {
-    isSearching = false
-    with(binding) {
-      recycler.translationY = 0F
-      recycler.smoothScrollToPosition(0)
-    }
+    binding.historyMasterDiary.translationY = 0F
+    binding.historyMasterDiary.getRecycler().smoothScrollToPosition(0)
   }
 
   private fun render(uiState: HistoryUiState) {
-    with(uiState) {
-      with(binding) {
-        adapter?.setItems(
-          newItems = items,
-          notifyChange = resetScrollEvent?.consume() == true,
-        )
-        if (isLoading) {
-          recycler.gone()
-        } else {
-          recycler.fadeIn(150, withHardware = true)
-        }
-        emptyView.root.visibleIf(!items.any { it is HistoryListItem.Episode } && !isLoading && !isSearching)
-        progressBar.visibleIf(isLoading && !isSearching)
-      }
+    binding.historyMasterDiary.render(
+      entries = uiState.entries,
+      filter = uiState.filter,
+      isLoading = uiState.isLoading,
+    )
+    if (uiState.resetScrollEvent?.consume() == true) {
+      binding.historyMasterDiary.getRecycler().smoothScrollToPosition(0)
     }
   }
 
-  private fun openPeriodFilterDialog(filter: HistoryPeriod) {
-    val args = HistoryPeriodFilterBottomSheet.createBundle(filter)
-    requireParentFragment().setFragmentResultListener(REQUEST_KEY) { _, bundle ->
-      val selected = bundle.requireSerializable<HistoryPeriod>(ARG_SELECTED_FILTER)
-      viewModel.setPeriod(selected)
-    }
-    navigateToSafe(R.id.actionProgressFragmentToDatesFilter, args)
-  }
-
-  override fun onScrollReset() = binding.recycler.smoothScrollToPosition(0)
-
-  private fun requireMainFragment() = requireParentFragment() as ProgressMainFragment
-
-  override fun onDestroyView() {
-    adapter = null
-    layoutManager = null
-    super.onDestroyView()
-  }
+  override fun onScrollReset() = binding.historyMasterDiary.getRecycler().smoothScrollToPosition(0)
 
   override fun setupBackPressed() = Unit
 }

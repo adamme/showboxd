@@ -43,6 +43,7 @@
       android:layout_marginTop="@dimen/spaceTiny"
       android:layout_marginEnd="@dimen/settingsPremiumAdMargin"
       android:background="@drawable/bg_premium_ad"
+      android:visibility="gone"
       app:layout_constraintEnd_toEndOf="parent"
       app:layout_constraintStart_toStartOf="parent"
       app:layout_constraintTop_toBottomOf="@id/settingsToolbar"

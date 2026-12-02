@@ -65,6 +65,7 @@ class ShowDetailsEpisodesViewModel @Inject constructor(
   private val seasonState = MutableStateFlow<SeasonListItem?>(null)
   private val episodesState = MutableStateFlow<List<EpisodeListItem>?>(null)
   private val initialLoadState = MutableStateFlow<Boolean?>(null)
+  private val seriesAverageStarsState = MutableStateFlow<Float?>(null)
 
   private var show by notNull<Show>()
 
@@ -86,13 +87,16 @@ class ShowDetailsEpisodesViewModel @Inject constructor(
         eventChannel.send(ShowDetailsEpisodesEvent.Finish)
         return@launch
       }
+      val sortedEpisodes = season.episodes.sortedBy { it.episode.number }
       val ratingSeason = ratingsCase.loadRating(season.season)
+      seriesAverageStarsState.value = ratingsCase.loadSeriesAverageStars(showId.id)
       seasonState.value = season.copy(
+        episodes = sortedEpisodes,
         userRating = season.userRating.copy(ratingSeason),
       )
 
       delay(265) // Let enter transition animation complete peacefully.
-      episodesState.value = season.episodes
+      episodesState.value = sortedEpisodes
       initialLoadState.value = true
 
       loadEpisodesRating().join()
@@ -127,6 +131,7 @@ class ShowDetailsEpisodesViewModel @Inject constructor(
       val seasonItem = seasonState.value
       seasonItem?.let {
         val ratingSeason = ratingsCase.loadRating(seasonItem.season)
+        seriesAverageStarsState.value = ratingsCase.loadSeriesAverageStars(show.traktId)
         val updatedSeasonItem = seasonItem.copy(
           userRating = seasonItem.userRating.copy(ratingSeason),
         )
@@ -207,6 +212,15 @@ class ShowDetailsEpisodesViewModel @Inject constructor(
         }
         refreshWatchedEpisodes()
         announcementsCase.refreshAnnouncements(show.ids.trakt)
+        val updatedEpisodes = episodesState.value
+        if (isChecked &&
+          it.season.number > 0 &&
+          !updatedEpisodes.isNullOrEmpty() &&
+          updatedEpisodes.size >= it.season.episodeCount &&
+          updatedEpisodes.all { ep -> ep.isWatched }
+        ) {
+          eventChannel.send(ShowDetailsEpisodesEvent.OpenRateSeason(it.season))
+        }
       }
     }
   }
@@ -246,6 +260,9 @@ class ShowDetailsEpisodesViewModel @Inject constructor(
       }
       refreshWatchedEpisodes()
       announcementsCase.refreshAnnouncements(show.ids.trakt)
+      if (isChecked && season.season.number > 0) {
+        eventChannel.send(ShowDetailsEpisodesEvent.OpenRateSeason(season.season))
+      }
     }
   }
 
@@ -299,6 +316,7 @@ class ShowDetailsEpisodesViewModel @Inject constructor(
       seasonState.value = marked
       episodesState.value = marked.episodes
       initialLoadState.value = false
+      seriesAverageStarsState.value = ratingsCase.loadSeriesAverageStars(show.traktId)
       eventChannel.send(ShowDetailsEpisodesEvent.RequestWidgetsUpdate)
     }
   }
@@ -330,11 +348,13 @@ class ShowDetailsEpisodesViewModel @Inject constructor(
     seasonState,
     episodesState,
     initialLoadState,
-  ) { s2, s3, s4 ->
+    seriesAverageStarsState,
+  ) { s2, s3, s4, avg ->
     ShowDetailsEpisodesUiState(
       season = s2,
       episodes = s3,
       isInitialLoad = s4,
+      seriesAverageStars = avg,
     )
   }.stateIn(
     scope = viewModelScope,

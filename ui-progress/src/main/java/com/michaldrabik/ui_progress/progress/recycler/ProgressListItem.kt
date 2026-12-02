@@ -40,6 +40,7 @@ sealed class ProgressListItem(
     val sortOrder: SortOrder? = null,
     val userRating: Int? = null,
     val spoilers: SpoilersSettings? = null,
+    val seasonRatingsSummary: String? = null,
   ) : ProgressListItem(show, image, isLoading) {
 
     fun isNew() =

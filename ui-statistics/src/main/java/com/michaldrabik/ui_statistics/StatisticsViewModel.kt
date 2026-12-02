@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.michaldrabik.common.Config
 import com.michaldrabik.data_local.LocalDataSource
 import com.michaldrabik.data_local.database.model.Episode
-import com.michaldrabik.data_local.database.model.Season
 import com.michaldrabik.repository.TranslationsRepository
 import com.michaldrabik.repository.images.ShowImagesProvider
 import com.michaldrabik.repository.mappers.Mappers
@@ -26,6 +25,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import javax.inject.Inject
 
 @HiltViewModel
@@ -54,44 +55,48 @@ class StatisticsViewModel @Inject constructor(
   ) {
     takeLimit += limit
     viewModelScope.launch {
+      val localZone = ZoneId.systemDefault()
+      val currentYear = ZonedDateTime.now(localZone).year
       val language = translationsRepository.getLanguage()
 
       val myShows = showsRepository.myShows.loadAll()
-      val watchlistShows = showsRepository.watchlistShows.loadAll() // Add shows from watchlist
+      val watchlistShows = showsRepository.watchlistShows.loadAll()
       val hiddenShows = showsRepository.hiddenShows.loadAll()
 
       val shows = (myShows + watchlistShows + hiddenShows).distinctBy { it.traktId }
       val showsIds = shows.map { it.traktId }
 
-      val episodes = batchEpisodes(showsIds)
-      val seasons = batchSeasons(showsIds)
+      val episodesThisYear = batchEpisodes(showsIds).filter { ep ->
+        ep.lastWatchedAt?.withZoneSameInstant(localZone)?.year == currentYear
+      }
+      val watchedShowIdsThisYear = episodesThisYear.map { it.idShowTrakt }.toSet()
+      val showsThisYear = shows.filter { it.traktId in watchedShowIdsThisYear }
 
-      val genres = extractTopGenres(shows)
-      val mostWatchedShows = shows
+      val genres = extractTopGenres(showsThisYear)
+      val mostWatchedShows = showsThisYear
         .map { show ->
+          val showEpisodes = episodesThisYear.filter { it.idShowTrakt == show.traktId }
           val translation = loadTranslation(language, show)
           StatisticsMostWatchedItem(
-            show = shows.first { it.traktId == show.traktId },
-            seasonsCount = seasons.filter { it.idShowTrakt == show.traktId }.count().toLong(),
-            episodes = episodes
-              .filter { it.idShowTrakt == show.traktId }
-              .map { mappers.episode.fromDatabase(it) },
+            show = show,
+            seasonsCount = showEpisodes.map { it.seasonNumber }.distinct().count().toLong(),
+            episodes = showEpisodes.map { mappers.episode.fromDatabase(it) },
             image = Image.createUnknown(POSTER),
             translation = translation,
           )
-        }.sortedByDescending { item -> item.episodes.sumOf { it.runtime } }
+        }.sortedByDescending { item -> item.episodes.sumOf { it.runtime.coerceAtLeast(0) } }
         .take(takeLimit)
         .map {
           it.copy(image = imagesProvider.findCachedImage(it.show, POSTER))
         }
 
-      delay(initialDelay) // Let transition finish peacefully.
+      delay(initialDelay)
 
       mostWatchedShowsState.value = mostWatchedShows
-      mostWatchedTotalCountState.value = showsIds.size
-      totalTimeSpentMinutesState.value = episodes.sumOf { it.runtime }
-      totalWatchedEpisodesState.value = episodes.count()
-      totalWatchedEpisodesShowsState.value = episodes.distinctBy { it.idShowTrakt }.count()
+      mostWatchedTotalCountState.value = showsThisYear.size
+      totalTimeSpentMinutesState.value = episodesThisYear.sumOf { it.runtime.coerceAtLeast(0) }
+      totalWatchedEpisodesState.value = episodesThisYear.count()
+      totalWatchedEpisodesShowsState.value = showsThisYear.size
       topGenresState.value = genres
     }
   }
@@ -119,21 +124,6 @@ class StatisticsViewModel @Inject constructor(
     allEpisodes.addAll(episodes)
 
     return batchEpisodes(showsIds.filter { it !in batch }, allEpisodes)
-  }
-
-  private suspend fun batchSeasons(
-    showsIds: List<Long>,
-    allSeasons: MutableList<Season> = mutableListOf(),
-  ): List<Season> {
-    viewModelScope.ensureActive()
-
-    val batch = showsIds.take(500)
-    if (batch.isEmpty()) return allSeasons
-
-    val seasons = localSource.seasons.getAllWatchedForShows(batch)
-    allSeasons.addAll(seasons)
-
-    return batchSeasons(showsIds.filter { it !in batch }, allSeasons)
   }
 
   private fun extractTopGenres(shows: List<Show>) =

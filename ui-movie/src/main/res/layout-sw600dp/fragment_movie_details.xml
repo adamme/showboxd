@@ -179,7 +179,7 @@
         android:textSize="12sp"
         android:translationY="-2dp"
         android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/movieDetailsManageListsLabel"
+        app:layout_constraintBottom_toTopOf="@id/movieDetailsHideLabel"
         app:layout_constraintEnd_toEndOf="@id/movieDetailsImageGuidelineVertical"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/movieDetailsAddButton"
@@ -187,37 +187,21 @@
         tools:visibility="visible"
         />
 
-
       <TextView
         android:id="@+id/movieDetailsManageListsLabel"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/spaceBig"
-        android:layout_marginTop="@dimen/spaceMedium"
-        android:drawablePadding="@dimen/spaceSmall"
-        android:fontFamily="sans-serif-medium"
-        android:gravity="start|center_vertical"
-        android:text="@string/textMovieManageLists"
-        android:textAlignment="viewStart"
-        android:textAllCaps="true"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="14sp"
-        app:drawableStartCompat="@drawable/ic_lists"
-        app:drawableTint="?android:attr/textColorPrimary"
-        app:layout_constraintBottom_toTopOf="@id/separator2"
-        app:layout_constraintEnd_toStartOf="@id/movieDetailsHideLabel"
-        app:layout_constraintHorizontal_bias="0"
-        app:layout_constraintHorizontal_chainStyle="packed"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/movieDetailsWatchedBadge"
-        app:layout_goneMarginTop="@dimen/spaceNormal"
+        app:layout_constraintTop_toTopOf="parent"
         />
 
       <TextView
         android:id="@+id/movieDetailsHideLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="20dp"
+        android:layout_marginStart="@dimen/spaceBig"
+        android:layout_marginTop="@dimen/spaceMedium"
         android:drawablePadding="6dp"
         android:fontFamily="sans-serif-medium"
         android:gravity="start|center_vertical"
@@ -228,10 +212,12 @@
         android:textSize="14sp"
         app:drawableStartCompat="@drawable/ic_eye_no"
         app:drawableTint="?android:attr/textColorPrimary"
-        app:layout_constraintBottom_toBottomOf="@id/movieDetailsManageListsLabel"
+        app:layout_constraintBottom_toTopOf="@id/separator2"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/movieDetailsManageListsLabel"
-        app:layout_constraintTop_toTopOf="@id/movieDetailsManageListsLabel"
+        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/movieDetailsWatchedBadge"
+        app:layout_goneMarginTop="@dimen/spaceNormal"
         />
 
       <View
@@ -242,11 +228,11 @@
         android:layout_marginTop="18dp"
         android:layout_marginEnd="@dimen/spaceBig"
         android:background="?attr/colorSeparator"
-        app:layout_constraintBottom_toTopOf="@+id/movieDetailsStreamingsFragment"
+        app:layout_constraintBottom_toTopOf="@+id/movieDetailsDescription"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0.0"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/movieDetailsManageListsLabel"
+        app:layout_constraintTop_toBottomOf="@id/movieDetailsHideLabel"
         />
 
       <com.michaldrabik.ui_base.common.views.FoldableTextView
@@ -265,7 +251,7 @@
         app:layout_constraintBottom_toTopOf="@id/movieDetailsActions"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/movieDetailsStreamingsFragment"
+        app:layout_constraintTop_toBottomOf="@id/separator2"
         app:layout_goneMarginBottom="@dimen/spaceHuge"
         app:layout_goneMarginTop="@dimen/spaceBig"
         tools:targetApi="o"
@@ -295,22 +281,6 @@
         app:layout_constraintStart_toEndOf="@id/movieDetailsImageGuidelineVertical"
         app:layout_constraintTop_toBottomOf="@id/separator1"
         tools:layout="@layout/fragment_movie_details_ratings"
-        />
-
-      <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/movieDetailsStreamingsFragment"
-        android:name="com.michaldrabik.ui_movie.sections.streamings.MovieDetailsStreamingsFragment"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="22dp"
-        android:clipChildren="false"
-        android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/movieDetailsDescription"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/separator2"
-        tools:layout_height="40dp"
-        tools:visibility="visible"
         />
 
       <androidx.fragment.app.FragmentContainerView

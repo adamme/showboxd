@@ -4,11 +4,16 @@
 /.idea
 .DS_Store
 /build
+*/build
 /captures
 .externalNativeBuild
 .cxx
 .kotlin
 ktlint2.jar
+*.apk
+*.aab
+*.jks
+*.keystore
 /app/google-services.json
 /app/keystore.properties
 /app/keystore

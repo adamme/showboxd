@@ -21,6 +21,8 @@ data class MyShowsItem(
   val spoilers: Spoilers,
   val translation: Translation? = null,
   val userRating: Int? = null,
+  val seasonRatingsSummary: String? = null,
+  val seriesAverageStars: Float? = null,
   val sortOrder: SortOrder? = null,
 ) : ListItem {
 

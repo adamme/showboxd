@@ -37,7 +37,7 @@ class ShowDetailsRatingsViewModel @Inject constructor(
       showState.value = show
 
       val traktRatings = Ratings(
-        trakt = Ratings.Value(String.format(Locale.ENGLISH, "%.1f", show.rating), false),
+        trakt = Ratings.Value(if (show.rating > 0f) String.format(Locale.ENGLISH, "%.1f", show.rating) else null, false),
         imdb = Ratings.Value(null, true),
         metascore = Ratings.Value(null, true),
         rottenTomatoes = Ratings.Value(null, true),
@@ -49,7 +49,12 @@ class ShowDetailsRatingsViewModel @Inject constructor(
         val ratings = ratingsCase.loadExternalRatings(show)
         ratingsState.value = ratingsSpoilersCase.hideSpoilerRatings(show, ratings)
       } catch (error: Throwable) {
-        ratingsState.value = ratingsSpoilersCase.hideSpoilerRatings(show, traktRatings)
+        val settledFallback = traktRatings.copy(
+          imdb = Ratings.Value(null, false),
+          metascore = Ratings.Value(null, false),
+          rottenTomatoes = Ratings.Value(null, false),
+        )
+        ratingsState.value = ratingsSpoilersCase.hideSpoilerRatings(show, settledFallback)
         rethrowCancellation(error)
       }
     }

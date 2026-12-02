@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:id="@+id/diaryRootContainer"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:orientation="vertical"
+  >
+
+  <LinearLayout
+    android:id="@+id/diaryFilterBarRow"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/spaceNormal"
+    android:paddingTop="6dp"
+    android:paddingBottom="4dp"
+    >
+
+    <com.google.android.material.chip.ChipGroup
+      android:id="@+id/diaryFilterChips"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      app:chipSpacingHorizontal="5dp"
+      app:selectionRequired="true"
+      app:singleLine="true"
+      app:singleSelection="true"
+      >
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipDiaryAll"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:checked="true"
+        android:text="All"
+        />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipDiaryMovies"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Movies"
+        />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipDiaryShows"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="TV Shows"
+        />
+
+    </com.google.android.material.chip.ChipGroup>
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/diaryLogWatchButton"
+      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+      android:layout_width="wrap_content"
+      android:layout_height="34dp"
+      android:layout_marginStart="6dp"
+      android:insetTop="0dp"
+      android:insetBottom="0dp"
+      android:minHeight="34dp"
+      android:minWidth="0dp"
+      android:paddingHorizontal="11dp"
+      android:text="+ Log Watch"
+      android:textAllCaps="false"
+      android:textColor="?android:attr/textColorPrimary"
+      android:textSize="12sp"
+      app:cornerRadius="17dp"
+      app:strokeColor="?attr/colorChipButtonStroke"
+      app:strokeWidth="1dp"
+      />
+
+  </LinearLayout>
+
+  <LinearLayout
+    android:id="@+id/diaryRatingFilterBar"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/spaceNormal"
+    android:paddingTop="2dp"
+    android:paddingBottom="4dp"
+    >
+
+    <com.google.android.material.chip.Chip
+      android:id="@+id/chipDiaryHeartFilter"
+      style="@style/Widget.Showboxd.Chip.Choice"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:checkable="true"
+      android:text="♥ Heart"
+      />
+
+    <com.google.android.material.chip.Chip
+      android:id="@+id/chipDiaryRatingFilter"
+      style="@style/Widget.Showboxd.Chip.Choice"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="5dp"
+      android:checkable="false"
+      android:text="★ Rating ▾"
+      />
+
+    <com.google.android.material.chip.Chip
+      android:id="@+id/chipDiaryResetFilter"
+      style="@style/Widget.Showboxd.Chip.Choice"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="5dp"
+      android:checkable="false"
+      android:text="Reset"
+      android:visibility="gone"
+      tools:visibility="visible"
+      />
+
+    <Space
+      android:layout_width="0dp"
+      android:layout_height="1dp"
+      android:layout_weight="1"
+      />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/diarySummaryLogWatchButton"
+      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+      android:layout_width="wrap_content"
+      android:layout_height="30dp"
+      android:layout_marginStart="6dp"
+      android:insetTop="0dp"
+      android:insetBottom="0dp"
+      android:minHeight="30dp"
+      android:minWidth="0dp"
+      android:paddingHorizontal="10dp"
+      android:text="+ Log Watch"
+      android:textAllCaps="false"
+      android:textColor="?android:attr/textColorPrimary"
+      android:textSize="11sp"
+      android:visibility="gone"
+      app:cornerRadius="15dp"
+      app:strokeColor="?attr/colorChipButtonStroke"
+      app:strokeWidth="1dp"
+      tools:visibility="visible"
+      />
+
+  </LinearLayout>
+
+  <LinearLayout
+    android:id="@+id/diarySummaryRow"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/spaceNormal"
+    android:paddingTop="2dp"
+    android:paddingBottom="6dp"
+    >
+
+    <TextView
+      android:id="@+id/diarySummaryText"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="?android:attr/textColorSecondary"
+      android:textSize="12sp"
+      tools:text="48 entries · 41 films · 7 TV seasons"
+      />
+
+  </LinearLayout>
+
+  <FrameLayout
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    >
+
+    <androidx.recyclerview.widget.RecyclerView
+      android:id="@+id/diaryRecycler"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:clipToPadding="false"
+      android:nestedScrollingEnabled="false"
+      android:overScrollMode="never"
+      android:paddingBottom="@dimen/spaceNormal"
+      />
+
+    <LinearLayout
+      android:id="@+id/diaryEmptyView"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_gravity="center"
+      android:gravity="center"
+      android:orientation="vertical"
+      android:padding="28dp"
+      android:visibility="gone"
+      >
+
+      <TextView
+        android:id="@+id/diaryEmptyTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Your Diary is empty"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        />
+
+      <TextView
+        android:id="@+id/diaryEmptySubtitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:text="Movies you watch or complete on Scrob and finished TV seasons appear here chronologically."
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="13sp"
+        />
+
+    </LinearLayout>
+
+    <ProgressBar
+      android:id="@+id/diaryProgress"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_gravity="center"
+      android:visibility="gone"
+      />
+
+  </FrameLayout>
+
+</LinearLayout>

@@ -49,6 +49,7 @@ class StatisticsMoviesFragment : BaseFragment<StatisticsMoviesViewModel>(R.layou
 
   private fun setupView() {
     with(binding) {
+      statisticsMoviesToolbar.title = "${getString(R.string.textStatisticsMovies)} (${java.time.ZonedDateTime.now().year})"
       statisticsMoviesToolbar.setOnClickListener { activity?.onBackPressed() }
       statisticsMoviesRatings.onMovieClickListener = {
         openMovieDetails(it.movie.traktId)

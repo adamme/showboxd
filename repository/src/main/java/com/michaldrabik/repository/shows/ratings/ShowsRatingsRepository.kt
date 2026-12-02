@@ -6,6 +6,7 @@ import com.michaldrabik.common.extensions.toMillis
 import com.michaldrabik.common.extensions.toUtcZone
 import com.michaldrabik.data_local.LocalDataSource
 import com.michaldrabik.data_local.database.model.Rating
+import com.michaldrabik.data_remote.RemoteDataSource
 import com.michaldrabik.data_remote.trakt.AuthorizedTraktRemoteDataSource
 import com.michaldrabik.repository.mappers.Mappers
 import com.michaldrabik.ui_model.Episode
@@ -13,6 +14,9 @@ import com.michaldrabik.ui_model.Season
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.TraktRating
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import timber.log.Timber
@@ -24,6 +28,7 @@ import javax.inject.Singleton
 class ShowsRatingsRepository @Inject constructor(
   val external: ShowsExternalRatingsRepository,
   private val remoteSource: AuthorizedTraktRemoteDataSource,
+  private val appRemoteSource: RemoteDataSource,
   private val localSource: LocalDataSource,
   private val mappers: Mappers,
 ) {
@@ -34,6 +39,8 @@ class ShowsRatingsRepository @Inject constructor(
     private const val TYPE_SEASON = "season"
     private const val CHUNK_SIZE = 250
   }
+
+  private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   suspend fun preloadRatings() =
     supervisorScope {
@@ -174,15 +181,25 @@ class ShowsRatingsRepository @Inject constructor(
     withSync: Boolean,
   ) {
     val ratedAt = nowUtc()
-    if (withSync) {
-      remoteSource.postRating(
-        mappers.show.toNetwork(show),
-        rating,
-        dateIsoStringFromMillis(ratedAt.toMillis()),
-      )
-    }
     val entity = mappers.userRatings.toDatabaseShow(show, rating, ratedAt)
     localSource.ratings.replace(entity)
+
+    bgScope.launch {
+      if (withSync && show.traktId > 0L) {
+        runCatching {
+          remoteSource.postRating(
+            mappers.show.toNetwork(show),
+            rating,
+            dateIsoStringFromMillis(ratedAt.toMillis()),
+          )
+        }.onFailure { Timber.w(it) }
+      }
+      if (appRemoteSource.scrobConfig.isScrobConfigured && show.ids.tmdb.id > 0L) {
+        runCatching {
+          appRemoteSource.scrob.postRatingStars("series", show.ids.tmdb.id, rating / 2f)
+        }.onFailure { Timber.w(it) }
+      }
+    }
   }
 
   suspend fun addRating(
@@ -191,15 +208,20 @@ class ShowsRatingsRepository @Inject constructor(
     withSync: Boolean,
   ) {
     val ratedAt = nowUtc()
-    if (withSync) {
-      remoteSource.postRating(
-        mappers.episode.toNetwork(episode),
-        rating,
-        dateIsoStringFromMillis(ratedAt.toMillis()),
-      )
-    }
     val entity = mappers.userRatings.toDatabaseEpisode(episode, rating, ratedAt)
     localSource.ratings.replace(entity)
+
+    bgScope.launch {
+      if (withSync && episode.ids.trakt.id > 0L) {
+        runCatching {
+          remoteSource.postRating(
+            mappers.episode.toNetwork(episode),
+            rating,
+            dateIsoStringFromMillis(ratedAt.toMillis()),
+          )
+        }.onFailure { Timber.w(it) }
+      }
+    }
   }
 
   suspend fun addRating(
@@ -208,50 +230,89 @@ class ShowsRatingsRepository @Inject constructor(
     withSync: Boolean,
   ) {
     val ratedAt = nowUtc()
-    if (withSync) {
-      remoteSource.postRating(
-        mappers.season.toNetwork(season),
-        rating,
-        dateIsoStringFromMillis(ratedAt.toMillis()),
-      )
-    }
     val entity = mappers.userRatings.toDatabaseSeason(season, rating, ratedAt)
     localSource.ratings.replace(entity)
+    val showTraktId = localSource.seasons.getById(season.ids.trakt.id)?.idShowTrakt
+    val showTmdbId = showTraktId?.let { localSource.shows.getById(it)?.idTmdb } ?: season.ids.tmdb.id
+
+    bgScope.launch {
+      if (withSync && season.ids.trakt.id > 0L) {
+        runCatching {
+          remoteSource.postRating(
+            mappers.season.toNetwork(season),
+            rating,
+            dateIsoStringFromMillis(ratedAt.toMillis()),
+          )
+        }.onFailure { Timber.w(it) }
+      }
+      if (appRemoteSource.scrobConfig.isScrobConfigured && showTmdbId > 0L) {
+        runCatching {
+          appRemoteSource.scrob.postRatingStars("series", showTmdbId, rating / 2f, seasonNumber = season.number)
+        }.onFailure { Timber.w(it) }
+      }
+    }
   }
 
   suspend fun deleteRating(
     show: Show,
     withSync: Boolean,
   ) {
-    if (withSync) {
-      remoteSource.deleteRating(
-        mappers.show.toNetwork(show),
-      )
-    }
     localSource.ratings.deleteByType(show.traktId, TYPE_SHOW)
+
+    bgScope.launch {
+      if (withSync && show.traktId > 0L) {
+        runCatching {
+          remoteSource.deleteRating(
+            mappers.show.toNetwork(show),
+          )
+        }.onFailure { Timber.w(it) }
+      }
+      if (appRemoteSource.scrobConfig.isScrobConfigured && show.ids.tmdb.id > 0L) {
+        runCatching {
+          appRemoteSource.scrob.deleteRating("series", show.ids.tmdb.id)
+        }.onFailure { Timber.w(it) }
+      }
+    }
   }
 
   suspend fun deleteRating(
     episode: Episode,
     withSync: Boolean,
   ) {
-    if (withSync) {
-      remoteSource.deleteRating(
-        mappers.episode.toNetwork(episode),
-      )
-    }
     localSource.ratings.deleteByType(episode.ids.trakt.id, TYPE_EPISODE)
+
+    bgScope.launch {
+      if (withSync && episode.ids.trakt.id > 0L) {
+        runCatching {
+          remoteSource.deleteRating(
+            mappers.episode.toNetwork(episode),
+          )
+        }.onFailure { Timber.w(it) }
+      }
+    }
   }
 
   suspend fun deleteRating(
     season: Season,
     withSync: Boolean,
   ) {
-    if (withSync) {
-      remoteSource.deleteRating(
-        mappers.season.toNetwork(season),
-      )
-    }
     localSource.ratings.deleteByType(season.ids.trakt.id, TYPE_SEASON)
+    val showTraktId = localSource.seasons.getById(season.ids.trakt.id)?.idShowTrakt
+    val showTmdbId = showTraktId?.let { localSource.shows.getById(it)?.idTmdb } ?: season.ids.tmdb.id
+
+    bgScope.launch {
+      if (withSync && season.ids.trakt.id > 0L) {
+        runCatching {
+          remoteSource.deleteRating(
+            mappers.season.toNetwork(season),
+          )
+        }.onFailure { Timber.w(it) }
+      }
+      if (appRemoteSource.scrobConfig.isScrobConfigured && showTmdbId > 0L) {
+        runCatching {
+          appRemoteSource.scrob.deleteRating("series", showTmdbId, seasonNumber = season.number)
+        }.onFailure { Timber.w(it) }
+      }
+    }
   }
 }

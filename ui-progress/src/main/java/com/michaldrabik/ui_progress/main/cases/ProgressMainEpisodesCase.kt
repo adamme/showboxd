@@ -1,6 +1,7 @@
 package com.michaldrabik.ui_progress.main.cases
 
 import com.michaldrabik.common.dispatchers.CoroutineDispatchers
+import com.michaldrabik.data_local.LocalDataSource
 import com.michaldrabik.data_local.sources.EpisodesLocalDataSource
 import com.michaldrabik.repository.EpisodesManager
 import com.michaldrabik.repository.settings.SettingsSpoilersRepository
@@ -20,18 +21,26 @@ class ProgressMainEpisodesCase @Inject constructor(
   private val quickSyncManager: QuickSyncManager,
   private val spoilersSettings: SettingsSpoilersRepository,
   private val localDataSource: EpisodesLocalDataSource,
+  private val localSource: LocalDataSource,
 ) {
 
   suspend fun setEpisodeWatched(
     bundle: EpisodeBundle,
     customDate: ZonedDateTime?,
-  ) {
+  ): Boolean {
     episodesManager.setEpisodeWatched(bundle, customDate)
     quickSyncManager.scheduleEpisodes(
       showId = bundle.show.traktId,
       episodesIds = listOf(bundle.episode.ids.trakt.id),
       customDate = customDate,
     )
+    return withContext(dispatchers.IO) {
+      if (bundle.season.number <= 0) return@withContext false
+      val seasonDb = localSource.seasons.getById(bundle.season.ids.trakt.id) ?: return@withContext false
+      seasonDb.isWatched &&
+        seasonDb.episodesCount > 0 &&
+        localSource.episodes.getAllForSeason(seasonDb.idTrakt).count { it.isWatched } >= seasonDb.episodesCount
+    }
   }
 
   suspend fun isWatched(

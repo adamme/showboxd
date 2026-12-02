@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import javax.inject.Inject
 
 @HiltViewModel
@@ -30,13 +33,27 @@ class StatisticsMoviesViewModel @Inject constructor(
 
   fun loadData(initialDelay: Long = 150L) {
     viewModelScope.launch {
-      val myMovies = moviesRepository.myMovies.loadAll().distinctBy { it.traktId }
-      val genres = extractTopGenres(myMovies)
+      val localZone = ZoneId.systemDefault()
+      val currentYear = ZonedDateTime.now(localZone).year
 
-      delay(initialDelay) // Let transition finish peacefully.
+      val myMoviesThisYear = moviesRepository.myMovies
+        .loadAll()
+        .groupBy { it.traktId }
+        .values
+        .mapNotNull { rows -> rows.maxByOrNull { maxOf(it.createdAt, it.updatedAt) } }
+        .filter { movie ->
+          val watchMs = movie.createdAt.takeIf { it > 0L }
+            ?: movie.updatedAt.takeIf { it > 0L }
+            ?: return@filter false
+          Instant.ofEpochMilli(watchMs).atZone(localZone).year == currentYear
+        }
 
-      totalWatchedMoviesState.value = myMovies.count()
-      totalTimeSpentState.value = myMovies.sumOf { it.runtime }
+      val genres = extractTopGenres(myMoviesThisYear)
+
+      delay(initialDelay)
+
+      totalWatchedMoviesState.value = myMoviesThisYear.count()
+      totalTimeSpentState.value = myMoviesThisYear.sumOf { it.runtime.coerceAtLeast(0) }
       topGenresState.value = genres
     }
   }

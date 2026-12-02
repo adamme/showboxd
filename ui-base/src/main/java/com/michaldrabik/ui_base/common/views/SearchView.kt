@@ -93,12 +93,18 @@ class SearchView :
   fun setTraktProgress(
     isProgress: Boolean,
     withIcon: Boolean = false,
+    syncLabel: String? = null,
   ) {
     with(binding) {
       searchViewIcon.visibleIf(!isProgress)
       searchViewText.visibleIf(!isProgress)
       searchTraktIcon.visibleIf(!isProgress && withIcon)
       searchViewTraktSync.visibleIf(isProgress)
+      if (!syncLabel.isNullOrBlank()) {
+        searchViewSyncText.text = syncLabel
+      } else {
+        searchViewSyncText.setText(R.string.textSyncRunning)
+      }
     }
   }
 }

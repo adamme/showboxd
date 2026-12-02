@@ -22,6 +22,7 @@ import com.michaldrabik.ui_model.ImageType.FANART_WIDE
 import com.michaldrabik.ui_model.ImageType.POSTER
 import com.michaldrabik.ui_model.Movie
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -71,31 +72,63 @@ class MovieImagesProvider @Inject constructor(
         if (force && cachedImage.source == CUSTOM) return@withContext cachedImage
       }
 
-      val images = remoteSource.tmdb.fetchMovieImages(tmdbId.id)
-      val typeImages = when (type) {
-        POSTER -> images.posters ?: emptyList()
-        FANART, FANART_WIDE -> images.backdrops ?: emptyList()
-        else -> throw Error("Invalid type")
-      }
-
-      val remoteImage = findBestImage(typeImages, type)
-      val image = when (remoteImage) {
-        null -> Image.createUnavailable(type, MOVIE, TMDB)
-        else -> Image.createAvailable(movie.ids, type, MOVIE, remoteImage.file_path, TMDB)
-      }
-
-      when (image.status) {
-        UNAVAILABLE -> {
-          unavailableCache.add(movie.ids.trakt)
-          localSource.movieImages.deleteByMovieId(tmdbId.id, image.type.key)
-        }
-        else -> {
-          localSource.movieImages.insertMovieImage(mappers.image.toDatabaseMovie(image))
-          storeExtraImage(tmdbId, tvdbId, images, type)
+      if (remoteSource.scrobConfig.hasTmdbKey && tmdbId.id > 0L) {
+        val images = runCatching { remoteSource.tmdb.fetchMovieImages(tmdbId.id) }.getOrNull()
+        if (images != null) {
+          val typeImages = when (type) {
+            POSTER -> images.posters ?: emptyList()
+            FANART, FANART_WIDE -> images.backdrops ?: emptyList()
+            else -> throw Error("Invalid type")
+          }
+          val remoteImage = findBestImage(typeImages, type)
+          if (remoteImage != null) {
+            val image = Image.createAvailable(movie.ids, type, MOVIE, remoteImage.file_path, TMDB)
+            localSource.movieImages.insertMovieImage(mappers.image.toDatabaseMovie(image))
+            storeExtraImage(tmdbId, tvdbId, images, type)
+            return@withContext image
+          }
         }
       }
 
-      image
+      // Fallback to Scrob (TMDB/TVDB/RPDB) or OMDb/Wikidata poster/backdrop when local TMDB key is unconfigured or missing
+      if (type == POSTER || type == FANART || type == FANART_WIDE) {
+        val scrobDetail = if (tmdbId.id > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+          runCatching { remoteSource.scrob.fetchMovieDetail(tmdbId.id) }.getOrNull()
+        } else {
+          null
+        }
+        val scrobUrl = when (type) {
+          POSTER -> scrobDetail?.posterPath.orEmpty()
+          FANART, FANART_WIDE -> scrobDetail?.backdropPath.orEmpty()
+          else -> ""
+        }
+        val resolvedUrl = if (type == POSTER) {
+          scrobUrl.ifBlank {
+            runCatching {
+              remoteSource.enricher.enrichMovie(
+                tmdbId = tmdbId.id.takeIf { it > 0L } ?: 0L,
+                imdbId = movie.ids.imdb.id,
+                title = movie.title,
+                year = movie.year,
+              ).posterUrl
+            }.getOrElse {
+              Timber.d(it)
+              ""
+            }
+          }
+        } else {
+          scrobUrl
+        }
+        if (resolvedUrl.isNotBlank()) {
+          val customImg = Image.createAvailable(movie.ids, type, MOVIE, resolvedUrl, CUSTOM)
+          localSource.movieImages.insertMovieImage(mappers.image.toDatabaseMovie(customImg))
+          return@withContext customImg
+        }
+      }
+
+      unavailableCache.add(movie.ids.trakt)
+      localSource.movieImages.deleteByMovieId(tmdbId.id, type.key)
+      Image.createUnavailable(type, MOVIE, TMDB)
     }
 
   private suspend fun storeExtraImage(
@@ -122,7 +155,11 @@ class MovieImagesProvider @Inject constructor(
   ): List<Image> =
     withContext(dispatchers.IO) {
       val tmdbId = movie.ids.tmdb
-      val remoteImages = remoteSource.tmdb.fetchMovieImages(tmdbId.id)
+      if (!remoteSource.scrobConfig.hasTmdbKey || tmdbId.id <= 0L) {
+        return@withContext emptyList()
+      }
+      val remoteImages = runCatching { remoteSource.tmdb.fetchMovieImages(tmdbId.id) }.getOrNull()
+        ?: return@withContext emptyList()
       val typeImages = when (type) {
         POSTER -> remoteImages.posters ?: emptyList()
         FANART, FANART_WIDE -> remoteImages.backdrops ?: emptyList()

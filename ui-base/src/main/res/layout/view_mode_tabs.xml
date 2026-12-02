@@ -14,9 +14,11 @@
     android:layout_height="wrap_content"
     android:layout_marginEnd="6dp"
     android:gravity="center"
+    android:maxLines="1"
+    android:singleLine="true"
     android:text="@string/textShows"
     android:textColor="?android:attr/textColorPrimary"
-    android:textSize="25sp"
+    android:textSize="22sp"
     android:textStyle="bold"
     />
 
@@ -25,11 +27,29 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_marginStart="6dp"
+    android:layout_marginEnd="6dp"
     android:gravity="center"
+    android:maxLines="1"
+    android:singleLine="true"
     android:text="@string/textMovies"
     android:textColor="?android:attr/textColorSecondary"
-    android:textSize="25sp"
+    android:textSize="22sp"
     android:textStyle="bold"
+    />
+
+  <TextView
+    android:id="@+id/viewDiary"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="6dp"
+    android:gravity="center"
+    android:maxLines="1"
+    android:singleLine="true"
+    android:text="Diary"
+    android:textColor="?android:attr/textColorSecondary"
+    android:textSize="22sp"
+    android:textStyle="bold"
+    android:visibility="gone"
     />
 
   <Space
@@ -46,9 +66,11 @@
     android:layout_marginStart="6dp"
     android:layout_marginEnd="2dp"
     android:gravity="end"
+    android:maxLines="1"
+    android:singleLine="true"
     android:text="@string/textLists"
     android:textColor="?android:attr/textColorSecondary"
-    android:textSize="25sp"
+    android:textSize="22sp"
     android:textStyle="bold"
     android:visibility="gone"
     tools:visibility="visible"

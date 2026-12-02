@@ -1,14 +1,17 @@
 package com.michaldrabik.ui_progress_movies.main
 
+import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.michaldrabik.ui_base.events.Event
 import com.michaldrabik.ui_base.events.EventsManager
+import com.michaldrabik.ui_base.events.ScrobSyncComplete
 import com.michaldrabik.ui_base.events.TraktSyncAuthError
 import com.michaldrabik.ui_base.events.TraktSyncError
 import com.michaldrabik.ui_base.events.TraktSyncSuccess
+import com.michaldrabik.ui_base.scrob.ScrobSyncWorker
 import com.michaldrabik.ui_base.trakt.TraktSyncWorker
 import com.michaldrabik.ui_base.utilities.extensions.SUBSCRIBE_STOP_TIMEOUT
 import com.michaldrabik.ui_model.CalendarMode
@@ -27,7 +30,7 @@ import javax.inject.Inject
 class ProgressMoviesMainViewModel @Inject constructor(
   private val moviesCase: ProgressMoviesMainCase,
   private val eventsManager: EventsManager,
-  workManager: WorkManager,
+  private val workManager: WorkManager,
 ) : ViewModel() {
 
   private val timestampState = MutableStateFlow<Long?>(null)
@@ -36,14 +39,31 @@ class ProgressMoviesMainViewModel @Inject constructor(
   private val syncingState = MutableStateFlow(false)
 
   private var calendarMode = CalendarMode.PRESENT_FUTURE
+  private var isTraktSyncRunning = false
+  private var isScrobSyncRunning = false
+
+  private val traktWorkObserver = Observer<List<WorkInfo>> { work ->
+    isTraktSyncRunning = work.any { it.state == WorkInfo.State.RUNNING }
+    syncingState.value = isTraktSyncRunning || isScrobSyncRunning
+  }
+
+  private val scrobWorkObserver = Observer<List<WorkInfo>> { work ->
+    isScrobSyncRunning = work.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+    syncingState.value = isTraktSyncRunning || isScrobSyncRunning
+  }
 
   init {
     viewModelScope.launch {
       eventsManager.events.collect { onEvent(it) }
     }
-    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever { work ->
-      syncingState.value = work.any { it.state == WorkInfo.State.RUNNING }
-    }
+    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever(traktWorkObserver)
+    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observeForever(scrobWorkObserver)
+  }
+
+  override fun onCleared() {
+    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).removeObserver(traktWorkObserver)
+    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).removeObserver(scrobWorkObserver)
+    super.onCleared()
   }
 
   fun loadProgress() {
@@ -76,7 +96,7 @@ class ProgressMoviesMainViewModel @Inject constructor(
   }
 
   private fun onEvent(event: Event) {
-    if (event in arrayOf(TraktSyncError, TraktSyncAuthError, TraktSyncSuccess)) {
+    if (event in arrayOf(TraktSyncError, TraktSyncAuthError, TraktSyncSuccess, ScrobSyncComplete)) {
       loadProgress()
     }
   }

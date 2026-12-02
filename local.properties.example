@@ -1,0 +1,8 @@
+# Showboxd local build configuration (copy to local.properties and fill in your values; local.properties is gitignored)
+sdk.dir=/path/to/Android/sdk
+
+# Optional compile-time defaults (can also be configured or overridden in Showboxd Settings at runtime)
+traktClientId=""
+tmdbApiKey=""
+omdbApiKey=""
+defaultScrobUrl=""

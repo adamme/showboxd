@@ -3,10 +3,10 @@
   xmlns:android="http://schemas.android.com/apk/res/android"
   android:shape="rectangle"
   >
-  <solid android:color="@color/colorTransparent" />
+  <solid android:color="#24FFFFFF" />
   <stroke
     android:width="2dp"
-    android:color="?android:textColorPrimary"
+    android:color="#FFFFFF"
     />
   <corners android:radius="14dp" />
 </shape>

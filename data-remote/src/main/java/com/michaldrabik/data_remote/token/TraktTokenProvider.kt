@@ -3,6 +3,7 @@ package com.michaldrabik.data_remote.token
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import com.michaldrabik.data_remote.Config
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.data_remote.trakt.model.OAuthResponse
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -29,6 +30,7 @@ internal class TraktTokenProvider(
   private val sharedPreferences: SharedPreferences,
   private val moshi: Moshi,
   @Named("okHttpBase") private val okHttpClient: OkHttpClient,
+  private val scrobConfig: ScrobConfigProvider,
 ) : TokenProvider {
 
   companion object {
@@ -70,7 +72,6 @@ internal class TraktTokenProvider(
   override fun revokeToken() {
     sharedPreferences
       .edit()
-      .clear()
       .remove(KEY_ACCESS_TOKEN)
       .remove(KEY_REFRESH_TOKEN)
       .remove(KEY_TOKEN_CREATED_AT)
@@ -112,7 +113,7 @@ internal class TraktTokenProvider(
 
     val body = JSONObject()
       .put("refresh_token", refreshToken)
-      .put("client_id", Config.TRAKT_CLIENT_ID)
+      .put("client_id", scrobConfig.traktClientId)
       .put("redirect_uri", Config.TRAKT_REDIRECT_URL)
       .put("grant_type", "refresh_token")
       .toString()

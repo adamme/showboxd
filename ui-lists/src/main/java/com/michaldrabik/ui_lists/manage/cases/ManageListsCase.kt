@@ -3,6 +3,7 @@ package com.michaldrabik.ui_lists.manage.cases
 import com.michaldrabik.common.Mode
 import com.michaldrabik.common.dispatchers.CoroutineDispatchers
 import com.michaldrabik.repository.ListsRepository
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.ui_base.trakt.quicksync.QuickSyncManager
 import com.michaldrabik.ui_lists.manage.recycler.ManageListsItem
 import com.michaldrabik.ui_model.IdTrakt
@@ -16,6 +17,7 @@ class ManageListsCase @Inject constructor(
   private val dispatchers: CoroutineDispatchers,
   private val listsRepository: ListsRepository,
   private val quickSyncManager: QuickSyncManager,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
   suspend fun loadLists(
@@ -39,6 +41,7 @@ class ManageListsCase @Inject constructor(
     listItem: ManageListsItem,
   ) = withContext(dispatchers.IO) {
     listsRepository.addToList(listItem.list.id, itemId, itemType)
+    scrobSyncRepository.addItemToScrobCustomList(listItem.list.id, itemId.id, itemType)
     quickSyncManager.scheduleAddToList(itemId.id, listItem.list.id, Mode.fromType(itemType))
   }
 
@@ -48,6 +51,7 @@ class ManageListsCase @Inject constructor(
     listItem: ManageListsItem,
   ) = withContext(dispatchers.IO) {
     listsRepository.removeFromList(listItem.list.id, itemId, itemType)
+    scrobSyncRepository.removeItemFromScrobCustomList(listItem.list.id, itemId.id, itemType)
     quickSyncManager.scheduleRemoveFromList(itemId.id, listItem.list.id, Mode.fromType(itemType))
   }
 }

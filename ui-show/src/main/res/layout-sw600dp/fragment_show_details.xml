@@ -168,56 +168,142 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/spaceBig"
         android:layout_marginEnd="@dimen/spaceNormal"
-        app:layout_constraintBottom_toTopOf="@id/showDetailsManageListsLabel"
+        app:layout_constraintBottom_toTopOf="@id/showDetailsPriorityCard"
         app:layout_constraintEnd_toStartOf="@id/showDetailsGuidelineVertical"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/showDetailsStatus"
         />
 
-      <TextView
-        android:id="@+id/showDetailsManageListsLabel"
-        android:layout_width="wrap_content"
+      <com.google.android.material.card.MaterialCardView
+        android:id="@+id/showDetailsPriorityCard"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/spaceBig"
-        android:layout_marginTop="@dimen/spaceNormal"
-        android:layout_marginBottom="@dimen/spaceMicro"
-        android:drawablePadding="@dimen/spaceSmall"
-        android:fontFamily="sans-serif-medium"
-        android:gravity="start|center_vertical"
-        android:text="@string/textShowManageLists"
-        android:textAlignment="viewStart"
-        android:textAllCaps="true"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="14sp"
-        app:drawableStartCompat="@drawable/ic_lists"
-        app:drawableTint="?android:attr/textColorPrimary"
-        app:layout_constraintBottom_toTopOf="@+id/separator2"
-        app:layout_constraintEnd_toStartOf="@id/showDetailsHideLabel"
-        app:layout_constraintHorizontal_bias="0"
-        app:layout_constraintHorizontal_chainStyle="packed"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="@dimen/spaceNormal"
+        app:cardBackgroundColor="@color/showboxd_surface_card"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
+        app:layout_constraintBottom_toTopOf="@id/showDetailsHideLabel"
+        app:layout_constraintEnd_toStartOf="@id/showDetailsGuidelineVertical"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/showDetailsAddButton"
-        />
+        app:strokeColor="?attr/colorSeparator"
+        app:strokeWidth="1dp"
+        >
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:paddingHorizontal="14dp"
+          android:paddingTop="10dp"
+          android:paddingBottom="12dp"
+          >
+
+          <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:letterSpacing="0.06"
+            android:text="WATCH PRIORITY"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            />
+
+          <LinearLayout
+            android:id="@+id/detailsPriorityChips"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            >
+
+            <com.google.android.material.chip.Chip
+              android:id="@+id/chipDetailsPrioHigh"
+              style="@style/Widget.Showboxd.Chip.Choice"
+              android:layout_width="0dp"
+              android:layout_height="40dp"
+              android:layout_marginEnd="6dp"
+              android:layout_weight="1"
+              android:gravity="center"
+              android:text="High"
+              android:textAlignment="center"
+              android:textColor="@color/selector_prio_high_text"
+              android:textSize="13.5sp"
+              android:textStyle="bold"
+              app:chipBackgroundColor="@color/selector_prio_high_bg"
+              app:chipMinHeight="40dp"
+              app:chipStrokeColor="@color/selector_prio_high_stroke"
+              app:chipStrokeWidth="1.5dp"
+              />
+
+            <com.google.android.material.chip.Chip
+              android:id="@+id/chipDetailsPrioMedium"
+              style="@style/Widget.Showboxd.Chip.Choice"
+              android:layout_width="0dp"
+              android:layout_height="40dp"
+              android:layout_marginEnd="6dp"
+              android:layout_weight="1"
+              android:gravity="center"
+              android:text="Medium"
+              android:textAlignment="center"
+              android:textColor="@color/selector_prio_medium_text"
+              android:textSize="13.5sp"
+              android:textStyle="bold"
+              app:chipBackgroundColor="@color/selector_prio_medium_bg"
+              app:chipMinHeight="40dp"
+              app:chipStrokeColor="@color/selector_prio_medium_stroke"
+              app:chipStrokeWidth="1.5dp"
+              />
+
+            <com.google.android.material.chip.Chip
+              android:id="@+id/chipDetailsPrioLow"
+              style="@style/Widget.Showboxd.Chip.Choice"
+              android:layout_width="0dp"
+              android:layout_height="40dp"
+              android:layout_weight="1"
+              android:gravity="center"
+              android:text="Low"
+              android:textAlignment="center"
+              android:textColor="@color/selector_prio_low_text"
+              android:textSize="13.5sp"
+              android:textStyle="bold"
+              app:chipBackgroundColor="@color/selector_prio_low_bg"
+              app:chipMinHeight="40dp"
+              app:chipStrokeColor="@color/selector_prio_low_stroke"
+              app:chipStrokeWidth="1.5dp"
+              />
+
+          </LinearLayout>
+
+        </LinearLayout>
+
+      </com.google.android.material.card.MaterialCardView>
 
       <TextView
         android:id="@+id/showDetailsHideLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="20dp"
+        android:layout_marginStart="@dimen/spaceBig"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="@dimen/spaceMicro"
         android:drawablePadding="6dp"
         android:fontFamily="sans-serif-medium"
         android:gravity="start|center_vertical"
-        android:text="@string/textHide"
+        android:text="@string/textDropShow"
         android:textAlignment="viewStart"
         android:textAllCaps="true"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="14sp"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="13sp"
         app:drawableStartCompat="@drawable/ic_eye_no"
-        app:drawableTint="?android:attr/textColorPrimary"
-        app:layout_constraintBottom_toBottomOf="@id/showDetailsManageListsLabel"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/showDetailsManageListsLabel"
-        app:layout_constraintTop_toTopOf="@id/showDetailsManageListsLabel"
+        app:drawableTint="?android:attr/textColorSecondary"
+        app:layout_constraintBottom_toTopOf="@+id/separator2"
+        app:layout_constraintEnd_toStartOf="@id/showDetailsGuidelineVertical"
+        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/showDetailsPriorityCard"
         />
 
       <View
@@ -228,10 +314,11 @@
         android:layout_marginTop="@dimen/spaceNormal"
         android:layout_marginEnd="@dimen/spaceBig"
         android:background="?attr/colorSeparator"
-        app:layout_constraintBottom_toTopOf="@id/showDetailsStreamingsFragment"
+        app:layout_constraintBottom_toTopOf="@id/showDetailsDescription"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/showDetailsManageListsLabel"
+        app:layout_constraintTop_toBottomOf="@id/showDetailsHideLabel"
+        app:layout_goneMarginTop="@dimen/spaceNormal"
         />
 
       <androidx.fragment.app.FragmentContainerView
@@ -247,26 +334,12 @@
         tools:layout="@layout/fragment_show_details_ratings"
         />
 
-      <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/showDetailsStreamingsFragment"
-        android:name="com.michaldrabik.ui_show.sections.streamings.ShowDetailsStreamingsFragment"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="22dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/showDetailsDescription"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/separator2"
-        tools:layout_height="40dp"
-        tools:visibility="visible"
-        />
-
       <com.michaldrabik.ui_base.common.views.FoldableTextView
         android:id="@+id/showDetailsDescription"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/spaceBig"
+        android:layout_marginTop="@dimen/spaceBig"
         android:layout_marginEnd="@dimen/spaceBig"
         android:layout_marginBottom="@dimen/spaceTiny"
         android:ellipsize="end"
@@ -277,7 +350,7 @@
         app:layout_constraintBottom_toTopOf="@id/showDetailsActions"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/showDetailsStreamingsFragment"
+        app:layout_constraintTop_toBottomOf="@id/separator2"
         app:layout_goneMarginBottom="@dimen/spaceHuge"
         app:layout_goneMarginTop="@dimen/spaceBig"
         tools:targetApi="o"

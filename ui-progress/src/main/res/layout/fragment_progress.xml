@@ -19,7 +19,7 @@
     android:clipToPadding="false"
     android:overScrollMode="never"
     android:paddingStart="@dimen/progressRecyclerHorizontalSpace"
-    android:paddingTop="@dimen/progressTabsViewPadding"
+    android:paddingTop="4dp"
     android:paddingEnd="@dimen/progressRecyclerHorizontalSpace"
     android:paddingBottom="@dimen/bottomNavigationHeightPadded"
     android:visibility="gone"
@@ -64,7 +64,7 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_gravity="center_horizontal"
-    android:layout_marginTop="@dimen/progressOverscrollPadding"
+    android:layout_marginTop="16dp"
     android:alpha="0"
     android:scaleX="0"
     android:scaleY="0"
@@ -78,7 +78,7 @@
       android:layout_width="@dimen/progressOverscrollIcon"
       android:layout_height="@dimen/progressOverscrollIcon"
       android:layout_gravity="center"
-      app:srcCompat="@drawable/ic_trakt_mono"
+      app:srcCompat="@drawable/ic_refresh"
       app:tint="?android:attr/textColorPrimary"
       />
 

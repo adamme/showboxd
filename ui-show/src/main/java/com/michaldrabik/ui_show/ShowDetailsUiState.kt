@@ -1,5 +1,6 @@
 package com.michaldrabik.ui_show
 
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.ui_model.Image
 import com.michaldrabik.ui_model.RatingState
 import com.michaldrabik.ui_model.Show
@@ -14,6 +15,9 @@ data class ShowDetailsUiState(
   val listsCount: Int? = null,
   val followedState: FollowedState? = null,
   val ratingState: RatingState? = null,
+  val seriesAverageStars: Float? = null,
+  val watchPriority: MoviePriority? = null,
+  val isHearted: Boolean = false,
   val translation: Translation? = null,
   val meta: ShowDetailsMeta? = null,
   val spoilers: SpoilersSettings? = null,

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:background="@color/showboxd_diary_month_bg"
+  android:orientation="vertical"
+  >
+
+  <View
+    android:layout_width="match_parent"
+    android:layout_height="1dp"
+    android:background="@color/showboxd_diary_month_line"
+    />
+
+  <TextView
+    android:id="@+id/diaryMonthHeaderText"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:fontFamily="sans-serif-medium"
+    android:letterSpacing="0.06"
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="6dp"
+    android:textAllCaps="true"
+    android:textColor="@color/showboxd_diary_month_text"
+    android:textSize="11.5sp"
+    tools:text="NOVEMBER 2026"
+    />
+
+  <View
+    android:layout_width="match_parent"
+    android:layout_height="1dp"
+    android:background="@color/showboxd_diary_month_line"
+    />
+
+</LinearLayout>

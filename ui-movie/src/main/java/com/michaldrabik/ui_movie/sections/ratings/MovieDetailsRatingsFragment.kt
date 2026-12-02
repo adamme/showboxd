@@ -48,7 +48,17 @@ class MovieDetailsRatingsFragment :
           }
           movieDetailsRatings.bind(ratings)
           movie?.let {
-            movieDetailsRatings.onTraktClick = { openMovieLink(MovieLink.TRAKT, movie.traktId.toString()) }
+            if (movie.traktId > 0L) {
+              movieDetailsRatings.setPrimarySourceLabel("Trakt.tv")
+              movieDetailsRatings.onTraktClick = { openMovieLink(MovieLink.TRAKT, movie.traktId.toString()) }
+            } else {
+              movieDetailsRatings.setPrimarySourceLabel("TMDB")
+              movieDetailsRatings.onTraktClick = {
+                if (movie.ids.tmdb.id > 0L) {
+                  openWebUrl("https://www.themoviedb.org/movie/${movie.ids.tmdb.id}")
+                }
+              }
+            }
             movieDetailsRatings.onImdbClick = { openMovieLink(MovieLink.IMDB, movie.ids.imdb.id) }
             movieDetailsRatings.onMetaClick = { openMovieLink(MovieLink.METACRITIC, movie.title) }
             movieDetailsRatings.onRottenClick = {

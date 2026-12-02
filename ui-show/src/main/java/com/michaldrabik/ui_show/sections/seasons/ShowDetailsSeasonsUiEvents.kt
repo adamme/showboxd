@@ -26,6 +26,10 @@ sealed class ShowDetailsSeasonsEvent<T>(
     val item: QuickSetupListItem,
   ) : ShowDetailsSeasonsEvent<QuickSetupListItem>(item)
 
+  data class OpenRateSeason(
+    val season: com.michaldrabik.ui_model.Season,
+  ) : ShowDetailsSeasonsEvent<com.michaldrabik.ui_model.Season>(season)
+
   data class RemoveFromTrakt(
     @IdRes val actionId: Int,
     val mode: RemoveTraktBottomSheet.Mode,

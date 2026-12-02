@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="textPremium">Showly 会员</string>
-  <string name="textPremiumAdFull">成为 Showly 支持者，帮助其开发并获得很酷的额外功能！</string>
+  <string name="textPremium">Showboxd 会员</string>
+  <string name="textPremiumAdFull">成为 Showboxd 支持者，帮助其开发并获得很酷的额外功能！</string>
   <string name="textLightThemeTitle">亮色主题</string>
   <string name="textLightThemeDesc">加入原力的光明一派，解锁适用于主应用程序和桌面小部件的亮色主题。</string>
   <string name="textCustomImagesTitle">自定义图片</string>

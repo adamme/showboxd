@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="textPremium">نسخة Showly المدفوعة</string>
+  <string name="textPremium">نسخة Showboxd المدفوعة</string>
   <string name="textPremiumAdFull">إدعم المطور لمساعدته في تطوير التطبيق واحصل على مميزات إضافية رائعة!</string>
   <string name="textLightThemeTitle">مظهر فاتح</string>
   <string name="textLightThemeDesc">مظهر مضيء إضافي يعمل على كِلا التطبيق الأساسي والتطبيقات المصغّرة.</string>

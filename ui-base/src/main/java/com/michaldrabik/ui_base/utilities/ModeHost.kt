@@ -9,4 +9,6 @@ interface ModeHost {
   )
 
   fun getMode(): Mode
+
+  fun openDiary()
 }

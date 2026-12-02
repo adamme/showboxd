@@ -7,16 +7,22 @@ import com.michaldrabik.common.extensions.nowUtcDay
 import com.michaldrabik.common.extensions.toMillis
 import com.michaldrabik.common.extensions.toZonedDateTime
 import com.michaldrabik.data_local.LocalDataSource
+import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.repository.OnHoldItemsRepository
 import com.michaldrabik.repository.TranslationsRepository
 import com.michaldrabik.repository.mappers.Mappers
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_base.notifications.schedulers.MovieAnnouncementScheduler
 import com.michaldrabik.ui_base.notifications.schedulers.MovieAnnouncementScheduler.Companion.ANNOUNCEMENT_MOVIE_WORK_TAG
+import com.michaldrabik.ui_base.notifications.schedulers.MovieReleaseCategory
 import com.michaldrabik.ui_base.notifications.schedulers.ShowAnnouncementScheduler
 import com.michaldrabik.ui_base.notifications.schedulers.ShowAnnouncementScheduler.Companion.ANNOUNCEMENT_WORK_TAG
 import dagger.hilt.android.qualifiers.ApplicationContext
 import timber.log.Timber
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -32,11 +38,12 @@ class AnnouncementManager @Inject constructor(
   private val onHoldItemsRepository: OnHoldItemsRepository,
   private val showAnnouncementScheduler: ShowAnnouncementScheduler,
   private val movieAnnouncementScheduler: MovieAnnouncementScheduler,
+  private val scrobConfig: ScrobConfigProvider,
+  private val metadataEnricher: MovieMetadataEnricher,
 ) {
 
   companion object {
-    private const val MOVIE_MIN_THRESHOLD_DAYS = 30
-    private const val MOVIE_THRESHOLD_HOUR = 12
+    private const val MOVIE_MIN_THRESHOLD_DAYS = 30L
   }
 
   private val logFormatter by lazy { DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy, HH:mm") }
@@ -167,6 +174,19 @@ class AnnouncementManager @Inject constructor(
       return
     }
 
+    val settings = settingsRepository.load()
+    if (!settings.episodesNotificationsEnabled) {
+      Timber.d("Notifications are disabled. Skipping movies announcements...")
+      return
+    }
+
+    val notifyTheaters = scrobConfig.notifyMovieTheaters
+    val notifyVod = scrobConfig.notifyMovieVodStreaming
+    if (!notifyTheaters && !notifyVod) {
+      Timber.d("Both movie release categories disabled. Skipping...")
+      return
+    }
+
     val movies = localSource.watchlistMovies
       .getAll()
       .distinctBy { it.idTrakt }
@@ -178,16 +198,69 @@ class AnnouncementManager @Inject constructor(
     }
 
     val language = translationsRepository.getLanguage()
-    movies
-      .filter {
-        Timber.d("Processing ${it.title} (${it.traktId})")
-        it.released != null &&
-          (!it.hasAired() || it.isToday()) &&
-          it.released!!.toEpochDay() - nowUtcDay().toEpochDay() < MOVIE_MIN_THRESHOLD_DAYS &&
-          // We want movies notifications to come out the release day at 12:00 local time
-          ZonedDateTime.now().hour < MOVIE_THRESHOLD_HOUR
-      }.forEach {
-        movieAnnouncementScheduler.scheduleAnnouncement(context, it, language)
+    val notifyHour = scrobConfig.movieReleaseNotifyHour
+    val notifyMinute = scrobConfig.movieReleaseNotifyMinute
+    val cacheMap = scrobConfig.getMetadataCacheMap()
+    val notifiedSet = scrobConfig.getNotifiedSet("new_releases")
+    val zone = ZoneId.systemDefault()
+    val nowLocal = ZonedDateTime.now(zone)
+    val today = LocalDate.now(zone)
+    val horizon = today.plusDays(MOVIE_MIN_THRESHOLD_DAYS)
+
+    for (movie in movies) {
+      val enriched = metadataEnricher.getCachedOrFallback(
+        cacheMap = cacheMap,
+        tmdbId = movie.ids.tmdb.id.takeIf { it > 0L } ?: 0L,
+        imdbId = movie.ids.imdb.id,
+        title = movie.title,
+        year = movie.year,
+        releaseDateHint = movie.released?.toString().orEmpty(),
+        genresHint = movie.genres,
+        plotHint = movie.overview,
+      )
+
+      val vodDate = MovieMetadataEnricher.parseLocalDate(enriched.vodDate)
+        ?: if (enriched.isStreamingFirst) {
+          MovieMetadataEnricher.parseLocalDate(enriched.releaseDate) ?: movie.released
+        } else {
+          null
+        }
+      val theatricalDate = if (!enriched.isStreamingFirst) {
+        (MovieMetadataEnricher.parseLocalDate(enriched.releaseDate) ?: movie.released)
+          ?.takeIf { vodDate == null || it != vodDate }
+      } else {
+        null
       }
+
+      val candidates = buildList {
+        if (notifyTheaters && theatricalDate != null) {
+          add(theatricalDate to MovieReleaseCategory.THEATERS)
+        }
+        if (notifyVod && vodDate != null) {
+          add(vodDate to MovieReleaseCategory.VOD_STREAMING)
+        }
+      }
+
+      for ((releaseDate, category) in candidates) {
+        if (releaseDate.isBefore(today) || releaseDate.isAfter(horizon)) continue
+        val tmdbOrTrakt = movie.ids.tmdb.id.takeIf { it > 0L } ?: movie.traktId
+        val dedupKey = "$tmdbOrTrakt:${category.name}:$releaseDate"
+        if (notifiedSet.contains(dedupKey)) continue
+
+        val targetZdt = releaseDate.atTime(notifyHour, notifyMinute).atZone(zone)
+        val delayMs = Duration.between(nowLocal, targetZdt).toMillis()
+        if (delayMs < 0L) continue
+
+        movieAnnouncementScheduler.scheduleAnnouncement(
+          context = context,
+          movie = movie,
+          language = language,
+          category = category,
+          isNetflix = enriched.isNetflix,
+          delayMillis = delayMs,
+          dedupKey = dedupKey,
+        )
+      }
+    }
   }
 }

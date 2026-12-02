@@ -11,7 +11,7 @@
   <string name="textSettingsTraktAuthorizeSummarySignOut">Zalogowano. Kliknij aby wylogować.</string>
   <string name="textSettingsTraktAuthorizeSummarySignOutUser">Zalogowano jako %1$s.\nKliknij aby wylogować.</string>
   <string name="textSettingsTraktSyncTitle">Synchronizacja Trakt.tv</string>
-  <string name="textSettingsTraktSyncSummary">Synchronizuj dane między Trakt.tv i Showly</string>
+  <string name="textSettingsTraktSyncSummary">Synchronizuj dane między Trakt.tv i Showboxd</string>
   <string name="textSettingsTraktQuickSyncTitle">Trakt.tv Szybki Upload</string>
   <string name="textSettingsTraktQuickSyncSummary">Natychmiast wyślij odcinki i seriale \'Na Później\' do Trakt.tv po dodaniu w aplikacji.</string>
   <string name="textSettingsTraktQuickRemoveTitle">Trakt.tv Usuwanie Danych</string>
@@ -43,7 +43,7 @@
   <string name="textSettingsMisc">Różne</string>
   <string name="textSettingsContactDevsTitle">Kontakt</string>
   <string name="textSettingsContactDevsSummary">Masz problem/pytanie? Kliknij aby wysłać wiadomość email (showlyapp@gmail.com).</string>
-  <string name="textSettingsRateAppTitle">Oceń Showly</string>
+  <string name="textSettingsRateAppTitle">Oceń Showboxd</string>
   <string name="textSettingsRateAppSummary">Podoba ci się aplikacja? Kliknij aby dodać swoją recenzję w sklepie Play Store!</string>
   <string name="textSettingsDeleteCacheTitle">Wyczyść Obrazki</string>
   <string name="textSettingsDeleteCacheSummary">Kliknij aby wyczyścić pamięć podręczną obrazków jeżeli występują problemy z ich ładowaniem.</string>

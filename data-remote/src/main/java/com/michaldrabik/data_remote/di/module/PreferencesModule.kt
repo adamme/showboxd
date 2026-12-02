@@ -24,4 +24,15 @@ object PreferencesModule {
       "PREFERENCES_NETWORK",
       Context.MODE_PRIVATE,
     )
+
+  @Provides
+  @Singleton
+  @Named("scrobPreferences")
+  fun providesScrobPreferences(
+    @ApplicationContext context: Context,
+  ): SharedPreferences =
+    context.applicationContext.getSharedPreferences(
+      "PREFERENCES_SHOWBOXD_SCROB",
+      Context.MODE_PRIVATE,
+    )
 }

@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:orientation="vertical"
+  >
+
+  <com.google.android.material.card.MaterialCardView
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="@dimen/spaceNormal"
+    app:cardCornerRadius="12dp"
+    app:cardElevation="1dp"
+    app:strokeColor="?attr/colorControlHighlight"
+    app:strokeWidth="1dp"
+    >
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingHorizontal="12dp"
+      android:paddingVertical="2dp"
+      >
+
+      <EditText
+        android:id="@+id/browseSearchInput"
+        android:layout_width="0dp"
+        android:layout_height="40dp"
+        android:layout_weight="1"
+        android:background="@null"
+        android:hint="Search watchlist…"
+        android:imeOptions="actionSearch"
+        android:inputType="textCapSentences"
+        android:maxLines="1"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textColorHint="?android:attr/textColorSecondary"
+        android:textSize="14sp"
+        />
+
+      <ImageButton
+        android:id="@+id/browseSearchClearBtn"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Clear"
+        android:src="@drawable/ic_close"
+        android:visibility="gone"
+        app:tint="?android:attr/textColorSecondary"
+        />
+
+    </LinearLayout>
+
+  </com.google.android.material.card.MaterialCardView>
+
+  <FrameLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:paddingHorizontal="@dimen/spaceNormal"
+    >
+
+    <com.google.android.material.chip.ChipGroup
+      android:id="@+id/browseFilterChips"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:chipSpacingHorizontal="5dp"
+      app:selectionRequired="true"
+      app:singleLine="true"
+      app:singleSelection="true"
+      >
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipBrowseAll"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:checked="true"
+        android:text="All"
+        />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipBrowseHigh"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="High"
+        />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipBrowseWatchNow"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Watch now only"
+        />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipBrowseHideUnreleased"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Hide unreleased"
+        />
+
+    </com.google.android.material.chip.ChipGroup>
+
+  </FrameLayout>
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/spaceNormal"
+    android:paddingVertical="4dp"
+    >
+
+    <TextView
+      android:id="@+id/browseSummaryText"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:textColor="?android:attr/textColorSecondary"
+      android:textSize="12sp"
+      tools:text="42 watchlist · 12 High · 4 New releases"
+      />
+
+  </LinearLayout>
+
+  <FrameLayout
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    >
+
+    <androidx.recyclerview.widget.RecyclerView
+      android:id="@+id/browseRecycler"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:clipToPadding="false"
+      android:overScrollMode="never"
+      android:paddingBottom="16dp"
+      />
+
+    <TextView
+      android:id="@+id/browseEmptyText"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_gravity="center"
+      android:gravity="center"
+      android:padding="24dp"
+      android:text="No watchlist movies match this filter."
+      android:textColor="?android:attr/textColorSecondary"
+      android:textSize="14sp"
+      android:visibility="gone"
+      />
+
+  </FrameLayout>
+
+</LinearLayout>

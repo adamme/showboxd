@@ -11,11 +11,11 @@
   <string name="textSettingsTraktAuthorizeSummarySignOut">تم تسجيل الدخول. انقر لتسجيل الخروج.</string>
   <string name="textSettingsTraktAuthorizeSummarySignOutUser">تم تسجيل الدخول ك %1$s. إضغط لتسجيل الخروج.</string>
   <string name="textSettingsTraktSyncTitle">مزامنة Trakt.tv</string>
-  <string name="textSettingsTraktSyncSummary">مزامنة البيانات بين Trakt.tv و Showly.</string>
+  <string name="textSettingsTraktSyncSummary">مزامنة البيانات بين Trakt.tv و Showboxd.</string>
   <string name="textSettingsTraktQuickSyncTitle">الرفع الفوري ل Trakt.tv</string>
-  <string name="textSettingsTraktQuickSyncSummary">رفع فوري لبيانات المسلسلات والأفلام ل Trakt.tv بعد أن تقوم بإضافتهم في Showly.</string>
+  <string name="textSettingsTraktQuickSyncSummary">رفع فوري لبيانات المسلسلات والأفلام ل Trakt.tv بعد أن تقوم بإضافتهم في Showboxd.</string>
   <string name="textSettingsTraktQuickRemoveTitle">الحذف الفوري في Trakt.tv</string>
-  <string name="textSettingsTraktQuickRemoveSummary">حذف فوري لبيانات المسلسلات والأفلام في Trakt.tv بعد أن تحذفهم في Showly.</string>
+  <string name="textSettingsTraktQuickRemoveSummary">حذف فوري لبيانات المسلسلات والأفلام في Trakt.tv بعد أن تحذفهم في Showboxd.</string>
   <string name="textSettingsTraktQuickRateTitle">التقييم السريع على Trakt.tv</string>
   <string name="textSettingsTraktQuickRateSummary">قيّم الحلقات والأفلام كلما وضعت علامة على انك شاهدتهم في قسم \'مستوى التقدم\'.</string>
   <string name="textSettingsGeneral">عام و واجهة المستخدم</string>
@@ -44,7 +44,7 @@
   <string name="textSettingsContactDevsTitle">التواصل مع المطورين</string>
   <string name="textSettingsContactDevsSummary">واجهتك مشكلة؟ إضغط للتواصل معنا عبر (showlyapp@gmail.com).</string>
   <string name="textSettingsRateAppTitle">قيم التطبيق</string>
-  <string name="textSettingsRateAppSummary">تستمتع بإستخدام Showly؟ أرسل لنا مراجعة في قوقل بلاي، وشكراً!</string>
+  <string name="textSettingsRateAppSummary">تستمتع بإستخدام Showboxd؟ أرسل لنا مراجعة في قوقل بلاي، وشكراً!</string>
   <string name="textSettingsDeleteCacheTitle">مسح بيانات الصور في الذاكرة المؤقتة</string>
   <string name="textSettingsDeleteCacheSummary">إضغط لتنفيذ الإجراء، إذا واجهتك مشكلة في تحميل الصور، جرب الضغط هنا.</string>
   <string name="textSettingsQuickSyncConfirmationTitle">تعطيل المزامنة التلقائية</string>

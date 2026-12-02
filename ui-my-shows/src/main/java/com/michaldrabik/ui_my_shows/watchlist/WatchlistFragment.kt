@@ -7,23 +7,30 @@ import androidx.core.view.postDelayed
 import androidx.core.view.updatePadding
 import androidx.fragment.app.setFragmentResultListener
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView.Adapter.StateRestorationPolicy
 import androidx.recyclerview.widget.RecyclerView.LayoutManager
 import androidx.recyclerview.widget.SimpleItemAnimator
 import com.michaldrabik.common.Config.LISTS_GRID_SPAN
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
+import com.michaldrabik.repository.scrob.UnprioritizedShowEntry
 import com.michaldrabik.repository.settings.SettingsViewModeRepository
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.ListViewMode.LIST_NORMAL
 import com.michaldrabik.ui_base.common.OnScrollResetListener
 import com.michaldrabik.ui_base.common.OnSearchClickListener
 import com.michaldrabik.ui_base.common.sheets.sort_order.SortOrderBottomSheet
+import com.michaldrabik.ui_base.common.views.ShowboxdShowPrioritizerDialog
 import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
 import com.michaldrabik.ui_base.utilities.extensions.fadeIf
 import com.michaldrabik.ui_base.utilities.extensions.launchAndRepeatStarted
 import com.michaldrabik.ui_base.utilities.extensions.navigateToSafe
+import com.michaldrabik.ui_base.utilities.extensions.onClick
+import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_base.utilities.extensions.withSpanSizeLookup
+import kotlinx.coroutines.launch
 import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.SortOrder
@@ -61,6 +68,7 @@ class WatchlistFragment :
   OnSearchClickListener {
 
   @Inject lateinit var settings: SettingsViewModeRepository
+  @Inject lateinit var scrobSyncRepository: ScrobSyncRepository
 
   override val navigationId = R.id.followedShowsFragment
   private val binding by viewBinding(FragmentWatchlistBinding::bind)
@@ -71,6 +79,7 @@ class WatchlistFragment :
   private var adapter: CollectionAdapter? = null
   private var layoutManager: LayoutManager? = null
   private var isSearching = false
+  private var unprioritizedShows: List<UnprioritizedShowEntry> = emptyList()
   private val tabletGridSpanSize by lazy { settings.tabletGridSpanSize }
 
   override fun onViewCreated(
@@ -80,12 +89,46 @@ class WatchlistFragment :
     super.onViewCreated(view, savedInstanceState)
     setupInsets()
     setupRecycler()
+    binding.watchlistUnprioActionBtn.onClick {
+      if (unprioritizedShows.isEmpty()) return@onClick
+      ShowboxdShowPrioritizerDialog.show(
+        context = requireContext(),
+        unprioritized = unprioritizedShows,
+        repository = scrobSyncRepository,
+        scope = viewLifecycleOwner.lifecycleScope,
+        onOpenShow = { show -> openShowDetails(show) },
+        onDone = {
+          viewModel.loadShows()
+          refreshUnprioritizedBanner()
+        },
+      )
+    }
 
     launchAndRepeatStarted(
       { parentViewModel.uiState.collect { viewModel.onParentState(it) } },
       { viewModel.uiState.collect { render(it) } },
-      doAfterLaunch = { viewModel.loadShows() },
+      doAfterLaunch = {
+        viewModel.loadShows()
+        refreshUnprioritizedBanner()
+      },
     )
+  }
+
+  private fun refreshUnprioritizedBanner() {
+    viewLifecycleOwner.lifecycleScope.launch {
+      val list = runCatching { scrobSyncRepository.loadUnprioritizedWatchlistShows() }.getOrDefault(emptyList())
+      if (view == null || !isAdded) return@launch
+      unprioritizedShows = list
+      val count = list.size
+      binding.watchlistUnprioBanner.visibleIf(count > 0)
+      if (count > 0) {
+        binding.watchlistUnprioText.text = if (count == 1) {
+          "\"${list.first().show.title}\" needs a priority"
+        } else {
+          "$count watchlist shows need a priority"
+        }
+      }
+    }
   }
 
   private fun setupRecycler() {
@@ -127,6 +170,8 @@ class WatchlistFragment :
           top = dimenToPx(R.dimen.collectionTabsViewPadding),
           bottom = dimenToPx(R.dimen.myShowsBottomPadding) + inset.bottom,
         )
+        (watchlistUnprioBanner.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.bottomMargin =
+          dimenToPx(R.dimen.myShowsBottomPadding) + inset.bottom
       }
     }
   }

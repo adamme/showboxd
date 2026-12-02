@@ -1,8 +1,8 @@
 package com.michaldrabik.data_remote.trakt.api
 
 import com.michaldrabik.data_remote.Config
-import com.michaldrabik.data_remote.Config.TRAKT_CLIENT_ID
 import com.michaldrabik.data_remote.Config.TRAKT_REDIRECT_URL
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.data_remote.tmdb.model.TmdbPerson
 import com.michaldrabik.data_remote.trakt.TraktRemoteDataSource
 import com.michaldrabik.data_remote.trakt.api.service.TraktAuthService
@@ -32,6 +32,7 @@ internal class TraktApi(
   private val commentsService: TraktCommentsService,
   private val searchService: TraktSearchService,
   private val peopleService: TraktPeopleService,
+  private val scrobConfig: ScrobConfigProvider,
 ) : TraktRemoteDataSource {
 
   override suspend fun fetchShow(traktId: Long) = showsService.fetchShow(traktId)
@@ -197,7 +198,7 @@ internal class TraktApi(
   ): OAuthResponse {
     val request = OAuthRequest(
       code = code,
-      client_id = TRAKT_CLIENT_ID,
+      client_id = scrobConfig.traktClientId,
       redirect_uri = TRAKT_REDIRECT_URL,
       code_verifier = codeVerifier,
     )
@@ -207,7 +208,7 @@ internal class TraktApi(
   override suspend fun refreshAuthTokens(refreshToken: String): OAuthResponse {
     val request = OAuthRefreshRequest(
       refreshToken,
-      TRAKT_CLIENT_ID,
+      scrobConfig.traktClientId,
       TRAKT_REDIRECT_URL,
     )
     return authService.refreshOAuthToken(request)
@@ -216,7 +217,7 @@ internal class TraktApi(
   override suspend fun revokeAuthTokens(token: String) {
     val request = OAuthRevokeRequest(
       token,
-      TRAKT_CLIENT_ID,
+      scrobConfig.traktClientId,
     )
     authService.revokeOAuthToken(request)
   }

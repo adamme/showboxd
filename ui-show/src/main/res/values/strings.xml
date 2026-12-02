@@ -3,7 +3,7 @@
   <string name="textNextEpisode">Next Episode:</string>
   <string name="textInMyShows">Added to my shows</string>
   <string name="textInWatchlist">Added to watchlist</string>
-  <string name="textInHidden">Hidden</string>
+  <string name="textInHidden">Dropped</string>
   <string name="textShowExtraInfo" translatable="false">%s %s %s | %s %s | %s</string>
 
   <string name="textShowQuickProgressTitle">Quick Progress</string>

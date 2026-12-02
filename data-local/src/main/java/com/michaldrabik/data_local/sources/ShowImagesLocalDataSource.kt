@@ -4,6 +4,10 @@ import com.michaldrabik.data_local.database.model.ShowImage
 
 interface ShowImagesLocalDataSource {
 
+  suspend fun getAllShowImages(): List<ShowImage>
+
+  suspend fun getAllByType(type: String): List<ShowImage>
+
   suspend fun getByShowId(
     tmdbId: Long,
     type: String,
@@ -20,6 +24,8 @@ interface ShowImagesLocalDataSource {
 
   suspend fun upsert(image: ShowImage)
 
+  suspend fun upsertAll(images: List<ShowImage>)
+
   suspend fun deleteByShowId(
     id: Long,
     type: String,
@@ -29,6 +35,8 @@ interface ShowImagesLocalDataSource {
     id: Long,
     type: String,
   )
+
+  suspend fun deleteLegacySharedEpisodeImages()
 
   suspend fun deleteAll()
 }

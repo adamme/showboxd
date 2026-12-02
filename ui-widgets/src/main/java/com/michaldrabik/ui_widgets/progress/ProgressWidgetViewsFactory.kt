@@ -42,23 +42,18 @@ class ProgressWidgetViewsFactory(
   private val durationPrinter by lazy { DurationPrinter(context.applicationContext) }
 
   override fun onDataSetChanged() {
-    try {
-      runBlocking {
-        val items = itemsCase
-          .loadWidgetItems()
-          .filterNot { it is ProgressListItem.Filters }
-        adapterItems.replace(items)
-      }
-    } catch (_: InterruptedException) {
-      Thread.currentThread().interrupt()
+    runBlocking {
+      val items = itemsCase
+        .loadWidgetItems()
+        .filterNot { it is ProgressListItem.Filters }
+      adapterItems.replace(items)
     }
   }
 
   override fun getViewAt(position: Int) =
-    when (val item = adapterItems.getOrNull(position)) {
+    when (val item = adapterItems[position]) {
       is ProgressListItem.Episode -> createItemRemoteView(item)
       is ProgressListItem.Header -> createHeaderRemoteView(item)
-      null -> getLoadingView()
       else -> throw IllegalStateException()
     }
 
@@ -204,7 +199,7 @@ class ProgressWidgetViewsFactory(
     }
   }
 
-  override fun getItemId(position: Int) = adapterItems.getOrNull(position)?.show?.traktId ?: position.toLong()
+  override fun getItemId(position: Int) = adapterItems[position].show.traktId
 
   override fun getLoadingView() = RemoteViews(context.packageName, R.layout.widget_loading_item)
 

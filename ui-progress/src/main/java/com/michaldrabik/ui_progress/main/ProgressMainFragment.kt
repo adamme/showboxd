@@ -2,15 +2,17 @@ package com.michaldrabik.ui_progress.main
 
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
 import androidx.activity.addCallback
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updateMargins
+import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.clearFragmentResultListener
 import androidx.fragment.app.setFragmentResultListener
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.viewpager.widget.ViewPager
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
+import com.michaldrabik.repository.scrob.UnprioritizedShowEntry
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.OnScrollResetListener
 import com.michaldrabik.ui_base.common.OnSearchClickListener
@@ -21,10 +23,12 @@ import com.michaldrabik.ui_base.common.sheets.date_selection.DateSelectionBottom
 import com.michaldrabik.ui_base.common.sheets.date_selection.DateSelectionBottomSheet.Companion.REQUEST_DATE_SELECTION
 import com.michaldrabik.ui_base.common.sheets.date_selection.DateSelectionBottomSheet.Companion.RESULT_DATE_SELECTION
 import com.michaldrabik.ui_base.common.sheets.date_selection.DateSelectionBottomSheet.Result
+import com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
+import com.michaldrabik.ui_base.common.views.ShowboxdShowPrioritizerDialog
+import com.michaldrabik.ui_base.scrob.ShowboxdNotificationHelper
 import com.michaldrabik.ui_base.utilities.events.Event
 import com.michaldrabik.ui_base.utilities.extensions.add
 import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
-import com.michaldrabik.ui_base.utilities.extensions.disableUi
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
 import com.michaldrabik.ui_base.utilities.extensions.enableUi
 import com.michaldrabik.ui_base.utilities.extensions.fadeIn
@@ -45,6 +49,7 @@ import com.michaldrabik.ui_model.Episode
 import com.michaldrabik.ui_model.EpisodeBundle
 import com.michaldrabik.ui_model.Season
 import com.michaldrabik.ui_model.Show
+import com.michaldrabik.ui_navigation.java.NavigationArgs
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ACTION_EPISODE_TAB_SELECTED
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_SHOW_ID
 import com.michaldrabik.ui_navigation.java.NavigationArgs.REQUEST_EPISODE_DETAILS
@@ -54,6 +59,7 @@ import com.michaldrabik.ui_progress.databinding.FragmentProgressMainBinding
 import com.michaldrabik.ui_progress.main.adapters.ProgressMainAdapter
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.ZonedDateTime
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class ProgressMainFragment :
@@ -70,20 +76,23 @@ class ProgressMainFragment :
   override val viewModel by viewModels<ProgressMainViewModel>()
   private val binding by viewBinding(FragmentProgressMainBinding::bind)
 
+  @Inject lateinit var scrobSyncRepository: ScrobSyncRepository
+
   private var adapter: ProgressMainAdapter? = null
 
-  private var searchViewTranslation = 0F
-  private var tabsTranslation = 0F
-  private var sideIconTranslation = 0F
   private var currentPage = 0
   private var isSearching = false
+  private var unprioBannerDismissed = false
+  private var unprioritizedShows: List<UnprioritizedShowEntry> = emptyList()
+  private var openPrioritizerOnLoad = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    if (arguments?.getBoolean(ShowboxdNotificationHelper.EXTRA_OPEN_SHOW_PRIORITIZER) == true) {
+      openPrioritizerOnLoad = true
+      arguments?.remove(ShowboxdNotificationHelper.EXTRA_OPEN_SHOW_PRIORITIZER)
+    }
     savedInstanceState?.let {
-      searchViewTranslation = it.getFloat("ARG_SEARCH_POSITION")
-      tabsTranslation = it.getFloat("ARG_TABS_POSITION")
-      sideIconTranslation = it.getFloat("ARG_SIDE_ICON_POSITION")
       currentPage = it.getInt("ARG_PAGE")
     }
   }
@@ -101,30 +110,23 @@ class ProgressMainFragment :
       { viewModel.uiState.collect { render(it) } },
       { viewModel.messageFlow.collect { showSnack(it) } },
       { viewModel.eventFlow.collect { handleEvent(it) } },
-      doAfterLaunch = { viewModel.loadProgress() },
     )
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
-    outState.putFloat("ARG_SEARCH_POSITION", searchViewTranslation)
-    outState.putFloat("ARG_TABS_POSITION", tabsTranslation)
-    outState.putFloat("ARG_SIDE_ICON_POSITION", sideIconTranslation)
     outState.putInt("ARG_PAGE", currentPage)
   }
 
   override fun onResume() {
     super.onResume()
     showNavigation()
+    binding.progressMainPagerModeTabs.selectShows()
+    viewModel.loadProgress()
   }
 
   override fun onPause() {
     enableUi()
-    with(binding) {
-      tabsTranslation = progressMainTabs.translationY
-      searchViewTranslation = progressMainSearchView.translationY
-      sideIconTranslation = progressMainSideIcons.translationY
-    }
     super.onPause()
   }
 
@@ -139,23 +141,13 @@ class ProgressMainFragment :
 
   private fun setupView() {
     with(binding) {
-      with(progressMainSearchIcon) {
-        onClick { if (!isSearching) enterSearch() else exitSearch() }
+      progressMainSearchIcon.onClick {
+        if (!isSearching) enterSearch() else exitSearch()
       }
 
-      with(progressMainSearchView) {
-        hint = getString(R.string.textSearchFor)
-        settingsIconVisible = true
-        traktIconVisible = true
-        isClickable = false
-        onClick { openMainSearch() }
-        onSettingsClickListener = { openSettings() }
-        onTraktClickListener = { openTraktSync() }
-      }
+      progressMainSettingsBtn.onClick { openSettings() }
 
-      with(progressMainSearchLocalView) {
-        onCloseClickListener = { exitSearch() }
-      }
+      progressMainSearchLocalView.onCloseClickListener = { exitSearch() }
 
       with(progressMainPagerModeTabs) {
         visibleIf(moviesEnabled)
@@ -163,11 +155,26 @@ class ProgressMainFragment :
         selectShows()
       }
 
-      progressMainTabs.translationY = tabsTranslation
-      progressMainPagerModeTabs.translationY = tabsTranslation
-      progressMainSearchView.translationY = searchViewTranslation
-      progressMainSideIcons.translationY = sideIconTranslation
+      progressMainUnprioActionBtn.onClick {
+        openShowPrioritizer()
+      }
+      progressMainUnprioDismissBtn.onClick {
+        unprioBannerDismissed = true
+        progressMainUnprioBanner.gone()
+      }
     }
+  }
+
+  private fun openShowPrioritizer() {
+    if (unprioritizedShows.isEmpty()) return
+    ShowboxdShowPrioritizerDialog.show(
+      context = requireContext(),
+      unprioritized = unprioritizedShows,
+      repository = scrobSyncRepository,
+      scope = viewLifecycleOwner.lifecycleScope,
+      onOpenShow = { show -> openShowDetails(show) },
+      onDone = { viewModel.loadProgress() },
+    )
   }
 
   private fun setupPager() {
@@ -183,29 +190,10 @@ class ProgressMainFragment :
   }
 
   private fun setupInsets() {
-    with(binding) {
-      progressMainRoot.doOnApplyWindowInsets { _, insets, _, _ ->
-        val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
-        val statusBarSize = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top + tabletOffset
-        val progressTabsMargin = if (moviesEnabled) {
-          R.dimen.progressSearchViewPadding
-        } else {
-          R.dimen.progressSearchViewPaddingNoModes
-        }
-
-        val progressMainSearchLocalMargin =
-          if (moviesEnabled) R.dimen.progressSearchLocalViewPadding else R.dimen.progressSearchLocalViewPaddingNoModes
-        (progressMainSearchView.layoutParams as ViewGroup.MarginLayoutParams)
-          .updateMargins(top = statusBarSize + dimenToPx(R.dimen.spaceMedium))
-        (progressMainSearchLocalView.layoutParams as ViewGroup.MarginLayoutParams)
-          .updateMargins(top = statusBarSize + dimenToPx(progressMainSearchLocalMargin))
-        (progressMainPagerModeTabs.layoutParams as ViewGroup.MarginLayoutParams)
-          .updateMargins(top = statusBarSize + dimenToPx(R.dimen.collectionTabsMargin))
-        arrayOf(progressMainTabs, progressMainSideIcons).forEach {
-          val margin = statusBarSize + dimenToPx(progressTabsMargin)
-          (it.layoutParams as ViewGroup.MarginLayoutParams).updateMargins(top = margin)
-        }
-      }
+    binding.progressMainRoot.doOnApplyWindowInsets { view, insets, _, _ ->
+      val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
+      val statusBarSize = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top + tabletOffset
+      view.updatePadding(top = statusBarSize)
     }
   }
 
@@ -218,20 +206,6 @@ class ProgressMainFragment :
         isEnabled = false
         activity?.onBackPressed()
       }
-    }
-  }
-
-  private fun openMainSearch() {
-    with(binding) {
-      disableUi()
-      hideNavigation()
-      progressMainPagerModeTabs.fadeOut(duration = 200).add(animations)
-      progressMainTabs.fadeOut(duration = 200).add(animations)
-      progressMainSideIcons.fadeOut(duration = 200).add(animations)
-      progressMainPager
-        .fadeOut(duration = 200) {
-          navigateToSafe(R.id.actionProgressFragmentToSearch)
-        }.add(animations)
     }
   }
 
@@ -308,7 +282,6 @@ class ProgressMainFragment :
   }
 
   private fun enterSearch() {
-    resetTranslations()
     with(binding) {
       progressMainSearchLocalView.fadeIn(150)
       with(progressMainSearchLocalView.binding.searchViewLocalInput) {
@@ -326,7 +299,6 @@ class ProgressMainFragment :
   private fun exitSearch() {
     isSearching = false
     childFragmentManager.fragments.forEach { (it as? OnSearchClickListener)?.onExitSearch() }
-    resetTranslations()
     with(binding) {
       progressMainSearchLocalView.gone()
       with(progressMainSearchLocalView.binding.searchViewLocalInput) {
@@ -341,7 +313,6 @@ class ProgressMainFragment :
   fun toggleCalendarMode() {
     exitSearch()
     onScrollReset()
-    resetTranslations()
     viewModel.toggleCalendarMode()
   }
 
@@ -349,38 +320,30 @@ class ProgressMainFragment :
 
   override fun onTabReselected() {
     if (view == null) return
-    resetTranslations(duration = 0)
     binding.progressMainPager.nextPage()
     onScrollReset()
   }
 
-  fun resetTranslations(duration: Long = TRANSLATION_DURATION) {
-    if (view == null) return
-    with(binding) {
-      arrayOf(
-        progressMainSearchView,
-        progressMainTabs,
-        progressMainPagerModeTabs,
-        progressMainSideIcons,
-        progressMainSearchLocalView,
-      ).forEach {
-        it
-          .animate()
-          .translationY(0F)
-          .setDuration(duration)
-          .add(animations)
-          ?.start()
-      }
-    }
-  }
+  fun resetTranslations(duration: Long = TRANSLATION_DURATION) = Unit
 
   private fun onScrollReset() =
     childFragmentManager.fragments.forEach { (it as? OnScrollResetListener)?.onScrollReset() }
 
   private fun render(uiState: ProgressMainUiState) {
-    with(binding) {
-      progressMainSearchView.setTraktProgress(uiState.isSyncing, withIcon = true)
-      progressMainSearchView.isEnabled = !uiState.isSyncing
+    binding.progressMainSyncProgress.visibleIf(uiState.isSyncing)
+    unprioritizedShows = uiState.unprioritizedShows
+    val count = unprioritizedShows.size
+    if (count > 0 && openPrioritizerOnLoad) {
+      openPrioritizerOnLoad = false
+      openShowPrioritizer()
+    }
+    binding.progressMainUnprioBanner.visibleIf(count > 0 && !unprioBannerDismissed)
+    if (count > 0) {
+      binding.progressMainUnprioText.text = if (count == 1) {
+        "\"${unprioritizedShows.first().show.title}\" in watchlist needs a priority"
+      } else {
+        "$count watchlist shows need a priority"
+      }
     }
   }
 
@@ -396,18 +359,24 @@ class ProgressMainFragment :
         )
         navigateToSafe(R.id.actionProgressFragmentToEpisodeDetails, bundle)
       }
+      is OpenRateSeason -> {
+        setFragmentResultListener(NavigationArgs.REQUEST_RATING) { _, _ ->
+          viewModel.loadProgress()
+          clearFragmentResultListener(NavigationArgs.REQUEST_RATING)
+        }
+        val bundle = RatingsBottomSheet.createBundle(
+          id = event.season.ids.trakt,
+          type = RatingsBottomSheet.Options.Type.SEASON,
+          seasonNumber = event.season.number,
+        )
+        navigateToSafe(R.id.actionProgressFragmentToRating, bundle)
+      }
     }
   }
 
   private val pageChangeListener = object : ViewPager.OnPageChangeListener {
     override fun onPageSelected(position: Int) {
       if (currentPage == position) return
-
-      if (binding.progressMainTabs.translationY != 0F) {
-        resetTranslations()
-        requireView().postDelayed({ if (view != null) onScrollReset() }, TRANSLATION_DURATION)
-      }
-
       currentPage = position
     }
 

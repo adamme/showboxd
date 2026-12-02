@@ -110,32 +110,10 @@ class MyMoviesViewModel @Inject constructor(
         genres = genresFilter.map { it.slug },
         searchQuery = searchQuery,
       )
-      val recentMovies = if (settings.myRecentsAmount > 0) {
-        loadMoviesCase
-          .loadRecentMovies()
-          .map {
-            toListItemAsync(
-              itemType = RECENT_MOVIES,
-              movie = it,
-              dateFormat = dateFormat,
-              type = ImageType.FANART,
-              userRating = ratings[it.ids.trakt],
-              sortOrder = sortOrder.first,
-              spoilers = spoilers,
-            )
-          }.awaitAll()
-      } else {
-        emptyList()
-      }
 
-      val isNotSearching = searchQuery.isNullOrBlank()
       val hasAnyFilters = genresFilter.isNotEmpty()
       val listItems = mutableListOf<MyMoviesItem>()
       listItems.run {
-        if (isNotSearching && recentMovies.isNotEmpty()) {
-          add(MyMoviesItem.createHeader(RECENTS, recentMovies.count(), null, null))
-          add(MyMoviesItem.createRecentsSection(recentMovies))
-        }
         if (allMovies.isNotEmpty() || hasAnyFilters) {
           add(
             MyMoviesItem.createHeader(

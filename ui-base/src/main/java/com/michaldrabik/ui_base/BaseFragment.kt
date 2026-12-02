@@ -82,12 +82,7 @@ abstract class BaseFragment<T : ViewModel>(
     @IdRes destination: Int,
     bundle: Bundle? = null,
   ) {
-    val navController = findNavControl() ?: return
-    val currentDestination = navController.currentDestination ?: return
-    if (currentDestination.getAction(destination) == null && navController.graph.findNode(destination) == null) {
-      return
-    }
-    navController.navigate(destination, bundle)
+    findNavControl()?.navigate(destination, bundle)
   }
 
   override fun isTipShown(tip: Tip) = (requireActivity() as TipsHost).isTipShown(tip)

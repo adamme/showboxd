@@ -88,9 +88,9 @@
         android:layout_height="match_parent"
         android:layout_gravity="end"
         android:layout_marginEnd="40dp"
-        android:padding="11dp"
+        android:padding="9dp"
         android:visibility="gone"
-        app:srcCompat="@drawable/ic_trakt_mono"
+        app:srcCompat="@drawable/ic_refresh"
         app:tint="?attr/colorSearchViewControl"
         tools:visibility="visible"
         />
@@ -128,9 +128,10 @@
       />
 
     <TextView
+      android:id="@+id/searchViewSyncText"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
-      android:text="@string/textTraktSync"
+      android:text="@string/textSyncRunning"
       android:textColor="?attr/colorAccent"
       />
 

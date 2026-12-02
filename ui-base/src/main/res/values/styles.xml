@@ -1,7 +1,7 @@
 <resources>
 
-  <!-- Base app theme -->
-  <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
+  <!-- Base app theme (Light Mode; Dark Mode overridden in values-night/styles.xml) -->
+  <style name="AppTheme" parent="Theme.Material3.Light.NoActionBar">
     <item name="android:windowBackground">@color/colorBackground</item>
     <item name="switchStyle">@style/ShowlySwitch</item>
     <item name="enableEdgeToEdge">true</item>
@@ -10,43 +10,43 @@
     <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
     <item name="colorAccent">@color/colorAccent</item>
 
-    <item name="android:textColorPrimary">@color/colorWhite</item>
-    <item name="android:textColorSecondary">@color/colorGrayLight</item>
+    <item name="android:textColorPrimary">@color/colorBlue</item>
+    <item name="android:textColorSecondary">#64748B</item>
     <item name="textColorOnSurface">@color/colorWhite</item>
     <item name="textColorGridTitle">@color/colorWhite</item>
-    <item name="textColorTab">#A1A1A1</item>
-    <item name="textColorTabSelected">@color/colorWhite</item>
+    <item name="textColorTab">#7B8794</item>
+    <item name="textColorTabSelected">@color/colorBlue</item>
     <item name="textColorChip">?android:textColorPrimary</item>
     <item name="textColorChipSelected">@color/colorAccent</item>
-    <item name="colorBackgroundChipSelected">@color/colorBackground</item>
+    <item name="colorBackgroundChipSelected">@color/colorPrimary</item>
     <item name="colorBackgroundChipSelectedLight">?colorSearchViewBackground</item>
-    <item name="colorProgressTrack">#3C3C3C</item>
+    <item name="colorProgressTrack">#DDE3EC</item>
 
-    <item name="colorInfoSnackbar">@color/colorWhite</item>
-    <item name="textColorInfoSnackbar">@color/colorBlack</item>
+    <item name="colorInfoSnackbar">@color/colorBlue</item>
+    <item name="textColorInfoSnackbar">@color/colorWhite</item>
     <item name="colorErrorSnackbar">@color/colorError</item>
     <item name="textColorErrorSnackbar">@color/colorWhite</item>
 
     <item name="colorBottomMenuBackground">@color/colorPrimary</item>
-    <item name="colorBottomMenuItem">#838383</item>
-    <item name="colorBottomMenuItemChecked">@color/colorWhite</item>
-    <item name="colorBottomMenuSeparator">#464646</item>
-    <item name="colorBottomMenuIndicator">#E6323339</item>
+    <item name="colorBottomMenuItem">#7B8794</item>
+    <item name="colorBottomMenuItemChecked">@color/colorBlue</item>
+    <item name="colorBottomMenuSeparator">#DCE2EA</item>
+    <item name="colorBottomMenuIndicator">#E6E6ECF4</item>
 
     <item name="colorSearchViewBackground">@color/colorPrimary</item>
-    <item name="colorSearchViewControl">@color/colorGrayLight</item>
+    <item name="colorSearchViewControl">#64748B</item>
 
-    <item name="colorSearchLocalViewBackground">@color/colorGrayDark</item>
-    <item name="colorSearchLocalViewControl">@color/colorGrayLight</item>
+    <item name="colorSearchLocalViewBackground">#E8ECF2</item>
+    <item name="colorSearchLocalViewControl">#475569</item>
 
-    <item name="colorPlaceholderBackground">#222222</item>
-    <item name="colorPlaceholderStroke">#6A6A6A</item>
-    <item name="colorPlaceholderIcon">#6A6A6A</item>
+    <item name="colorPlaceholderBackground">#E6EAF0</item>
+    <item name="colorPlaceholderStroke">#94A3B8</item>
+    <item name="colorPlaceholderIcon">#94A3B8</item>
 
-    <item name="colorSeparator">@color/colorGrayDark</item>
-    <item name="colorChipButtonStroke">#66AAAAAA</item>
-    <item name="colorCardBackground">#282828</item>
-    <item name="colorBadgeBackground">@color/colorGrayDark</item>
+    <item name="colorSeparator">#E2E8F0</item>
+    <item name="colorChipButtonStroke">#CBD5E1</item>
+    <item name="colorCardBackground">@color/colorPrimary</item>
+    <item name="colorBadgeBackground">#E2E8F0</item>
     <item name="colorSheetBackground">@color/colorPrimary</item>
     <item name="colorWidgetStatusBackground">@color/colorBlackTranslucent</item>
   </style>
@@ -111,14 +111,14 @@
 
   <!-- Dialogs -->
 
-  <style name="AlertDialog" parent="@style/Theme.Material3.Dark.Dialog">
+  <style name="AlertDialog" parent="@style/Theme.Material3.Light.Dialog">
     <item name="colorAccent">@color/colorAccent</item>
     <item name="colorPrimary">@color/colorAccent</item>
     <item name="buttonBarNegativeButtonStyle">@style/AlertDialog.NegativeButton</item>
   </style>
 
   <style name="AlertDialog.NegativeButton" parent="Widget.Material3.Button.TextButton.Dialog">
-    <item name="android:textColor">@color/colorGrayLight</item>
+    <item name="android:textColor">?android:attr/textColorSecondary</item>
     <item name="cornerRadius">100dp</item>
   </style>
 
@@ -360,20 +360,30 @@
   </style>
 
   <style name="ShowlyDatePicker" parent="ThemeOverlay.MaterialComponents.MaterialCalendar">
+    <item name="colorPrimary">@color/colorAccent</item>
     <item name="colorOnPrimary">@color/colorWhite</item>
-    <item name="colorSurface">@color/colorBackground</item>
-    <item name="colorOnSurface">@color/colorWhite</item>
-    <item name="buttonBarPositiveButtonStyle">@style/ShowlyDatePicker.Button</item>
-    <item name="buttonBarNegativeButtonStyle">@style/ShowlyDatePicker.Button</item>
+    <item name="colorSurface">@color/colorPrimary</item>
+    <item name="colorOnSurface">?android:attr/textColorPrimary</item>
+    <item name="buttonBarPositiveButtonStyle">@style/ShowlyDatePicker.PositiveButton</item>
+    <item name="buttonBarNegativeButtonStyle">@style/ShowlyDatePicker.NegativeButton</item>
   </style>
 
   <style name="ShowlyDatePicker.Button" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
-    <item name="android:textColor">?android:textColorPrimary</item>
+    <item name="android:textColor">?android:attr/textColorPrimary</item>
+  </style>
+
+  <style name="ShowlyDatePicker.PositiveButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+    <item name="android:textColor">@color/colorAccent</item>
+    <item name="android:textStyle">bold</item>
+  </style>
+
+  <style name="ShowlyDatePicker.NegativeButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+    <item name="android:textColor">?android:attr/textColorSecondary</item>
   </style>
 
   <style name="ShowlyTimePicker" parent="ThemeOverlay.MaterialComponents.TimePicker">
-    <item name="colorSurface">@color/colorBackground</item>
-    <item name="colorOnSurface">@color/colorGrayLight</item>
+    <item name="colorSurface">@color/colorPrimary</item>
+    <item name="colorOnSurface">?android:attr/textColorPrimary</item>
     <item name="colorPrimary">?attr/colorBottomMenuBackground</item>
     <item name="colorOnPrimary">?android:textColorPrimary</item>
     <item name="materialClockStyle">@style/ShowlyTimePicker.Clock</item>
@@ -401,6 +411,22 @@
   </style>
 
   <style name="ShowlyTimePicker.Button.Negative" parent="Widget.MaterialComponents.Button.TextButton">
-    <item name="android:textColor">?android:textColorSecondary</item>
+    <item name="android:textColor">#E0E0E0</item>
+  </style>
+
+  <!-- Showboxd Soft Pewter Choice Chip (Option C) -->
+  <style name="Widget.Showboxd.Chip.Choice" parent="Widget.MaterialComponents.Chip.Choice">
+    <item name="chipBackgroundColor">@color/selector_showboxd_pewter_chip_bg</item>
+    <item name="chipStrokeColor">@color/selector_showboxd_pewter_chip_stroke</item>
+    <item name="chipStrokeWidth">1dp</item>
+    <item name="chipMinHeight">32dp</item>
+    <item name="chipStartPadding">8dp</item>
+    <item name="chipEndPadding">8dp</item>
+    <item name="textStartPadding">2dp</item>
+    <item name="textEndPadding">2dp</item>
+    <item name="ensureMinTouchTargetSize">false</item>
+    <item name="android:minHeight">34dp</item>
+    <item name="android:textSize">12sp</item>
+    <item name="android:textColor">@color/selector_showboxd_pewter_chip_text</item>
   </style>
 </resources>

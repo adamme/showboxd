@@ -14,6 +14,7 @@ import com.michaldrabik.ui_model.ProgressDateSelectionType
 import com.michaldrabik.ui_model.ProgressNextEpisodeType
 import com.michaldrabik.ui_model.Settings
 import com.michaldrabik.ui_settings.helpers.AppLanguage
+import com.michaldrabik.ui_settings.helpers.AppTheme
 import com.michaldrabik.ui_settings.sections.general.cases.SettingsGeneralMainCase
 import com.michaldrabik.ui_settings.sections.general.cases.SettingsGeneralStreamingsCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,11 +33,12 @@ class SettingsGeneralViewModel @Inject constructor(
 
   private val settingsState = MutableStateFlow<Settings?>(null)
   private val languageState = MutableStateFlow(AppLanguage.ENGLISH)
+  private val themeState = MutableStateFlow(AppTheme.DARK)
   private val countryState = MutableStateFlow<AppCountry?>(null)
   private val dateFormatState = MutableStateFlow<AppDateFormat?>(null)
   private val moviesEnabledState = MutableStateFlow(true)
   private val streamingsEnabledState = MutableStateFlow(true)
-  private val premiumState = MutableStateFlow(false)
+  private val premiumState = MutableStateFlow(true)
   private val restartAppState = MutableStateFlow(false)
   private val progressTypeState = MutableStateFlow<ProgressNextEpisodeType?>(null)
   private val progressDateSelectionState = MutableStateFlow<ProgressDateSelectionType?>(null)
@@ -52,6 +54,7 @@ class SettingsGeneralViewModel @Inject constructor(
   private suspend fun refreshSettings(restartApp: Boolean = false) {
     settingsState.value = mainCase.getSettings()
     languageState.value = mainCase.getLanguage()
+    themeState.value = mainCase.getTheme()
     countryState.value = mainCase.getCountry()
     dateFormatState.value = mainCase.getDateFormat()
     moviesEnabledState.value = mainCase.isMoviesEnabled()
@@ -97,6 +100,14 @@ class SettingsGeneralViewModel @Inject constructor(
       mainCase.setLanguage(language)
       val locales = LocaleListCompat.forLanguageTags(language.code)
       AppCompatDelegate.setApplicationLocales(locales)
+    }
+  }
+
+  fun setTheme(theme: AppTheme) {
+    viewModelScope.launch {
+      mainCase.setTheme(theme)
+      themeState.value = theme
+      AppCompatDelegate.setDefaultNightMode(theme.code)
     }
   }
 
@@ -150,6 +161,7 @@ class SettingsGeneralViewModel @Inject constructor(
     settingsState,
     premiumState,
     languageState,
+    themeState,
     countryState,
     dateFormatState,
     moviesEnabledState,
@@ -159,11 +171,12 @@ class SettingsGeneralViewModel @Inject constructor(
     progressUpcomingDaysState,
     tabletsColumnsState,
     progressDateSelectionState,
-  ) { s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12 ->
+  ) { s1, s2, s3, sTheme, s4, s5, s6, s7, s8, s9, s10, s11, s12 ->
     SettingsGeneralUiState(
       settings = s1,
       isPremium = s2,
       language = s3,
+      theme = sTheme,
       country = s4,
       dateFormat = s5,
       moviesEnabled = s6,

@@ -21,15 +21,39 @@ class ShowsExternalRatingsRepository @Inject constructor(
   suspend fun loadRatings(show: Show): Ratings {
     val localRatings = localSource.showRatings.getById(show.traktId)
     localRatings?.let {
-      if (nowUtcMillis() - it.updatedAt < ConfigVariant.RATINGS_CACHE_DURATION) {
+      val hasAnyExternal = !it.imdb.isNullOrBlank() || !it.metascore.isNullOrBlank() || !it.rottenTomatoes.isNullOrBlank()
+      if (hasAnyExternal && nowUtcMillis() - it.updatedAt < ConfigVariant.RATINGS_CACHE_DURATION) {
         return mappers.ratings.fromDatabase(it)
       }
     }
 
-    val remoteRatings = remoteSource.trakt
-      .fetchShowRatings(show.traktId)
-      .let { mappers.ratings.fromNetwork(it) }
-      .copy(trakt = Ratings.Value(String.format(Locale.ENGLISH, "%.1f", show.rating), false))
+    val primaryVal = if (show.rating > 0f) String.format(Locale.ENGLISH, "%.1f", show.rating) else null
+    val remoteRatings = if (show.traktId > 0L) {
+      runCatching {
+        remoteSource.trakt
+          .fetchShowRatings(show.traktId)
+          .let { mappers.ratings.fromNetwork(it) }
+          .copy(trakt = Ratings.Value(primaryVal, false))
+      }.getOrNull()
+    } else {
+      null
+    } ?: run {
+      val scores = remoteSource.enricher.fetchExternalScores(
+        isSeries = true,
+        tmdbId = show.ids.tmdb.id,
+        imdbId = show.ids.imdb.id,
+        title = show.title,
+        year = show.year,
+        existingTmdbRating = show.rating,
+      )
+      Ratings(
+        trakt = Ratings.Value(scores.tmdbScore ?: primaryVal, false),
+        imdb = Ratings.Value(scores.imdbScore, false),
+        metascore = Ratings.Value(scores.metascore, false),
+        rottenTomatoes = Ratings.Value(scores.rottenTomatoesScore, false),
+        rottenTomatoesUrl = scores.rottenTomatoesUrl,
+      )
+    }
 
     val dbRatings = mappers.ratings.toShowDatabase(show.ids.trakt, remoteRatings)
     localSource.showRatings.upsert(dbRatings)

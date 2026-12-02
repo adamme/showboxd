@@ -14,6 +14,7 @@ import com.michaldrabik.repository.images.MovieImagesProvider
 import com.michaldrabik.repository.images.ShowImagesProvider
 import com.michaldrabik.repository.mappers.Mappers
 import com.michaldrabik.repository.movies.MoviesRepository
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.repository.shows.ShowsRepository
 import com.michaldrabik.ui_base.trakt.quicksync.QuickSyncManager
@@ -54,6 +55,7 @@ class ListDetailsItemsCase @Inject constructor(
   private val settingsRepository: SettingsRepository,
   private val quickSyncManager: QuickSyncManager,
   private val sorter: ListDetailsSorter,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
   suspend fun loadItems(list: CustomList): Pair<List<ListDetailsItem>, Int> =
@@ -265,6 +267,7 @@ class ListDetailsItemsCase @Inject constructor(
     itemType: Mode,
   ) = withContext(dispatchers.IO) {
     listsRepository.removeFromList(listId, itemTraktId, itemType.type)
+    scrobSyncRepository.removeItemFromScrobCustomList(listId, itemTraktId.id, itemType.type)
     val isQuickRemoveEnabled = settingsRepository.load().traktQuickRemoveEnabled
     if (isQuickRemoveEnabled) {
       quickSyncManager.scheduleRemoveFromList(itemTraktId.id, listId, itemType)

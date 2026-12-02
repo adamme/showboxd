@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="colorBackground">#131313</color>
+
+  <color name="colorPrimary">#222327</color>
+  <color name="colorPrimaryDark">#121212</color>
+  <color name="colorAccent">#F44336</color>
+  <color name="colorError">#F44336</color>
+
+  <color name="colorGrayLight">#AAAAAA</color>
+  <color name="colorGray">#636363</color>
+  <color name="colorGrayDark">#303030</color>
+
+  <!-- Showboxd Day/Night Semantic Palette (Dark Mode) -->
+  <color name="showboxd_chip_checked_bg">#464A57</color>
+  <color name="showboxd_chip_checked_stroke">#6E7485</color>
+  <color name="showboxd_chip_checked_text">#FFFFFF</color>
+  <color name="showboxd_chip_unchecked_bg">#1E2026</color>
+  <color name="showboxd_chip_unchecked_stroke">#2F323C</color>
+  <color name="showboxd_chip_unchecked_text">#9CA3AF</color>
+
+  <color name="showboxd_prio_high_bg_checked">#26A78BFA</color>
+  <color name="showboxd_prio_high_stroke_checked">#8CC4B5FD</color>
+  <color name="showboxd_prio_high_text_checked">#DDD6FE</color>
+  <color name="showboxd_prio_med_bg_checked">#26FBBF24</color>
+  <color name="showboxd_prio_med_stroke_checked">#8CFCD34D</color>
+  <color name="showboxd_prio_med_text_checked">#FDE68A</color>
+  <color name="showboxd_prio_low_bg_checked">#249CA3AF</color>
+  <color name="showboxd_prio_low_stroke_checked">#73D1D5DB</color>
+  <color name="showboxd_prio_low_text_checked">#D1D5DB</color>
+  <color name="showboxd_prio_unchecked_stroke">#323540</color>
+  <color name="showboxd_prio_unchecked_text">#8E929C</color>
+
+  <color name="showboxd_stage_theaters_text">#93C5FD</color>
+  <color name="showboxd_stage_new_release_text">#86EFAC</color>
+  <color name="showboxd_stage_coming_soon_text">#D1D5DB</color>
+
+  <color name="showboxd_diary_month_bg">#242A32</color>
+  <color name="showboxd_diary_month_line">#303742</color>
+  <color name="showboxd_diary_month_text">#9AA5B4</color>
+  <color name="showboxd_diary_day_bg">#14171C</color>
+  <color name="showboxd_diary_day_stroke">#2E343E</color>
+  <color name="showboxd_diary_day_text">#8D96A5</color>
+  <color name="showboxd_diary_poster_bg">#1B1E24</color>
+  <color name="showboxd_diary_poster_stroke">#29FFFFFF</color>
+  <color name="showboxd_diary_title">#F3F4F6</color>
+  <color name="showboxd_diary_year">#8D96A5</color>
+  <color name="showboxd_diary_unrated">#6E7684</color>
+  <color name="showboxd_diary_divider">#1E222A</color>
+
+  <color name="showboxd_stars_green">#00E054</color>
+  <color name="showboxd_stars_inactive">#374350</color>
+  <color name="showboxd_heart_filled">#E87A90</color>
+  <color name="showboxd_heart_empty">#647080</color>
+
+  <color name="showboxd_surface_subtle">#252932</color>
+  <color name="showboxd_surface_card">#1E2026</color>
+  <color name="showboxd_surface_stroke">#3D4250</color>
+  <color name="showboxd_input_bg">#1F2128</color>
+  <color name="showboxd_input_stroke">#323540</color>
+  <color name="showboxd_input_stroke_focused">#4B505E</color>
+  <color name="showboxd_pin_unchecked_fg">#B0B6C3</color>
+  <color name="showboxd_pin_unchecked_bg">#1E2026</color>
+  <color name="showboxd_pin_unchecked_stroke">#3D4250</color>
+</resources>

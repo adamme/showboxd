@@ -1,6 +1,7 @@
 package com.michaldrabik.ui_base.common.views
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -11,6 +12,7 @@ import com.michaldrabik.common.Mode.MOVIES
 import com.michaldrabik.common.Mode.SHOWS
 import com.michaldrabik.ui_base.R
 import com.michaldrabik.ui_base.databinding.ViewModeTabsBinding
+import com.michaldrabik.ui_base.utilities.ModeHost
 import com.michaldrabik.ui_base.utilities.extensions.colorFromAttr
 import com.michaldrabik.ui_base.utilities.extensions.onClick
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
@@ -30,17 +32,29 @@ class ModeTabsView : LinearLayout {
     with(binding) {
       viewMovies.onClick { onModeSelected?.invoke(MOVIES) }
       viewShows.onClick { onModeSelected?.invoke(SHOWS) }
+      viewDiary.onClick { onDiarySelected?.invoke() ?: findModeHost()?.openDiary() }
       viewLists.onClick { onListsSelected?.invoke() }
     }
   }
 
   var onModeSelected: ((Mode) -> Unit)? = null
+  var onDiarySelected: (() -> Unit)? = null
   var onListsSelected: (() -> Unit)? = null
+
+  private fun findModeHost(): ModeHost? {
+    var cur: Context? = context
+    while (cur != null) {
+      if (cur is ModeHost) return cur
+      cur = (cur as? ContextWrapper)?.baseContext
+    }
+    return null
+  }
 
   fun selectShows() {
     with(binding) {
       viewShows.setTextColor(context.colorFromAttr(R.attr.textColorTabSelected))
       viewMovies.setTextColor(context.colorFromAttr(R.attr.textColorTab))
+      viewDiary.setTextColor(context.colorFromAttr(R.attr.textColorTab))
       viewLists.setTextColor(context.colorFromAttr(R.attr.textColorTab))
     }
   }
@@ -49,6 +63,16 @@ class ModeTabsView : LinearLayout {
     with(binding) {
       viewShows.setTextColor(context.colorFromAttr(R.attr.textColorTab))
       viewMovies.setTextColor(context.colorFromAttr(R.attr.textColorTabSelected))
+      viewDiary.setTextColor(context.colorFromAttr(R.attr.textColorTab))
+      viewLists.setTextColor(context.colorFromAttr(R.attr.textColorTab))
+    }
+  }
+
+  fun selectDiary() {
+    with(binding) {
+      viewShows.setTextColor(context.colorFromAttr(R.attr.textColorTab))
+      viewMovies.setTextColor(context.colorFromAttr(R.attr.textColorTab))
+      viewDiary.setTextColor(context.colorFromAttr(R.attr.textColorTabSelected))
       viewLists.setTextColor(context.colorFromAttr(R.attr.textColorTab))
     }
   }
@@ -57,6 +81,7 @@ class ModeTabsView : LinearLayout {
     with(binding) {
       viewShows.setTextColor(context.colorFromAttr(R.attr.textColorTab))
       viewMovies.setTextColor(context.colorFromAttr(R.attr.textColorTab))
+      viewDiary.setTextColor(context.colorFromAttr(R.attr.textColorTab))
       viewLists.setTextColor(context.colorFromAttr(R.attr.textColorTabSelected))
     }
   }
@@ -77,6 +102,7 @@ class ModeTabsView : LinearLayout {
     with(binding) {
       viewShows.isEnabled = enabled
       viewMovies.isEnabled = enabled
+      viewDiary.isEnabled = enabled
       viewLists.isEnabled = enabled
     }
   }

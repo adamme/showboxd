@@ -1,0 +1,3403 @@
+package com.michaldrabik.repository.scrob
+
+import com.michaldrabik.common.extensions.nowUtc
+import com.michaldrabik.common.extensions.nowUtcMillis
+import com.michaldrabik.data_local.LocalDataSource
+import com.michaldrabik.data_local.database.model.ArchiveShow
+import com.michaldrabik.data_local.database.model.CustomListItem
+import com.michaldrabik.data_local.database.model.Episode as EpisodeDb
+import com.michaldrabik.data_local.database.model.Movie as MovieDb
+import com.michaldrabik.data_local.database.model.MovieImage
+import com.michaldrabik.data_local.database.model.MyMovie
+import com.michaldrabik.data_local.database.model.MyShow
+import com.michaldrabik.data_local.database.model.Rating
+import com.michaldrabik.data_local.database.model.Show as ShowDb
+import com.michaldrabik.data_local.database.model.ShowImage
+import com.michaldrabik.data_local.database.model.WatchlistMovie
+import com.michaldrabik.data_local.database.model.WatchlistShow
+import com.michaldrabik.data_local.utilities.TransactionsProvider
+import com.michaldrabik.data_remote.RemoteDataSource
+import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
+import com.michaldrabik.data_remote.scrob.ScrobApiClient
+import com.michaldrabik.data_remote.scrob.model.EnrichedMovieMetadata
+import com.michaldrabik.data_remote.scrob.model.LifecycleStage
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
+import com.michaldrabik.data_remote.scrob.model.ScrobEpisodeItem
+import com.michaldrabik.data_remote.scrob.model.ScrobHistoryEvent
+import com.michaldrabik.data_remote.scrob.model.ScrobList
+import com.michaldrabik.data_remote.scrob.model.ScrobMediaItem
+import com.michaldrabik.data_remote.scrob.model.ScrobNextUpItem
+import com.michaldrabik.data_remote.scrob.model.ScrobSeasonState
+import com.michaldrabik.data_remote.scrob.model.SearchCandidate
+import com.michaldrabik.repository.mappers.Mappers
+import com.michaldrabik.ui_model.CustomList
+import com.michaldrabik.ui_model.IdImdb
+import com.michaldrabik.ui_model.IdSlug
+import com.michaldrabik.ui_model.IdTmdb
+import com.michaldrabik.ui_model.IdTrakt
+import com.michaldrabik.ui_model.IdTvRage
+import com.michaldrabik.ui_model.IdTvdb
+import com.michaldrabik.ui_model.Ids
+import com.michaldrabik.ui_model.ImageFamily
+import com.michaldrabik.ui_model.ImageSource
+import com.michaldrabik.ui_model.ImageType
+import com.michaldrabik.ui_model.Movie
+import com.michaldrabik.ui_model.MovieStatus
+import com.michaldrabik.ui_model.Season
+import com.michaldrabik.ui_model.Show
+import com.michaldrabik.ui_model.ShowStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.Month
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import com.michaldrabik.data_local.database.model.Season as SeasonDb
+
+data class WatchlistMovieEntry(
+  val movie: Movie,
+  val priority: MoviePriority,
+  val isHearted: Boolean,
+  val userRatingStars: Float?,
+  val enriched: EnrichedMovieMetadata,
+  val isPinnedTop5: Boolean = false,
+) {
+  val isWatchNow: Boolean
+    get() = enriched.stage != LifecycleStage.IN_THEATERS && enriched.stage != LifecycleStage.COMING_SOON
+
+  val rtScoreInt: Int
+    get() = enriched.rtAudienceScore.replace("%", "").toIntOrNull() ?: -1
+}
+
+enum class DiaryEntryType {
+  MOVIE,
+  SEASON,
+}
+
+enum class DiaryFilter {
+  ALL,
+  MOVIES,
+  SHOWS,
+}
+
+data class DiaryEntry(
+  val id: String,
+  val type: DiaryEntryType,
+  val title: String,
+  val subtitle: String,
+  val year: Int,
+  val watchedAt: ZonedDateTime,
+  val ratingStars: Float?,
+  val isHearted: Boolean,
+  val posterUrl: String,
+  val movie: Movie? = null,
+  val show: Show? = null,
+  val seasonNumber: Int? = null,
+  val season: Season? = null,
+  val seriesAverageStars: Float? = null,
+)
+
+data class RewindItem(
+  val id: String,
+  val isSeries: Boolean,
+  val title: String,
+  val year: Int,
+  val watchDateText: String,
+  val posterUrl: String,
+  val imdbId: String,
+  val movie: Movie? = null,
+  val show: Show? = null,
+)
+
+data class RewindYearCard(
+  val year: Int,
+  val totalWatched: Int,
+  val items: List<RewindItem>,
+)
+
+data class PendingRatePrompt(
+  val mediaType: String, // "movie" | "season"
+  val title: String,
+  val movie: Movie? = null,
+  val show: Show? = null,
+  val season: Season? = null,
+)
+
+data class UnprioritizedShowEntry(
+  val show: Show,
+  val posterUrl: String,
+)
+
+data class ScrobSyncSummary(
+  val unratedNewWatches: List<PendingRatePrompt> = emptyList(),
+  val newlyReleasedMovies: List<EnrichedMovieMetadata> = emptyList(),
+  val newlyReleasedMovieTraktIds: Map<Long, Long> = emptyMap(),
+  val newRewindYears: List<Int> = emptyList(),
+  val shouldNotifyDec31: Boolean = false,
+  val unprioritizedWatchlistShowsCount: Int = 0,
+  val firstUnprioritizedShow: Show? = null,
+)
+
+data class ShowSeasonRatingSummary(
+  val showTraktId: Long,
+  val seasonRatings: Map<Int, Float>, // seasonNumber -> 0.5..5.0
+  val isSeriesComplete: Boolean,
+  val seriesAverageStars: Float?,
+) {
+  val seasonRatingsSummary: String?
+    get() = if (seasonRatings.isEmpty()) {
+      null
+    } else {
+      val parts = seasonRatings.entries
+        .sortedBy { it.key }
+        .joinToString(" · ") { (s, stars) ->
+          val starText = if (stars % 1f == 0f) stars.toInt().toString() else stars.toString()
+          "S$s ★$starText"
+        }
+      val avgPart = seriesAverageStars?.let {
+        " · Series ★${String.format(java.util.Locale.US, "%.1f", it)}"
+      }.orEmpty()
+      "$parts$avgPart"
+    }
+}
+
+@Singleton
+class ScrobSyncRepository @Inject constructor(
+  private val remoteSource: RemoteDataSource,
+  private val localSource: LocalDataSource,
+  private val transactions: TransactionsProvider,
+  private val mappers: Mappers,
+) {
+
+  companion object {
+    private const val NEGATIVE_TMDB_OFFSET = 10_000_000L
+    private const val NEGATIVE_MANUAL_OFFSET = 2_000_000_000L
+
+    fun deterministicMovieId(tmdbId: Long, title: String, year: Int): Long =
+      if (tmdbId > 0L) -(tmdbId + NEGATIVE_TMDB_OFFSET) else -(abs("$title|$year".hashCode().toLong()) + NEGATIVE_MANUAL_OFFSET)
+
+    fun deterministicShowId(tmdbId: Long, title: String, year: Int): Long =
+      if (tmdbId > 0L) -(tmdbId + NEGATIVE_TMDB_OFFSET) else -(abs("$title|$year".hashCode().toLong()) + NEGATIVE_MANUAL_OFFSET)
+
+    fun deterministicSeasonId(showTmdbId: Long, seasonNumber: Int): Long =
+      -((abs(showTmdbId) * 1000L) + seasonNumber + NEGATIVE_TMDB_OFFSET)
+
+    fun deterministicEpisodeId(showTmdbId: Long, seasonNumber: Int, episodeNumber: Int): Long =
+      -((abs(showTmdbId) * 100_000L) + (seasonNumber * 1000L) + episodeNumber + NEGATIVE_TMDB_OFFSET)
+  }
+
+  private val syncMutex = Mutex()
+  private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val _syncVersion = MutableStateFlow(0L)
+  val syncVersion: StateFlow<Long> = _syncVersion.asStateFlow()
+
+  @Volatile private var priorityByTmdbId: Map<Long, MoviePriority> = remoteSource.scrobConfig.getPriorityMap()
+  @Volatile private var showPriorityByTmdbId: Map<Long, MoviePriority> = remoteSource.scrobConfig.getShowPriorityMap()
+  @Volatile private var favoriteKeys: Set<Pair<Long, String>> = remoteSource.scrobConfig.getFavoriteKeys() // (tmdbId, "movie"|"series")
+
+  private fun setPrioritiesAndPersist(next: Map<Long, MoviePriority>) {
+    priorityByTmdbId = next
+    remoteSource.scrobConfig.savePriorityMap(next)
+  }
+
+  private fun setShowPrioritiesAndPersist(next: Map<Long, MoviePriority>) {
+    showPriorityByTmdbId = next
+    remoteSource.scrobConfig.saveShowPriorityMap(next)
+  }
+
+  private fun setFavoritesAndPersist(next: Set<Pair<Long, String>>) {
+    favoriteKeys = next
+    remoteSource.scrobConfig.saveFavoriteKeys(next)
+  }
+
+  private suspend fun deduplicateLocalMoviesTables() {
+    val myDuplicates = localSource.myMovies.getAll().groupBy { it.idTrakt }.filter { it.value.size > 1 }
+    if (myDuplicates.isNotEmpty()) {
+      transactions.withTransaction {
+        myDuplicates.forEach { (traktId, rows) ->
+          val bestCreatedAt = rows.maxOfOrNull { it.createdAt }?.takeIf { it > 0L } ?: nowUtcMillis()
+          localSource.myMovies.deleteById(traktId)
+          localSource.myMovies.insert(listOf(MyMovie.fromTraktId(traktId, bestCreatedAt)))
+        }
+      }
+    }
+    val wlDuplicates = localSource.watchlistMovies.getAll().groupBy { it.idTrakt }.filter { it.value.size > 1 }
+    if (wlDuplicates.isNotEmpty()) {
+      transactions.withTransaction {
+        wlDuplicates.forEach { (traktId, rows) ->
+          val bestCreatedAt = rows.maxOfOrNull { it.createdAt }?.takeIf { it > 0L } ?: nowUtcMillis()
+          localSource.watchlistMovies.deleteById(traktId)
+          localSource.watchlistMovies.insert(WatchlistMovie.fromTraktId(traktId, bestCreatedAt))
+        }
+      }
+    }
+  }
+
+  private fun bumpVersion() {
+    _syncVersion.value = _syncVersion.value + 1L
+  }
+
+  fun isHearted(tmdbId: Long, mediaType: String): Boolean =
+    tmdbId > 0L && favoriteKeys.contains(tmdbId to mediaType)
+
+  fun getPriorityForTmdb(tmdbId: Long): MoviePriority =
+    priorityByTmdbId[tmdbId] ?: MoviePriority.UNPRIORITIZED
+
+  fun getShowPriorityForTmdb(tmdbId: Long): MoviePriority =
+    showPriorityByTmdbId[tmdbId] ?: MoviePriority.UNPRIORITIZED
+
+  // ---- Full Bidirectional Sync with Scrob ----
+
+  private inner class LocalSyncContext(
+    allMovies: List<MovieDb>,
+    allMovieImages: List<MovieImage>,
+    allShows: List<ShowDb>,
+    allShowImages: List<ShowImage>,
+    movieRatings: List<Rating>,
+    showRatings: List<Rating>,
+  ) {
+    private val lock = Any()
+    private val moviesByTmdb = HashMap<Long, MovieDb>(allMovies.size)
+    private val moviesByImdb = HashMap<String, MovieDb>(allMovies.size)
+    private val movieImagesByKey = HashMap<Pair<Long, String>, MovieImage>(allMovieImages.size)
+    private val showsByTmdb = HashMap<Long, ShowDb>(allShows.size)
+    private val showsByImdb = HashMap<String, ShowDb>(allShows.size)
+    private val showImagesByKey = HashMap<Pair<Long, String>, ShowImage>(allShowImages.size)
+    private val movieRatingsByTrakt = HashMap<Long, Rating>(movieRatings.size)
+    private val showRatingsByTrakt = HashMap<Long, Rating>(showRatings.size)
+
+    val pendingMovies = LinkedHashMap<Long, MovieDb>()
+    val pendingMovieImages = LinkedHashMap<Pair<Long, String>, MovieImage>()
+    val pendingShows = LinkedHashMap<Long, ShowDb>()
+    val pendingShowImages = LinkedHashMap<Pair<Long, String>, ShowImage>()
+    val pendingRatings = LinkedHashMap<Pair<Long, String>, Rating>()
+
+    init {
+      for (m in allMovies) {
+        if (m.idTmdb > 0L) moviesByTmdb[m.idTmdb] = m
+        if (m.idImdb.isNotBlank()) moviesByImdb[m.idImdb] = m
+      }
+      for (img in allMovieImages) {
+        movieImagesByKey[img.idTmdb to img.type] = img
+      }
+      for (s in allShows) {
+        if (s.idTmdb > 0L) showsByTmdb[s.idTmdb] = s
+        if (s.idImdb.isNotBlank()) showsByImdb[s.idImdb] = s
+      }
+      for (img in allShowImages) {
+        showImagesByKey[img.idTmdb to img.type] = img
+      }
+      for (r in movieRatings) movieRatingsByTrakt[r.idTrakt] = r
+      for (r in showRatings) showRatingsByTrakt[r.idTrakt] = r
+    }
+
+    fun hasMovieRating(traktId: Long): Boolean = synchronized(lock) {
+      movieRatingsByTrakt.containsKey(traktId)
+    }
+
+    fun resolveAndQueueMovie(item: ScrobMediaItem, today: LocalDate): Movie = synchronized(lock) {
+      val existing = (if (item.tmdbId > 0L) moviesByTmdb[item.tmdbId] else null)
+        ?: item.imdbId.takeIf { it.isNotBlank() }?.let { moviesByImdb[it] }
+      val model = buildMovieModel(item, existing, today)
+      val effectiveTmdbId = model.ids.tmdb.id
+      val newDb = mappers.movie.toDatabase(model)
+      if (existing == null || newDb.copy(updatedAt = existing.updatedAt) != existing) {
+        pendingMovies[model.traktId] = newDb
+        if (newDb.idTmdb > 0L) moviesByTmdb[newDb.idTmdb] = newDb
+        if (newDb.idImdb.isNotBlank()) moviesByImdb[newDb.idImdb] = newDb
+      }
+      if (item.posterPath.isNotBlank()) {
+        val key = effectiveTmdbId to ImageType.POSTER.key
+        val existingImg = movieImagesByKey[key]
+        if (isImageMissingOrStale(existingImg?.fileUrl)) {
+          val img = MovieImage(
+            id = existingImg?.id ?: 0L,
+            idTmdb = effectiveTmdbId,
+            type = ImageType.POSTER.key,
+            fileUrl = item.posterPath,
+            source = ImageSource.CUSTOM.key,
+          )
+          movieImagesByKey[key] = img
+          pendingMovieImages[key] = img
+        }
+      }
+      if (item.backdropPath.isNotBlank()) {
+        val key = effectiveTmdbId to ImageType.FANART.key
+        val existingImg = movieImagesByKey[key]
+        if (isImageMissingOrStale(existingImg?.fileUrl)) {
+          val img = MovieImage(
+            id = existingImg?.id ?: 0L,
+            idTmdb = effectiveTmdbId,
+            type = ImageType.FANART.key,
+            fileUrl = item.backdropPath,
+            source = ImageSource.CUSTOM.key,
+          )
+          movieImagesByKey[key] = img
+          pendingMovieImages[key] = img
+        }
+      }
+      model
+    }
+
+    fun resolveAndQueueShow(item: ScrobMediaItem): Show = synchronized(lock) {
+      val existing = (if (item.tmdbId > 0L) showsByTmdb[item.tmdbId] else null)
+        ?: item.imdbId.takeIf { it.isNotBlank() }?.let { showsByImdb[it] }
+      val model = buildShowModel(item, existing)
+      val effectiveTmdbId = model.ids.tmdb.id
+      val newDb = mappers.show.toDatabase(model)
+      if (existing == null || newDb.copy(updatedAt = existing.updatedAt) != existing) {
+        pendingShows[model.traktId] = newDb
+        if (newDb.idTmdb > 0L) showsByTmdb[newDb.idTmdb] = newDb
+        if (newDb.idImdb.isNotBlank()) showsByImdb[newDb.idImdb] = newDb
+      }
+      if (item.posterPath.isNotBlank()) {
+        val key = effectiveTmdbId to ImageType.POSTER.key
+        val existingImg = showImagesByKey[key]
+        if (isImageMissingOrStale(existingImg?.fileUrl)) {
+          val img = ShowImage(
+            id = existingImg?.id ?: 0L,
+            idTvdb = model.ids.tvdb.id,
+            idTmdb = effectiveTmdbId,
+            type = ImageType.POSTER.key,
+            family = ImageFamily.SHOW.key,
+            fileUrl = item.posterPath,
+            thumbnailUrl = item.posterPath,
+            source = ImageSource.CUSTOM.key,
+          )
+          showImagesByKey[key] = img
+          pendingShowImages[key] = img
+        }
+      }
+      if (item.backdropPath.isNotBlank()) {
+        val key = effectiveTmdbId to ImageType.FANART.key
+        val existingImg = showImagesByKey[key]
+        if (isImageMissingOrStale(existingImg?.fileUrl)) {
+          val img = ShowImage(
+            id = existingImg?.id ?: 0L,
+            idTvdb = model.ids.tvdb.id,
+            idTmdb = effectiveTmdbId,
+            type = ImageType.FANART.key,
+            family = ImageFamily.SHOW.key,
+            fileUrl = item.backdropPath,
+            thumbnailUrl = item.backdropPath,
+            source = ImageSource.CUSTOM.key,
+          )
+          showImagesByKey[key] = img
+          pendingShowImages[key] = img
+        }
+      }
+      model
+    }
+
+    fun queueMovieRatingIfChanged(movie: Movie, stars: Float) = synchronized(lock) {
+      val starsInt = roundToHalfStarInt(stars)
+      val prev = movieRatingsByTrakt[movie.traktId]
+      if (prev == null || prev.rating != starsInt) {
+        val row = mappers.userRatings.toDatabaseMovie(movie, starsInt, prev?.ratedAt ?: nowUtc())
+        movieRatingsByTrakt[movie.traktId] = row
+        pendingRatings[movie.traktId to "movie"] = row
+      }
+    }
+
+    fun queueShowRatingIfChanged(show: Show, stars: Float) = synchronized(lock) {
+      val starsInt = roundToHalfStarInt(stars)
+      val prev = showRatingsByTrakt[show.traktId]
+      if (prev == null || prev.rating != starsInt) {
+        val row = mappers.userRatings.toDatabaseShow(show, starsInt, prev?.ratedAt ?: nowUtc())
+        showRatingsByTrakt[show.traktId] = row
+        pendingRatings[show.traktId to "show"] = row
+      }
+    }
+  }
+
+  private fun isImageMissingOrStale(fileUrl: String?): Boolean =
+    fileUrl.isNullOrBlank() || fileUrl.contains("/media/image/") || fileUrl.startsWith("/")
+
+  private suspend fun createLocalSyncContext(): LocalSyncContext = coroutineScope {
+    val moviesDef = async { localSource.movies.getAll() }
+    val movieImgsDef = async { localSource.movieImages.getAll() }
+    val showsDef = async { localSource.shows.getAll() }
+    val showImgsDef = async { localSource.showImages.getAllShowImages() }
+    val movieRatingsDef = async { localSource.ratings.getAllByType("movie") }
+    val showRatingsDef = async { localSource.ratings.getAllByType("show") }
+    LocalSyncContext(
+      allMovies = moviesDef.await(),
+      allMovieImages = movieImgsDef.await(),
+      allShows = showsDef.await(),
+      allShowImages = showImgsDef.await(),
+      movieRatings = movieRatingsDef.await(),
+      showRatings = showRatingsDef.await(),
+    )
+  }
+
+  private suspend fun flushLocalSyncContext(ctx: LocalSyncContext): Boolean {
+    if (ctx.pendingMovies.isEmpty() &&
+      ctx.pendingMovieImages.isEmpty() &&
+      ctx.pendingShows.isEmpty() &&
+      ctx.pendingShowImages.isEmpty() &&
+      ctx.pendingRatings.isEmpty()
+    ) {
+      return false
+    }
+    val moviesToWrite = ctx.pendingMovies.values.toList().also { ctx.pendingMovies.clear() }
+    val movieImgsToWrite = ctx.pendingMovieImages.values.toList().also { ctx.pendingMovieImages.clear() }
+    val showsToWrite = ctx.pendingShows.values.toList().also { ctx.pendingShows.clear() }
+    val showImgsToWrite = ctx.pendingShowImages.values.toList().also { ctx.pendingShowImages.clear() }
+    val ratingsToWrite = ctx.pendingRatings.values.toList().also { ctx.pendingRatings.clear() }
+
+    transactions.withTransaction {
+      moviesToWrite.chunked(400).forEach { localSource.movies.upsert(it) }
+      movieImgsToWrite.chunked(400).forEach { localSource.movieImages.upsertAll(it) }
+      showsToWrite.chunked(400).forEach { localSource.shows.upsert(it) }
+      showImgsToWrite.chunked(400).forEach { localSource.showImages.upsertAll(it) }
+      ratingsToWrite.forEach { localSource.ratings.replace(it) }
+    }
+    return true
+  }
+
+  private data class LoadedListsDetails(
+    val bundle: ScrobApiClient.ShowboxdListsBundle,
+    val watchlistDetail: ScrobList?,
+    val highDetail: ScrobList?,
+    val medDetail: ScrobList?,
+    val lowDetail: ScrobList?,
+    val favDetail: ScrobList?,
+    val pinnedDetail: ScrobList?,
+  )
+
+  private suspend fun fetchShowboxdListsWithDetails(
+    scrob: ScrobApiClient,
+    quickMode: Boolean,
+  ): LoadedListsDetails {
+    suspend fun loadForBundle(bundle: ScrobApiClient.ShowboxdListsBundle): LoadedListsDetails = coroutineScope {
+      val wlDef = async { bundle.watchlist?.let { runCatching { scrob.fetchListDetail(it.id) }.getOrNull() } }
+      val hDef = async { runCatching { scrob.fetchListDetail(bundle.high.id) }.getOrNull() }
+      val mDef = async { runCatching { scrob.fetchListDetail(bundle.medium.id) }.getOrNull() }
+      val lDef = async { runCatching { scrob.fetchListDetail(bundle.low.id) }.getOrNull() }
+      val fDef = async { runCatching { scrob.fetchListDetail(bundle.favorites.id) }.getOrNull() }
+      val pDef = async { runCatching { scrob.fetchListDetail(bundle.pinned.id) }.getOrNull() }
+      LoadedListsDetails(
+        bundle = bundle,
+        watchlistDetail = wlDef.await(),
+        highDetail = hDef.await(),
+        medDetail = mDef.await(),
+        lowDetail = lDef.await(),
+        favDetail = fDef.await(),
+        pinnedDetail = pDef.await(),
+      )
+    }
+
+    val initialBundle = scrob.ensureShowboxdLists(useCachedIfAvailable = quickMode)
+    val loaded = loadForBundle(initialBundle)
+    if (quickMode && (loaded.highDetail == null || loaded.medDetail == null || loaded.lowDetail == null || loaded.favDetail == null || loaded.pinnedDetail == null || (initialBundle.watchlist != null && loaded.watchlistDetail == null))) {
+      val freshBundle = scrob.ensureShowboxdLists(useCachedIfAvailable = false)
+      val retried = loadForBundle(freshBundle)
+      return retried.copy(
+        watchlistDetail = retried.watchlistDetail ?: freshBundle.watchlist,
+        highDetail = retried.highDetail ?: freshBundle.high,
+        medDetail = retried.medDetail ?: freshBundle.medium,
+        lowDetail = retried.lowDetail ?: freshBundle.low,
+        favDetail = retried.favDetail ?: freshBundle.favorites,
+        pinnedDetail = retried.pinnedDetail ?: freshBundle.pinned,
+      )
+    }
+    return loaded.copy(
+      watchlistDetail = loaded.watchlistDetail ?: initialBundle.watchlist,
+      highDetail = loaded.highDetail ?: initialBundle.high,
+      medDetail = loaded.medDetail ?: initialBundle.medium,
+      lowDetail = loaded.lowDetail ?: initialBundle.low,
+      favDetail = loaded.favDetail ?: initialBundle.favorites,
+      pinnedDetail = loaded.pinnedDetail ?: initialBundle.pinned,
+    )
+  }
+
+  private suspend fun syncWatchlistAndFavoritesStep(
+    scrob: ScrobApiClient,
+    lists: LoadedListsDetails,
+    ctx: LocalSyncContext,
+    localChanged: AtomicBoolean,
+  ): List<Movie> {
+    val today = LocalDate.now()
+    val highItems = lists.highDetail?.items.orEmpty()
+    val medItems = lists.medDetail?.items.orEmpty()
+    val lowItems = lists.lowDetail?.items.orEmpty()
+
+    val highSet = highItems.filter { it.media.type == "movie" }.mapTo(HashSet()) { it.media.tmdbId }
+    val medSet = medItems.filter { it.media.type == "movie" }.mapTo(HashSet()) { it.media.tmdbId }
+    val lowSet = lowItems.filter { it.media.type == "movie" }.mapTo(HashSet()) { it.media.tmdbId }
+    val favSet = lists.favDetail?.items.orEmpty().mapTo(HashSet()) { it.media.tmdbId to it.media.type }
+
+    val newShowPriorityMap = HashMap<Long, MoviePriority>()
+    lowItems.filter { it.media.type == "series" && it.media.tmdbId > 0L }.forEach { newShowPriorityMap[it.media.tmdbId] = MoviePriority.LOW }
+    medItems.filter { it.media.type == "series" && it.media.tmdbId > 0L }.forEach { newShowPriorityMap[it.media.tmdbId] = MoviePriority.MEDIUM }
+    highItems.filter { it.media.type == "series" && it.media.tmdbId > 0L }.forEach { newShowPriorityMap[it.media.tmdbId] = MoviePriority.HIGH }
+
+    val newPriorityMap = HashMap<Long, MoviePriority>()
+    val watchlistMovies = ArrayList<Movie>()
+    val existingLocalWl = localSource.watchlistMovies.getAll()
+    val existingLocalWlIds = existingLocalWl.mapTo(HashSet()) { it.idTrakt }
+    val wlToInsert = ArrayList<WatchlistMovie>()
+    val wlIdsToDelete = ArrayList<Long>()
+
+    val existingLocalWlShows = localSource.watchlistShows.getAll()
+    val existingLocalWlShowIds = existingLocalWlShows.mapTo(HashSet()) { it.idTrakt }
+    val existingMyShowIds = localSource.myShows.getAllTraktIds().toHashSet()
+    val existingArchiveShowIds = localSource.archiveShows.getAllTraktIds().toHashSet()
+    val wlShowsToInsert = ArrayList<WatchlistShow>()
+    val wlShowIdsToDelete = ArrayList<Long>()
+
+    val wlItems = lists.watchlistDetail?.items.orEmpty()
+    val syncedWatchlistTraktIds = HashSet<Long>(wlItems.size)
+    val syncedWatchlistShowTraktIds = HashSet<Long>(wlItems.size)
+    val nowMs = nowUtcMillis()
+
+    for (entry in wlItems) {
+      val m = entry.media
+      if (m.type == "series") {
+        val show = ctx.resolveAndQueueShow(m)
+        syncedWatchlistShowTraktIds.add(show.traktId)
+        if (!existingMyShowIds.contains(show.traktId) &&
+          !existingArchiveShowIds.contains(show.traktId) &&
+          !existingLocalWlShowIds.contains(show.traktId)
+        ) {
+          wlShowsToInsert.add(WatchlistShow.fromTraktId(show.traktId, nowMs))
+        }
+        val rating10 = m.userRating10
+        if (rating10 != null && rating10 > 0f) {
+          ctx.queueShowRatingIfChanged(show, scrob.scrob10ToStars(rating10))
+        }
+        continue
+      }
+      if (m.type != "movie") continue
+      val movie = ctx.resolveAndQueueMovie(m, today)
+      syncedWatchlistTraktIds.add(movie.traktId)
+      watchlistMovies.add(movie)
+
+      val prio = when {
+        highSet.contains(m.tmdbId) -> MoviePriority.HIGH
+        medSet.contains(m.tmdbId) -> MoviePriority.MEDIUM
+        lowSet.contains(m.tmdbId) -> MoviePriority.LOW
+        else -> MoviePriority.UNPRIORITIZED
+      }
+      newPriorityMap[m.tmdbId] = prio
+
+      if (!existingLocalWlIds.contains(movie.traktId)) {
+        wlToInsert.add(WatchlistMovie.fromTraktId(movie.traktId, nowMs))
+      }
+      val rating10 = m.userRating10
+      if (rating10 != null && rating10 > 0f) {
+        ctx.queueMovieRatingIfChanged(movie, scrob.scrob10ToStars(rating10))
+      }
+    }
+
+    if (newPriorityMap != priorityByTmdbId || newShowPriorityMap != showPriorityByTmdbId || favSet != favoriteKeys) {
+      localChanged.set(true)
+    }
+    setPrioritiesAndPersist(newPriorityMap)
+    if (lists.highDetail != null && lists.medDetail != null && lists.lowDetail != null) {
+      setShowPrioritiesAndPersist(newShowPriorityMap)
+    }
+    setFavoritesAndPersist(favSet)
+
+    if (lists.pinnedDetail != null) {
+      val remotePinned = lists.pinnedDetail.items
+        .filter { it.media.type == "movie" && it.media.tmdbId > 0L }
+        .map { it.media.tmdbId }
+        .distinct()
+      val localPinned = remoteSource.scrobConfig.getPinnedTop5Ids()
+      if (remotePinned.isEmpty() && !remoteSource.scrobConfig.hasSyncedPinnedList && localPinned.isNotEmpty()) {
+        for (pinId in localPinned) {
+          runCatching { scrob.setPinned(pinId, true) }
+        }
+        remoteSource.scrobConfig.hasSyncedPinnedList = true
+      } else {
+        if (remotePinned != localPinned) {
+          remoteSource.scrobConfig.setPinnedTop5Ids(remotePinned)
+          localChanged.set(true)
+        }
+        remoteSource.scrobConfig.hasSyncedPinnedList = true
+      }
+    }
+
+    if (lists.watchlistDetail != null) {
+      for (lm in existingLocalWl) {
+        if (lm.idTmdb > 0L && !syncedWatchlistTraktIds.contains(lm.idTrakt)) {
+          wlIdsToDelete.add(lm.idTrakt)
+        }
+      }
+      for (ls in existingLocalWlShows) {
+        if (ls.idTmdb > 0L && !syncedWatchlistShowTraktIds.contains(ls.idTrakt)) {
+          wlShowIdsToDelete.add(ls.idTrakt)
+        }
+      }
+      remoteSource.scrobConfig.hasSyncedWatchlistShows = true
+    }
+
+    lists.favDetail?.items.orEmpty().forEach { entry ->
+      val rating10 = entry.media.userRating10
+      if (entry.media.type == "movie") {
+        val mv = ctx.resolveAndQueueMovie(entry.media, today)
+        if (rating10 != null && rating10 > 0f) {
+          ctx.queueMovieRatingIfChanged(mv, scrob.scrob10ToStars(rating10))
+        }
+      } else {
+        val sh = ctx.resolveAndQueueShow(entry.media)
+        if (rating10 != null && rating10 > 0f) {
+          ctx.queueShowRatingIfChanged(sh, scrob.scrob10ToStars(rating10))
+        }
+      }
+    }
+
+    if (flushLocalSyncContext(ctx)) {
+      localChanged.set(true)
+    }
+    if (wlToInsert.isNotEmpty() || wlIdsToDelete.isNotEmpty() || wlShowsToInsert.isNotEmpty() || wlShowIdsToDelete.isNotEmpty()) {
+      transactions.withTransaction {
+        wlToInsert.forEach { localSource.watchlistMovies.insert(it) }
+        wlIdsToDelete.forEach { localSource.watchlistMovies.deleteById(it) }
+        wlShowsToInsert.forEach { localSource.watchlistShows.insert(it) }
+        wlShowIdsToDelete.forEach { localSource.watchlistShows.deleteById(it) }
+      }
+      localChanged.set(true)
+    }
+    return watchlistMovies
+  }
+
+  private suspend fun syncDroppedShowsStep(
+    scrob: ScrobApiClient,
+    ctx: LocalSyncContext,
+    localChanged: AtomicBoolean,
+  ): Set<Long> {
+    val dropped = runCatching { scrob.fetchDroppedShows() }.getOrDefault(emptyList())
+    val droppedTmdbIds = dropped.mapTo(HashSet()) { it.tmdbId }
+    if (dropped.isEmpty()) return droppedTmdbIds
+
+    val newlyDroppedShows = ArrayList<Show>()
+    for (dm in dropped) {
+      newlyDroppedShows.add(ctx.resolveAndQueueShow(dm))
+    }
+    if (flushLocalSyncContext(ctx)) {
+      localChanged.set(true)
+    }
+    for (show in newlyDroppedShows) {
+      if (localSource.archiveShows.getById(show.traktId) == null) {
+        transactions.withTransaction {
+          localSource.archiveShows.insert(ArchiveShow.fromTraktId(show.traktId, nowUtcMillis()))
+          localSource.myShows.deleteById(show.traktId)
+          localSource.watchlistShows.deleteById(show.traktId)
+        }
+        localChanged.set(true)
+      }
+    }
+    return droppedTmdbIds
+  }
+
+  private suspend fun syncProgressShowsStep(
+    scrob: ScrobApiClient,
+    quickMode: Boolean,
+    droppedTmdbIds: Set<Long>,
+    ctx: LocalSyncContext,
+    unratedPrompts: MutableList<PendingRatePrompt>,
+    localChanged: AtomicBoolean,
+  ) {
+    val (nextUpItems, progressShows, episodeHistoryEvents) = coroutineScope {
+      val nextUpDef = async { runCatching { scrob.fetchNextUpShows(limit = 100) }.getOrDefault(emptyList()) }
+      val progressDef = async { runCatching { scrob.fetchProgressShows() }.getOrDefault(emptyList()) }
+      val epHistDef = async {
+        if (quickMode) {
+          runCatching { scrob.fetchHistory(page = 1, pageSize = 50, type = "episode") }.getOrDefault(emptyList())
+        } else {
+          buildList {
+            for (p in 1..12) {
+              val pageItems = runCatching { scrob.fetchHistory(page = p, pageSize = 100, type = "episode") }.getOrDefault(emptyList())
+              if (pageItems.isEmpty()) break
+              addAll(pageItems)
+              val oldestWa = pageItems.lastOrNull()?.watchedAt.orEmpty()
+              if (oldestWa.isNotBlank() && oldestWa < "2026-01-01") break
+            }
+          }
+        }
+      }
+      Triple(nextUpDef.await(), progressDef.await(), epHistDef.await())
+    }
+
+    val episodeHistoryByKey = HashMap<Triple<Long, Int, Int>, ZonedDateTime>()
+    val seasonHistoryByKey = HashMap<Pair<Long, Int>, ZonedDateTime>()
+    for (ev in episodeHistoryEvents) {
+      val showTmdb = ev.showTmdbId ?: ev.media.tmdbId
+      val sNum = ev.seasonNumber ?: continue
+      val eNum = ev.episodeNumber
+      val zdt = parseIsoToZonedDateTime(ev.watchedAt) ?: continue
+      if (showTmdb > 0L) {
+        if (eNum != null) {
+          val epKey = Triple(showTmdb, sNum, eNum)
+          val prev = episodeHistoryByKey[epKey]
+          if (prev == null || zdt.isAfter(prev)) episodeHistoryByKey[epKey] = zdt
+        }
+        val sKey = showTmdb to sNum
+        val prevS = seasonHistoryByKey[sKey]
+        if (prevS == null || zdt.isAfter(prevS)) seasonHistoryByKey[sKey] = zdt
+      }
+    }
+
+    val nextUpByTmdb = nextUpItems.associateBy { it.showTmdbId }
+    val progressByTmdb = progressShows.associateBy { it.tmdbId }
+    val showItemsToSync = buildList {
+      addAll(progressShows.filter { !droppedTmdbIds.contains(it.tmdbId) })
+      nextUpItems.forEach { nu ->
+        if (!droppedTmdbIds.contains(nu.showTmdbId) && !progressByTmdb.containsKey(nu.showTmdbId)) {
+          add(
+            ScrobMediaItem(
+              tmdbId = nu.showTmdbId,
+              type = "series",
+              title = nu.showTitle,
+              year = nu.showYear,
+              posterPath = nu.showPosterPath,
+              episodesWatched = nu.episodesWatched,
+              episodesTotal = nu.episodesTotal,
+            ),
+          )
+        }
+      }
+    }
+    if (showItemsToSync.isEmpty()) return
+
+    val resolvedShows = showItemsToSync.map { pm -> pm to ctx.resolveAndQueueShow(pm) }
+    if (flushLocalSyncContext(ctx)) {
+      localChanged.set(true)
+    }
+
+    val targetShowIds = resolvedShows.map { it.second.traktId }
+    val existingMyShows = localSource.myShows.getAll()
+    val existingMyShowWatchedAtByTrakt = existingMyShows.associateTo(HashMap()) { it.idTrakt to it.updatedAt }
+    val episodesByShowId = localSource.episodes.getAllByShowsIdsChunk(targetShowIds).groupBy { it.idShowTrakt }
+    val seasonsByShowId = localSource.seasons.getAllByShowsIdsChunk(targetShowIds).groupBy { it.idShowTrakt }
+    val episodeHistoryMaxByShowTmdb = HashMap<Long, Long>()
+    for ((tripleKey, zdt) in episodeHistoryByKey) {
+      val ms = zdt.toInstant().toEpochMilli()
+      val prev = episodeHistoryMaxByShowTmdb[tripleKey.first] ?: 0L
+      if (ms > prev) episodeHistoryMaxByShowTmdb[tripleKey.first] = ms
+    }
+
+    val myShowsToInsert = ArrayList<MyShow>()
+    val watchlistShowsToDelete = ArrayList<Long>()
+    val myShowsWatchedUpdates = HashMap<Long, Long>()
+    val episodesToHeal = ArrayList<EpisodeDb>()
+    val showsNeedingDetail = ArrayList<Triple<ScrobMediaItem, Show, Boolean>>()
+    val cutoff2026Ms = 1767225600000L // 2026-01-01T00:00:00Z
+    val nowMs = nowUtcMillis()
+
+    for ((pm, show) in resolvedShows) {
+      val localEps = episodesByShowId[show.traktId].orEmpty()
+      val localMaxEpMs = localEps.asSequence()
+        .filter { it.isWatched }
+        .mapNotNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() }
+        .maxOrNull() ?: 0L
+      val latestHistMs = maxOf(
+        episodeHistoryMaxByShowTmdb[pm.tmdbId] ?: 0L,
+        seasonHistoryByKey.entries
+          .filter { it.key.first == pm.tmdbId }
+          .maxOfOrNull { it.value.toInstant().toEpochMilli() } ?: 0L,
+      )
+      val pmWatchedMs = parseIsoToMillisOrNull(pm.lastWatchedAt) ?: 0L
+      val bestWatchedTs = maxOf(latestHistMs, pmWatchedMs, localMaxEpMs)
+
+      if (!existingMyShowWatchedAtByTrakt.containsKey(show.traktId)) {
+        if (localSource.archiveShows.getById(show.traktId) == null) {
+          val initialWatchedTs = if (bestWatchedTs > 0L) bestWatchedTs else nowMs
+          myShowsToInsert.add(MyShow.fromTraktId(show.traktId, nowMs, initialWatchedTs, initialWatchedTs))
+          watchlistShowsToDelete.add(show.traktId)
+          existingMyShowWatchedAtByTrakt[show.traktId] = initialWatchedTs
+        }
+      } else {
+        val currentWatchedAt = existingMyShowWatchedAtByTrakt[show.traktId] ?: 0L
+        if (bestWatchedTs > currentWatchedAt) {
+          myShowsWatchedUpdates[show.traktId] = bestWatchedTs
+          existingMyShowWatchedAtByTrakt[show.traktId] = bestWatchedTs
+        }
+      }
+      pm.userRating10?.takeIf { it > 0f }?.let { r10 ->
+        ctx.queueShowRatingIfChanged(show, scrob.scrob10ToStars(r10))
+      }
+
+      if (pm.tmdbId > 0L && localEps.isNotEmpty()) {
+        val localSeasons = seasonsByShowId[show.traktId].orEmpty()
+        val seasonAirByNum = localSeasons.associate { it.seasonNumber to it.seasonFirstAired }
+        val latestHistSeasonNum = seasonHistoryByKey.keys
+          .filter { it.first == pm.tmdbId }
+          .maxOfOrNull { it.second }
+        for (ep in localEps) {
+          val histZdt = episodeHistoryByKey[Triple(pm.tmdbId, ep.seasonNumber, ep.episodeNumber)]
+          if (histZdt != null) {
+            if (ep.lastWatchedAt?.toInstant()?.toEpochMilli() != histZdt.toInstant().toEpochMilli() || !ep.isWatched) {
+              episodesToHeal.add(ep.copy(isWatched = true, lastWatchedAt = histZdt))
+            }
+            continue
+          }
+          if (!ep.isWatched || ep.seasonNumber <= 0) continue
+          if (seasonHistoryByKey.containsKey(pm.tmdbId to ep.seasonNumber)) continue
+          val watchedMs = ep.lastWatchedAt?.toInstant()?.toEpochMilli() ?: continue
+          val seasonAired = seasonAirByNum[ep.seasonNumber]
+          val airedMs = (ep.firstAired ?: seasonAired)?.toInstant()?.toEpochMilli()
+          val isPre2026Season = airedMs != null && airedMs < cutoff2026Ms
+          val isOlderThanLatestActive = latestHistSeasonNum != null && ep.seasonNumber < latestHistSeasonNum
+          if (watchedMs >= cutoff2026Ms && (isPre2026Season || isOlderThanLatestActive)) {
+            val healedDate = ep.firstAired ?: seasonAired
+            episodesToHeal.add(ep.copy(lastWatchedAt = healedDate))
+          }
+        }
+      }
+
+      val nextUp = nextUpByTmdb[pm.tmdbId]
+      val effectiveNextUp = nextUp?.takeIf { !it.watched }
+      val localEpCount = localEps.size
+      val localWatchedCount = localEps.count { it.isWatched }
+      val localNextUnwatched = if (effectiveNextUp != null) {
+        localEps.firstOrNull { it.seasonNumber == effectiveNextUp.seasonNumber && it.episodeNumber == effectiveNextUp.episodeNumber && !it.isWatched }
+      } else {
+        null
+      }
+      val hasStaleNextUp = effectiveNextUp != null && localNextUnwatched == null
+      val hasBareRomanTitle = !attemptedTitleEnrichShowIds.contains(show.traktId) &&
+        localEps.any { ep ->
+          ep.seasonNumber in 1..4 &&
+            (MovieMetadataEnricher.extractBareRomanNumeral(ep.title) != null || ep.title.equals("The Trilogy", ignoreCase = true))
+        }
+      val needsDetailSync = localEpCount == 0 ||
+        hasStaleNextUp ||
+        hasBareRomanTitle ||
+        (pm.episodesWatched > 0 && localWatchedCount != pm.episodesWatched) ||
+        (!quickMode && localWatchedCount == 0 && pm.watchPct > 0f)
+
+      if (needsDetailSync && pm.tmdbId > 0L) {
+        if (hasBareRomanTitle) attemptedTitleEnrichShowIds.add(show.traktId)
+        showsNeedingDetail.add(Triple(pm, show, hasBareRomanTitle))
+      }
+    }
+
+    if (myShowsToInsert.isNotEmpty() || watchlistShowsToDelete.isNotEmpty() || myShowsWatchedUpdates.isNotEmpty()) {
+      transactions.withTransaction {
+        if (myShowsToInsert.isNotEmpty()) {
+          localSource.myShows.insert(myShowsToInsert)
+        }
+        watchlistShowsToDelete.forEach { localSource.watchlistShows.deleteById(it) }
+        myShowsWatchedUpdates.forEach { (traktId, watchedAtMs) ->
+          localSource.myShows.updateWatchedAt(traktId, watchedAtMs)
+        }
+      }
+      localChanged.set(true)
+    }
+    if (episodesToHeal.isNotEmpty()) {
+      localSource.episodes.upsertChunked(episodesToHeal)
+      localChanged.set(true)
+    }
+    if (flushLocalSyncContext(ctx)) {
+      localChanged.set(true)
+    }
+
+    if (showsNeedingDetail.isNotEmpty()) {
+      localChanged.set(true)
+      val showSem = Semaphore(6)
+      coroutineScope {
+        showsNeedingDetail.map { (pm, show, needsFullTitleRepair) ->
+          async {
+            showSem.withPermit {
+              runCatching {
+                val nextUp = nextUpByTmdb[pm.tmdbId]
+                val effectiveNextUp = nextUp?.takeIf { !it.watched }
+                if (needsFullTitleRepair) {
+                  syncShowFullEpisodesFromScrob(show)
+                  return@runCatching
+                }
+                val detail = runCatching { scrob.fetchShowDetail(pm.tmdbId) }.getOrNull()
+                if (detail != null) {
+                  val richShow = ensureLocalShow(detail.media)
+                  detail.media.userRating10?.takeIf { it > 0f }?.let { r10 ->
+                    saveLocalShowRating(richShow, scrob.scrob10ToStars(r10))
+                  }
+                  val targetSeasonNum = effectiveNextUp?.seasonNumber
+                    ?: detail.seasons.filter { it.seasonNumber > 0 }
+                      .firstOrNull { !it.watched && it.watchPct > 0f }?.seasonNumber
+                    ?: nextUp?.seasonNumber
+                    ?: detail.seasons.filter { it.seasonNumber > 0 }.maxByOrNull { it.seasonNumber }?.seasonNumber
+                  val rawFetchedEpisodes = if (targetSeasonNum != null) {
+                    runCatching { scrob.fetchSeasonEpisodes(pm.tmdbId, targetSeasonNum) }.getOrDefault(emptyList())
+                  } else {
+                    emptyList()
+                  }
+                  val fetchedEpisodes = if (targetSeasonNum != null && rawFetchedEpisodes.isNotEmpty()) {
+                    remoteSource.enricher.enrichShowEpisodeTitlesIfNeeded(
+                      imdbId = richShow.ids.imdb.id,
+                      tvdbId = richShow.ids.tvdb.id,
+                      seasonsEpisodes = mapOf(targetSeasonNum to rawFetchedEpisodes),
+                    )[targetSeasonNum].orEmpty()
+                  } else {
+                    rawFetchedEpisodes
+                  }
+                  val localPrompts = ArrayList<PendingRatePrompt>()
+                  syncShowSeasonsFromScrob(
+                    show = richShow,
+                    scrobSeasons = detail.seasons,
+                    unratedPrompts = localPrompts,
+                    fetchedSeasonNumber = targetSeasonNum,
+                    fetchedSeasonEpisodes = fetchedEpisodes,
+                    nextUp = effectiveNextUp,
+                    progressItem = pm,
+                    episodeHistoryByKey = episodeHistoryByKey,
+                    seasonHistoryByKey = seasonHistoryByKey,
+                  )
+                  if (localPrompts.isNotEmpty()) {
+                    synchronized(unratedPrompts) { unratedPrompts.addAll(localPrompts) }
+                  }
+                } else if (effectiveNextUp != null) {
+                  syncFallbackNextUpEpisode(show, effectiveNextUp, pm)
+                }
+              }.onFailure { err ->
+                Timber.w(err, "Failed detail sync for show tmdb=%d", pm.tmdbId)
+              }
+            }
+          }
+        }.awaitAll()
+      }
+
+      // Reconcile shows_my_shows.last_watched_at for shows whose episodes were just synced
+      val detailShowIds = showsNeedingDetail.map { it.second.traktId }
+      val refreshedEpsByShow = localSource.episodes.getAllByShowsIdsChunk(detailShowIds).groupBy { it.idShowTrakt }
+      transactions.withTransaction {
+        for ((_, show, _) in showsNeedingDetail) {
+          val maxEpMs = refreshedEpsByShow[show.traktId].orEmpty()
+            .asSequence()
+            .filter { it.isWatched }
+            .mapNotNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() }
+            .maxOrNull() ?: 0L
+          val prevMs = existingMyShowWatchedAtByTrakt[show.traktId] ?: 0L
+          if (maxEpMs > prevMs) {
+            localSource.myShows.updateWatchedAt(show.traktId, maxEpMs)
+            existingMyShowWatchedAtByTrakt[show.traktId] = maxEpMs
+          }
+        }
+      }
+    }
+
+    // Also heal any remaining myShows rows stuck at last_watched_at == 0 that have watched episodes locally
+    val zeroWatchedIds = existingMyShowWatchedAtByTrakt.filterValues { it <= 0L }.keys.toList()
+    if (zeroWatchedIds.isNotEmpty()) {
+      val zeroEpsByShow = localSource.episodes.getAllByShowsIds(zeroWatchedIds).groupBy { it.idShowTrakt }
+      val zeroFixes = zeroWatchedIds.mapNotNull { id ->
+        val maxMs = zeroEpsByShow[id].orEmpty()
+          .asSequence()
+          .filter { it.isWatched }
+          .mapNotNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() }
+          .maxOrNull()
+        if (maxMs != null && maxMs > 0L) id to maxMs else null
+      }
+      if (zeroFixes.isNotEmpty()) {
+        transactions.withTransaction {
+          zeroFixes.forEach { (id, ms) -> localSource.myShows.updateWatchedAt(id, ms) }
+        }
+        localChanged.set(true)
+      }
+    }
+  }
+
+  private suspend fun syncWatchedMoviesStep(
+    scrob: ScrobApiClient,
+    quickMode: Boolean,
+    watchlistMovies: List<Movie>,
+    ctx: LocalSyncContext,
+    unratedPrompts: MutableList<PendingRatePrompt>,
+    localChanged: AtomicBoolean,
+  ) {
+    val today = LocalDate.now()
+    val existingMyMovies = localSource.myMovies.getAll()
+    val existingMyMoviesByTrakt = existingMyMovies.associateBy { it.idTrakt }
+    val fetchFullWatched = !quickMode || existingMyMoviesByTrakt.isEmpty()
+    val historyPageSize = if (quickMode) 50 else 100
+
+    val (watchedMovies, movieHistory) = coroutineScope {
+      val wmDef = async {
+        if (fetchFullWatched) runCatching { scrob.fetchWatchedMovies(maxPages = 20) }.getOrDefault(emptyList())
+        else emptyList()
+      }
+      val mhDef = async { runCatching { scrob.fetchHistory(page = 1, pageSize = historyPageSize, type = "movie") }.getOrDefault(emptyList()) }
+      wmDef.await() to mhDef.await()
+    }
+
+    val historyWatchedAtByTmdb = HashMap<Long, Long>()
+    for (ev in movieHistory) {
+      val media = ev.media
+      if (media.type != "movie") continue
+      val watchedMs = parseIsoToMillis(ev.watchedAt)
+      if (media.tmdbId > 0L) {
+        val prev = historyWatchedAtByTmdb[media.tmdbId]
+        if (prev == null || watchedMs > prev) historyWatchedAtByTmdb[media.tmdbId] = watchedMs
+      }
+    }
+
+    val movieHistoryIds = movieHistory.mapTo(HashSet()) { it.media.tmdbId }
+    val seenMovieTmdbIds = HashSet<Long>()
+    val allWatchedMovieMedia = buildList {
+      watchedMovies.forEach { m ->
+        if (m.tmdbId <= 0L || seenMovieTmdbIds.add(m.tmdbId)) add(m)
+      }
+      movieHistory.forEach { ev ->
+        val m = ev.media
+        if (m.type == "movie" && (m.tmdbId <= 0L || seenMovieTmdbIds.add(m.tmdbId))) add(m)
+      }
+    }
+
+    val myMoviesToUpsert = ArrayList<MyMovie>()
+    val nowMs = nowUtcMillis()
+
+    for (media in allWatchedMovieMedia) {
+      val movie = ctx.resolveAndQueueMovie(media, today)
+      val watchedMs = historyWatchedAtByTmdb[media.tmdbId]
+        ?: parseIsoToMillisOrNull(media.lastWatchedAt)
+        ?: movie.createdAt.takeIf { it > 0L }
+        ?: nowMs
+      val existingRow = existingMyMoviesByTrakt[movie.traktId]
+      val wasWatched = existingRow != null
+      val hasRemoteDate = historyWatchedAtByTmdb.containsKey(media.tmdbId) || parseIsoToMillisOrNull(media.lastWatchedAt) != null
+      val dateChanged = existingRow != null && hasRemoteDate && abs(existingRow.createdAt - watchedMs) > 60_000L
+      if (!wasWatched || dateChanged) {
+        myMoviesToUpsert.add(MyMovie.fromTraktId(movie.traktId, watchedMs))
+      }
+      val mediaRating10 = media.userRating10
+      val mediaStars = mediaRating10?.let { scrob.scrob10ToStars(it) } ?: 0f
+      if (mediaStars > 0f) {
+        ctx.queueMovieRatingIfChanged(movie, mediaStars)
+      } else if (!wasWatched && movieHistoryIds.contains(media.tmdbId)) {
+        if (!ctx.hasMovieRating(movie.traktId) && scrobConfigAddPrompt("movie:${movie.ids.tmdb.id}")) {
+          unratedPrompts.add(
+            PendingRatePrompt(
+              mediaType = "movie",
+              title = movie.title,
+              movie = movie,
+            ),
+          )
+        }
+      }
+    }
+
+    if (flushLocalSyncContext(ctx)) {
+      localChanged.set(true)
+    }
+    if (myMoviesToUpsert.isNotEmpty()) {
+      transactions.withTransaction {
+        myMoviesToUpsert.forEach { row ->
+          localSource.myMovies.deleteById(row.idTrakt)
+          localSource.watchlistMovies.deleteById(row.idTrakt)
+        }
+        localSource.myMovies.insert(myMoviesToUpsert)
+      }
+      localChanged.set(true)
+    }
+
+    if (fetchFullWatched && watchedMovies.isNotEmpty()) {
+      val watchlistTmdbIds = watchlistMovies.map { it.ids.tmdb.id }.filter { it > 0L }.toHashSet()
+      val idsToPrune = existingMyMovies
+        .filter { it.idTmdb > 0L && !seenMovieTmdbIds.contains(it.idTmdb) && watchlistTmdbIds.contains(it.idTmdb) }
+        .map { it.idTrakt }
+      if (idsToPrune.isNotEmpty()) {
+        transactions.withTransaction {
+          idsToPrune.forEach { localSource.myMovies.deleteById(it) }
+        }
+        localChanged.set(true)
+      }
+    }
+  }
+
+  private fun cleanPrematureNewReleaseKeys(watchlistMovies: List<Movie>) {
+    val existingNotifiedNew = remoteSource.scrobConfig.getNotifiedSet("new_releases")
+    if (existingNotifiedNew.isEmpty()) return
+    val existingCache = remoteSource.scrobConfig.getMetadataCacheMap()
+    for (movie in watchlistMovies) {
+      val releaseKey = "${movie.ids.tmdb.id}:${movie.title}"
+      if (existingNotifiedNew.contains(releaseKey)) {
+        val preview = remoteSource.enricher.getCachedOrFallback(
+          cacheMap = existingCache,
+          tmdbId = movie.ids.tmdb.id,
+          imdbId = movie.ids.imdb.id,
+          title = movie.title,
+          year = movie.year,
+          releaseDateHint = movie.released?.toString().orEmpty(),
+        )
+        if (preview.stage == LifecycleStage.COMING_SOON || preview.stage == LifecycleStage.IN_THEATERS) {
+          remoteSource.scrobConfig.removeNotifiedKey("new_releases", releaseKey)
+        }
+      }
+    }
+  }
+
+  private suspend fun enrichWatchlistStep(
+    watchlistMovies: List<Movie>,
+    newReleaseAlerts: MutableList<EnrichedMovieMetadata>,
+    newReleaseMovieTraktIds: MutableMap<Long, Long>,
+  ) {
+    val today = LocalDate.now()
+    val existingNotifiedNew = remoteSource.scrobConfig.getNotifiedSet("new_releases")
+    val existingCache = remoteSource.scrobConfig.getMetadataCacheMap()
+    val nowMs = System.currentTimeMillis()
+    fun prioSortOrder(p: MoviePriority?): Int = when (p) {
+      MoviePriority.HIGH -> 0
+      MoviePriority.MEDIUM -> 1
+      MoviePriority.LOW -> 2
+      else -> 3
+    }
+    val toEnrich = watchlistMovies
+      .filter { movie ->
+        val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
+        val cached = existingCache[key]
+        cached == null || !remoteSource.enricher.isCacheFresh(cached, nowMs)
+      }
+      .sortedWith(
+        compareBy<Movie> { movie ->
+          val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
+          val cached = existingCache[key]
+          val missingScore = cached == null || cached.optString("rtAudienceScore").isBlank()
+          val isUpcoming = movie.year <= 0 || movie.year >= today.year
+          if (missingScore || isUpcoming) 0 else 1
+        }
+          .thenBy { prioSortOrder(priorityByTmdbId[it.ids.tmdb.id]) }
+          .thenByDescending { it.year },
+      )
+      .take(60)
+
+    val enrichSem = Semaphore(6)
+    for ((chunkIdx, chunk) in toEnrich.chunked(15).withIndex()) {
+      val chunkUpdates = mutableMapOf<String, org.json.JSONObject>()
+      coroutineScope {
+        chunk.map { movie ->
+          async {
+            enrichSem.withPermit {
+              val meta = runCatching {
+                remoteSource.enricher.enrichMovie(
+                  tmdbId = movie.ids.tmdb.id,
+                  imdbId = movie.ids.imdb.id,
+                  title = movie.title,
+                  year = movie.year,
+                  releaseDateHint = movie.released?.toString().orEmpty(),
+                  genresHint = movie.genres,
+                  plotHint = movie.overview,
+                  persistImmediately = false,
+                )
+              }.getOrNull() ?: return@withPermit
+
+              val key = remoteSource.enricher.cacheKeyFor(meta.tmdbId, meta.imdbId, meta.title, meta.year)
+              val encoded = remoteSource.enricher.encodeCached(meta)
+              synchronized(chunkUpdates) { chunkUpdates[key] = encoded }
+            }
+          }
+        }.awaitAll()
+      }
+      if (chunkUpdates.isNotEmpty()) {
+        remoteSource.scrobConfig.saveMetadataCacheEntries(chunkUpdates)
+        if (chunkIdx == 0) {
+          remoteSource.scrobConfig.lastScrobSyncAt = nowUtcMillis()
+          bumpVersion()
+        }
+      }
+    }
+  }
+
+  private suspend fun checkRewindNotificationsStep(
+    quickMode: Boolean,
+    localChanged: Boolean,
+  ): Pair<List<Int>, Boolean> {
+    val today = LocalDate.now()
+    val isDec31Pending = today.month == Month.DECEMBER &&
+      today.dayOfMonth == 31 &&
+      remoteSource.scrobConfig.lastNotifiedDec31Year != today.year
+    if (quickMode && !localChanged && !isDec31Pending) {
+      return emptyList<Int>() to false
+    }
+
+    val rewinds = computeRewinds()
+    val newRewindYears = mutableListOf<Int>()
+    for (rw in rewinds) {
+      if (rw.items.isNotEmpty() && remoteSource.scrobConfig.addNotifiedKey("rewind_years", rw.year.toString())) {
+        newRewindYears.add(rw.year)
+      }
+    }
+    var notifyDec31 = false
+    if (isDec31Pending) {
+      val thisYearRw = rewinds.firstOrNull { it.year == today.year }
+      if (thisYearRw != null && thisYearRw.items.isNotEmpty()) {
+        remoteSource.scrobConfig.lastNotifiedDec31Year = today.year
+        notifyDec31 = true
+      }
+    }
+    return newRewindYears to notifyDec31
+  }
+
+  suspend fun syncAll(
+    enrichWatchlist: Boolean = true,
+    quickMode: Boolean = false,
+  ): ScrobSyncSummary = withContext(Dispatchers.IO) {
+    syncMutex.withLock {
+      if (!remoteSource.scrobConfig.isScrobConfigured) {
+        return@withContext ScrobSyncSummary()
+      }
+
+      val scrob = remoteSource.scrob
+      val unratedPrompts = mutableListOf<PendingRatePrompt>()
+      val newReleaseAlerts = mutableListOf<EnrichedMovieMetadata>()
+      val newReleaseMovieTraktIds = mutableMapOf<Long, Long>()
+      val localChanged = AtomicBoolean(false)
+
+      if (!quickMode) {
+        deduplicateLocalMoviesTables()
+      }
+
+      val ctx = createLocalSyncContext()
+      val lists = fetchShowboxdListsWithDetails(scrob, quickMode)
+      val watchlistMovies = syncWatchlistAndFavoritesStep(scrob, lists, ctx, localChanged)
+      cleanPrematureNewReleaseKeys(watchlistMovies)
+
+      if (!quickMode) {
+        val systemListIds = setOfNotNull(
+          lists.bundle.watchlist?.id,
+          lists.bundle.favorites.id,
+          lists.bundle.high.id,
+          lists.bundle.medium.id,
+          lists.bundle.low.id,
+          lists.bundle.pinned.id,
+        )
+        val customScrobLists = lists.bundle.allLists.filter { !systemListIds.contains(it.id) }
+        syncCustomListsFromScrob(customScrobLists)
+      }
+
+      val droppedTmdbIds = syncDroppedShowsStep(scrob, ctx, localChanged)
+      syncProgressShowsStep(scrob, quickMode, droppedTmdbIds, ctx, unratedPrompts, localChanged)
+      syncWatchedMoviesStep(scrob, quickMode, watchlistMovies, ctx, unratedPrompts, localChanged)
+
+      remoteSource.scrobConfig.lastScrobSyncAt = nowUtcMillis()
+      if (localChanged.get() || !quickMode) {
+        bumpVersion()
+      }
+
+      if (enrichWatchlist) {
+        enrichWatchlistStep(watchlistMovies, newReleaseAlerts, newReleaseMovieTraktIds)
+      }
+
+      val (newRewindYears, notifyDec31) = checkRewindNotificationsStep(quickMode, localChanged.get())
+      val (unprioShowsCount, firstUnprioShow) = checkUnprioritizedWatchlistShowsStep()
+
+      remoteSource.scrobConfig.lastScrobSyncAt = nowUtcMillis()
+      if (localChanged.get() || !quickMode) {
+        bumpVersion()
+      }
+
+      ScrobSyncSummary(
+        unratedNewWatches = unratedPrompts,
+        newlyReleasedMovies = newReleaseAlerts,
+        newlyReleasedMovieTraktIds = newReleaseMovieTraktIds,
+        newRewindYears = newRewindYears,
+        shouldNotifyDec31 = notifyDec31,
+        unprioritizedWatchlistShowsCount = unprioShowsCount,
+        firstUnprioritizedShow = firstUnprioShow,
+      )
+    }
+  }
+
+  private suspend fun checkUnprioritizedWatchlistShowsStep(): Pair<Int, Show?> {
+    val unprioritized = loadUnprioritizedWatchlistShows()
+    if (unprioritized.isEmpty()) {
+      remoteSource.scrobConfig.setNotifiedSet("unprio_shows", emptySet())
+      return 0 to null
+    }
+    val activeKeys = unprioritized
+      .map { entry ->
+        val tmdb = entry.show.ids.tmdb.id
+        if (tmdb > 0L) tmdb.toString() else "trakt:${entry.show.traktId}"
+      }
+      .toSet()
+    val prevNotified = remoteSource.scrobConfig.getNotifiedSet("unprio_shows")
+    val hasNew = activeKeys.any { it !in prevNotified }
+    remoteSource.scrobConfig.setNotifiedSet("unprio_shows", activeKeys)
+    return if (hasNew) {
+      unprioritized.size to unprioritized.first().show
+    } else {
+      0 to null
+    }
+  }
+
+  private fun scrobConfigAddPrompt(key: String): Boolean =
+    remoteSource.scrobConfig.addNotifiedKey("prompt_watch", key)
+
+  private val attemptedTitleEnrichShowIds: MutableSet<Long> =
+    java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+  suspend fun syncShowFullEpisodesFromScrob(show: Show): List<Season> = withContext(Dispatchers.IO) {
+    if (!remoteSource.scrobConfig.isScrobConfigured || show.ids.tmdb.id <= 0L) {
+      return@withContext emptyList()
+    }
+    val scrob = remoteSource.scrob
+    val detail = runCatching { scrob.fetchShowDetail(show.ids.tmdb.id) }.getOrNull() ?: return@withContext emptyList()
+    val updatedShow = ensureLocalShow(detail.media)
+    detail.media.userRating10?.takeIf { it > 0f }?.let { r10 ->
+      saveLocalShowRating(updatedShow, scrob.scrob10ToStars(r10))
+    }
+
+    val sem = Semaphore(5)
+    val rawFetchedBySeason = coroutineScope {
+      detail.seasons.map { ss ->
+        async {
+          sem.withPermit {
+            ss.seasonNumber to runCatching {
+              scrob.fetchSeasonEpisodes(show.ids.tmdb.id, ss.seasonNumber)
+            }.getOrDefault(emptyList())
+          }
+        }
+      }.awaitAll().toMap()
+    }
+    val fetchedBySeason = remoteSource.enricher.enrichShowEpisodeTitlesIfNeeded(
+      imdbId = updatedShow.ids.imdb.id,
+      tvdbId = updatedShow.ids.tvdb.id,
+      seasonsEpisodes = rawFetchedBySeason,
+    )
+
+    syncShowSeasonsWithAllFetchedEpisodes(updatedShow, detail.seasons, fetchedBySeason)
+    saveEpisodeStills(
+      showTmdbId = updatedShow.ids.tmdb.id,
+      showTvdbId = updatedShow.ids.tvdb.id,
+      episodes = fetchedBySeason.values.flatten(),
+    )
+
+    val localEpisodes = localSource.episodes.getAllByShowId(updatedShow.traktId)
+    val maxWatchedMs = localEpisodes.asSequence()
+      .filter { it.isWatched }
+      .mapNotNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() }
+      .maxOrNull()
+    if (maxWatchedMs != null && maxWatchedMs > 0L && localSource.myShows.checkExists(updatedShow.traktId)) {
+      localSource.myShows.updateWatchedAt(updatedShow.traktId, maxWatchedMs)
+    }
+    localSource.seasons.getAllByShowId(updatedShow.traktId).map { sDb ->
+      val sEps = localEpisodes.filter { it.idSeason == sDb.idTrakt }
+      mappers.season.fromDatabase(sDb, sEps)
+    }
+  }
+
+  private suspend fun saveEpisodeStills(
+    showTmdbId: Long,
+    showTvdbId: Long,
+    episodes: List<ScrobEpisodeItem>,
+  ) {
+    if (showTmdbId <= 0L || episodes.isEmpty()) return
+    val images = episodes.mapNotNull { ep ->
+      val url = ep.stillPath.trim()
+      if (url.isEmpty() || ep.seasonNumber < 0 || ep.episodeNumber <= 0) return@mapNotNull null
+      val epKey = com.michaldrabik.repository.images.EpisodeImagesProvider.computeEpisodeImageKey(
+        showTmdbId = showTmdbId,
+        seasonNumber = ep.seasonNumber,
+        episodeNumber = ep.episodeNumber,
+      )
+      ShowImage(
+        idTvdb = showTvdbId,
+        idTmdb = epKey,
+        type = ImageType.FANART.key,
+        family = ImageFamily.EPISODE.key,
+        fileUrl = url,
+        thumbnailUrl = url,
+        source = ImageSource.CUSTOM.key,
+      )
+    }
+    if (images.isNotEmpty()) {
+      runCatching {
+        images.forEach { localSource.showImages.insertEpisodeImage(it) }
+      }
+    }
+  }
+
+  private suspend fun syncShowSeasonsWithAllFetchedEpisodes(
+    show: Show,
+    scrobSeasons: List<ScrobSeasonState>,
+    fetchedBySeason: Map<Int, List<ScrobEpisodeItem>>,
+  ) {
+    val existingSeasons = localSource.seasons.getAllByShowId(show.traktId)
+    val existingEpisodes = localSource.episodes.getAllByShowId(show.traktId)
+    val seasonEntities = mutableListOf<SeasonDb>()
+    val episodeEntities = mutableListOf<EpisodeDb>()
+    val fallbackNow = nowUtc()
+    val today = LocalDate.now()
+
+    for (ss in scrobSeasons) {
+      val localMatch = existingSeasons.firstOrNull { it.seasonNumber == ss.seasonNumber }
+      val seasonId = localMatch?.idTrakt ?: deterministicSeasonId(show.ids.tmdb.id, ss.seasonNumber)
+      val firstAiredZdt = ss.airDate.takeIf { it.isNotBlank() }?.let { parseIsoDateToUtcNoon(it) }
+      val eps = fetchedBySeason[ss.seasonNumber].orEmpty().sortedBy { it.episodeNumber }
+      val epCount = if (eps.isNotEmpty()) eps.size else if (ss.episodeCount > 0) ss.episodeCount else (localMatch?.episodesCount ?: 0)
+      val airedCount = if (eps.isNotEmpty()) {
+        eps.count { ep ->
+          val dt = parseIsoDateToUtcNoon(ep.airDate)
+          dt != null && !dt.toLocalDate().isAfter(today)
+        }
+      } else {
+        epCount
+      }
+      val seasonCompletedAndEnded = if (ss.seasonNumber <= 0 || epCount <= 0) {
+        false
+      } else if (eps.isNotEmpty()) {
+        eps.size >= epCount &&
+          eps.all { ep ->
+            ep.watched &&
+              (ep.airDate.isBlank() || parseIsoDateToUtcNoon(ep.airDate)?.toLocalDate()?.isAfter(today) != true)
+          } &&
+          (airedCount >= epCount || firstAiredZdt?.toLocalDate()?.isBefore(today.minusDays(365)) == true)
+      } else {
+        ss.watched && ss.episodesWatched >= epCount
+      }
+
+      val dbSeason = SeasonDb(
+        idTrakt = seasonId,
+        idShowTrakt = show.traktId,
+        seasonNumber = ss.seasonNumber,
+        seasonTitle = ss.name.ifBlank { if (ss.seasonNumber == 0) "Specials" else "Season ${ss.seasonNumber}" },
+        seasonOverview = ss.overview,
+        seasonFirstAired = localMatch?.seasonFirstAired ?: firstAiredZdt,
+        episodesCount = epCount,
+        episodesAiredCount = airedCount,
+        rating = localMatch?.rating,
+        isWatched = seasonCompletedAndEnded,
+      )
+      seasonEntities.add(dbSeason)
+
+      ss.userRating10?.takeIf { it > 0f }?.let { r10 ->
+        val existingRating = localSource.ratings.getAllByType(listOf(seasonId), "season").firstOrNull()
+        val resolvedRatedAt = existingRating?.ratedAt
+          ?: localEpisodesForSeasonDate(existingEpisodes.filter { it.seasonNumber == ss.seasonNumber })
+          ?: ss.airDate.takeIf { it.isNotBlank() }?.let { parseIsoDateToUtcNoon(it) }
+          ?: fallbackNow
+        localSource.ratings.replace(
+          Rating(
+            idTrakt = seasonId,
+            type = "season",
+            rating = roundToHalfStarInt(remoteSource.scrob.scrob10ToStars(r10)),
+            seasonNumber = ss.seasonNumber,
+            episodeNumber = null,
+            ratedAt = resolvedRatedAt,
+            createdAt = existingRating?.createdAt ?: resolvedRatedAt,
+            updatedAt = existingRating?.updatedAt ?: resolvedRatedAt,
+          ),
+        )
+      }
+
+      val latestWatchedSeasonNum = scrobSeasons
+        .filter { it.seasonNumber > 0 && (it.watched || it.episodesWatched > 0) }
+        .maxOfOrNull { it.seasonNumber }
+
+      for (scEp in eps) {
+        val localEp = existingEpisodes.firstOrNull {
+          it.seasonNumber == ss.seasonNumber && it.episodeNumber == scEp.episodeNumber
+        }
+        val epId = localEp?.idTrakt ?: deterministicEpisodeId(show.ids.tmdb.id, ss.seasonNumber, scEp.episodeNumber)
+        val epAired = parseIsoDateToUtcNoon(scEp.airDate) ?: dbSeason.seasonFirstAired
+        val watched = scEp.watched
+        val watchedAt = if (watched) {
+          localEp?.lastWatchedAt ?: if (ss.seasonNumber == latestWatchedSeasonNum) {
+            fallbackNow.minusMinutes((1000 - scEp.episodeNumber).toLong())
+          } else {
+            epAired ?: dbSeason.seasonFirstAired
+          }
+        } else {
+          null
+        }
+        episodeEntities.add(
+          EpisodeDb(
+            idTrakt = epId,
+            idSeason = seasonId,
+            idShowTrakt = show.traktId,
+            idShowTvdb = show.ids.tvdb.id,
+            idShowImdb = show.ids.imdb.id,
+            idShowTmdb = show.ids.tmdb.id,
+            seasonNumber = ss.seasonNumber,
+            episodeNumber = scEp.episodeNumber,
+            episodeNumberAbs = localEp?.episodeNumberAbs,
+            episodeOverview = scEp.overview,
+            title = scEp.title.ifBlank { "Episode ${scEp.episodeNumber}" },
+            firstAired = epAired ?: localEp?.firstAired,
+            commentsCount = localEp?.commentsCount ?: 0,
+            rating = if (scEp.tmdbRating > 0f) scEp.tmdbRating else (localEp?.rating ?: 0f),
+            runtime = if (scEp.runtime > 0) scEp.runtime else (localEp?.runtime ?: 0),
+            votesCount = localEp?.votesCount ?: 0,
+            isWatched = watched,
+            lastExportedAt = localEp?.lastExportedAt,
+            lastWatchedAt = watchedAt,
+          ),
+        )
+      }
+    }
+
+    val fetchedSeasonNums = fetchedBySeason.filterValues { it.isNotEmpty() }.keys
+    val validEpIds = episodeEntities.mapTo(HashSet()) { it.idTrakt }
+    val staleEpisodes = existingEpisodes.filter {
+      fetchedSeasonNums.contains(it.seasonNumber) && !validEpIds.contains(it.idTrakt)
+    }
+
+    transactions.withTransaction {
+      if (staleEpisodes.isNotEmpty()) {
+        localSource.episodes.delete(staleEpisodes)
+      }
+      if (seasonEntities.isNotEmpty()) {
+        localSource.seasons.upsert(seasonEntities)
+      }
+      if (episodeEntities.isNotEmpty()) {
+        localSource.episodes.upsertChunked(episodeEntities)
+      }
+    }
+  }
+
+  private suspend fun syncFallbackNextUpEpisode(
+    show: Show,
+    nextUp: ScrobNextUpItem,
+    pm: ScrobMediaItem,
+  ) {
+    val existingSeasons = localSource.seasons.getAllByShowId(show.traktId)
+    val seasonMatch = existingSeasons.firstOrNull { it.seasonNumber == nextUp.seasonNumber }
+    val seasonId = seasonMatch?.idTrakt ?: deterministicSeasonId(show.ids.tmdb.id, nextUp.seasonNumber)
+    val dbSeason = SeasonDb(
+      idTrakt = seasonId,
+      idShowTrakt = show.traktId,
+      seasonNumber = nextUp.seasonNumber,
+      seasonTitle = "Season ${nextUp.seasonNumber}",
+      seasonOverview = "",
+      seasonFirstAired = seasonMatch?.seasonFirstAired ?: nowUtc().minusDays(1),
+      episodesCount = maxOf(nextUp.episodeNumber, seasonMatch?.episodesCount ?: 0),
+      episodesAiredCount = maxOf(nextUp.episodeNumber, seasonMatch?.episodesAiredCount ?: 0),
+      rating = seasonMatch?.rating,
+      isWatched = false,
+    )
+    val epId = deterministicEpisodeId(show.ids.tmdb.id, nextUp.seasonNumber, nextUp.episodeNumber)
+    val epAired = parseIsoDateToUtcNoon(nextUp.airDate) ?: nowUtc().minusDays(1)
+    val epDb = EpisodeDb(
+      idTrakt = epId,
+      idSeason = seasonId,
+      idShowTrakt = show.traktId,
+      idShowTvdb = show.ids.tvdb.id,
+      idShowImdb = show.ids.imdb.id,
+      idShowTmdb = show.ids.tmdb.id,
+      seasonNumber = nextUp.seasonNumber,
+      episodeNumber = nextUp.episodeNumber,
+      episodeNumberAbs = null,
+      episodeOverview = nextUp.episodeOverview,
+      title = nextUp.episodeTitle.ifBlank { "Episode ${nextUp.episodeNumber}" },
+      firstAired = epAired,
+      commentsCount = 0,
+      rating = 0f,
+      runtime = show.runtime,
+      votesCount = 0,
+      isWatched = false,
+      lastExportedAt = null,
+      lastWatchedAt = null,
+    )
+    transactions.withTransaction {
+      localSource.seasons.upsert(listOf(dbSeason))
+      localSource.episodes.upsert(listOf(epDb))
+    }
+  }
+
+  private fun preserveEnrichedEpisodeTitle(
+    scrobTitle: String,
+    existingLocalTitle: String?,
+    episodeNumber: Int,
+  ): String {
+    val raw = scrobTitle.trim()
+    val local = existingLocalTitle?.trim().orEmpty()
+    if (local.isNotBlank()) {
+      val roman = MovieMetadataEnricher.extractBareRomanNumeral(raw)
+      if (roman != null && local.startsWith("$roman: ", ignoreCase = true)) {
+        return local
+      }
+      if (raw.equals("The Trilogy", ignoreCase = true) && local.startsWith("I–III:")) {
+        return local
+      }
+    }
+    return raw.ifBlank { local.ifBlank { "Episode $episodeNumber" } }
+  }
+
+  private fun localEpisodesForSeasonDate(eps: List<EpisodeDb>): ZonedDateTime? =
+    eps.mapNotNull { it.lastWatchedAt }.maxByOrNull { it.toInstant().toEpochMilli() }
+
+  private suspend fun syncShowSeasonsFromScrob(
+    show: Show,
+    scrobSeasons: List<ScrobSeasonState>,
+    unratedPrompts: MutableList<PendingRatePrompt>,
+    fetchedSeasonNumber: Int? = null,
+    fetchedSeasonEpisodes: List<ScrobEpisodeItem> = emptyList(),
+    nextUp: ScrobNextUpItem? = null,
+    progressItem: ScrobMediaItem? = null,
+    episodeHistoryByKey: Map<Triple<Long, Int, Int>, ZonedDateTime> = emptyMap(),
+    seasonHistoryByKey: Map<Pair<Long, Int>, ZonedDateTime> = emptyMap(),
+  ) {
+    val existing = localSource.seasons.getAllByShowId(show.traktId)
+    val existingEpisodes = localSource.episodes.getAllByShowId(show.traktId)
+    val seasonEntities = mutableListOf<SeasonDb>()
+    val episodeEntities = mutableListOf<EpisodeDb>()
+    val fallbackNow = nowUtc()
+    val baseWatchedZdt = parseIsoToZonedDateTime(progressItem?.lastWatchedAt) ?: fallbackNow.minusHours(1)
+    val latestWatchedSeasonNum = scrobSeasons
+      .filter { it.seasonNumber > 0 && (it.watched || it.episodesWatched > 0) }
+      .maxOfOrNull { it.seasonNumber }
+    val today = LocalDate.now()
+
+    for (ss in scrobSeasons) {
+      val localMatch = existing.firstOrNull { it.seasonNumber == ss.seasonNumber }
+      val seasonId = localMatch?.idTrakt ?: deterministicSeasonId(show.ids.tmdb.id, ss.seasonNumber)
+      val firstAiredZdt = ss.airDate.takeIf { it.isNotBlank() }?.let { parseIsoDateToUtcNoon(it) }
+      val resolvedEpCount = if (ss.episodeCount > 0) ss.episodeCount else (localMatch?.episodesCount ?: 0)
+      val localForSeason = existingEpisodes.filter { it.seasonNumber == ss.seasonNumber }
+      val isFetchedThisPass = ss.seasonNumber == fetchedSeasonNumber && fetchedSeasonEpisodes.isNotEmpty()
+      val seasonCompletedAndEnded = when {
+        ss.seasonNumber <= 0 || resolvedEpCount <= 0 -> false
+        isFetchedThisPass -> {
+          fetchedSeasonEpisodes.size >= resolvedEpCount &&
+            fetchedSeasonEpisodes.all { scEp ->
+              scEp.watched &&
+                scEp.airDate.isNotBlank() &&
+                parseIsoDateToUtcNoon(scEp.airDate)?.toLocalDate()?.isAfter(today) != true
+            }
+        }
+        localForSeason.isNotEmpty() -> {
+          localForSeason.size >= resolvedEpCount &&
+            localForSeason.all { ep ->
+              ep.isWatched && ep.firstAired?.toLocalDate()?.isAfter(today) != true
+            } &&
+            (firstAiredZdt?.toLocalDate()?.isBefore(today.minusDays(365)) == true || localForSeason.all { it.firstAired != null })
+        }
+        else -> ss.watched && ss.episodesWatched >= resolvedEpCount
+      }
+      val dbSeason = SeasonDb(
+        idTrakt = seasonId,
+        idShowTrakt = show.traktId,
+        seasonNumber = ss.seasonNumber,
+        seasonTitle = ss.name.ifBlank { "Season ${ss.seasonNumber}" },
+        seasonOverview = ss.overview,
+        seasonFirstAired = localMatch?.seasonFirstAired ?: firstAiredZdt,
+        episodesCount = resolvedEpCount,
+        episodesAiredCount = resolvedEpCount,
+        rating = localMatch?.rating,
+        isWatched = seasonCompletedAndEnded,
+      )
+      seasonEntities.add(dbSeason)
+
+      val seasonModel = Season(
+        ids = Ids.EMPTY.copy(trakt = IdTrakt(seasonId), tmdb = IdTmdb(show.ids.tmdb.id)),
+        number = ss.seasonNumber,
+        episodeCount = ss.episodeCount,
+        airedEpisodes = ss.episodeCount,
+        title = dbSeason.seasonTitle,
+        firstAired = dbSeason.seasonFirstAired,
+        overview = dbSeason.seasonOverview,
+        rating = dbSeason.rating ?: -1f,
+        episodes = emptyList(),
+      )
+
+      val seasonRating10 = ss.userRating10
+      val seasonHistZdt = seasonHistoryByKey[show.ids.tmdb.id to ss.seasonNumber]
+      if (seasonRating10 != null && seasonRating10 > 0f) {
+        val halfStarInt = roundToHalfStarInt(remoteSource.scrob.scrob10ToStars(seasonRating10))
+        val existingRating = localSource.ratings.getAllByType(listOf(seasonId), "season").firstOrNull()
+        val resolvedRatedAt = seasonHistZdt
+          ?: existingRating?.ratedAt
+          ?: localEpisodesForSeasonDate(existingEpisodes.filter { it.seasonNumber == ss.seasonNumber })
+          ?: baseWatchedZdt
+        localSource.ratings.replace(
+          Rating(
+            idTrakt = seasonId,
+            type = "season",
+            rating = halfStarInt,
+            seasonNumber = ss.seasonNumber,
+            episodeNumber = null,
+            ratedAt = resolvedRatedAt,
+            createdAt = existingRating?.createdAt ?: resolvedRatedAt,
+            updatedAt = existingRating?.updatedAt ?: resolvedRatedAt,
+          ),
+        )
+      } else if (seasonCompletedAndEnded && ss.seasonNumber > 0) {
+        val localRating = localSource.ratings.getAllByType(listOf(seasonId), "season").firstOrNull()
+        if (localRating == null && scrobConfigAddPrompt("season:${show.ids.tmdb.id}:${ss.seasonNumber}")) {
+          unratedPrompts.add(
+            PendingRatePrompt(
+              mediaType = "season",
+              title = "${show.title} · Season ${ss.seasonNumber}",
+              show = show,
+              season = seasonModel,
+            ),
+          )
+        }
+      }
+
+      if (ss.seasonNumber > 0) {
+        if (isFetchedThisPass) {
+          for (scEp in fetchedSeasonEpisodes) {
+            val localEp = localForSeason.firstOrNull { it.episodeNumber == scEp.episodeNumber }
+            val epId = localEp?.idTrakt ?: deterministicEpisodeId(show.ids.tmdb.id, ss.seasonNumber, scEp.episodeNumber)
+            val isExplicitNextUp = nextUp != null &&
+              !nextUp.watched &&
+              nextUp.seasonNumber == ss.seasonNumber &&
+              nextUp.episodeNumber == scEp.episodeNumber
+            val recentLocalWatch = localEp?.isWatched == true &&
+              localEp.lastWatchedAt != null &&
+              (System.currentTimeMillis() - localEp.lastWatchedAt!!.toInstant().toEpochMilli()) < 120_000L
+            val isWatched = if (recentLocalWatch) {
+              true
+            } else {
+              scEp.watched
+            }
+            val parsedAir = parseIsoDateToUtcNoon(scEp.airDate)
+            val fallbackAir = if (isExplicitNextUp || isWatched || (nextUp != null && scEp.episodeNumber <= nextUp.episodeNumber)) {
+              dbSeason.seasonFirstAired ?: fallbackNow.minusDays(1)
+            } else {
+              dbSeason.seasonFirstAired
+            }
+            val epAired = parsedAir ?: localEp?.firstAired ?: fallbackAir
+            val watchedOffsetSec = ((ss.seasonNumber * 1000L) + scEp.episodeNumber - 100_000L)
+            val histZdt = episodeHistoryByKey[Triple(show.ids.tmdb.id, ss.seasonNumber, scEp.episodeNumber)]
+            val watchedAt = if (isWatched) {
+              histZdt ?: seasonHistZdt ?: if (ss.seasonNumber == latestWatchedSeasonNum) {
+                localEp?.lastWatchedAt ?: baseWatchedZdt.plusSeconds(watchedOffsetSec)
+              } else {
+                epAired ?: dbSeason.seasonFirstAired
+              }
+            } else {
+              null
+            }
+            episodeEntities.add(
+              EpisodeDb(
+                idTrakt = epId,
+                idSeason = seasonId,
+                idShowTrakt = show.traktId,
+                idShowTvdb = show.ids.tvdb.id,
+                idShowImdb = show.ids.imdb.id,
+                idShowTmdb = show.ids.tmdb.id,
+                seasonNumber = ss.seasonNumber,
+                episodeNumber = scEp.episodeNumber,
+                episodeNumberAbs = localEp?.episodeNumberAbs,
+                episodeOverview = scEp.overview,
+                title = preserveEnrichedEpisodeTitle(scEp.title, localEp?.title, scEp.episodeNumber),
+                firstAired = epAired,
+                commentsCount = localEp?.commentsCount ?: 0,
+                rating = if (scEp.tmdbRating > 0f) scEp.tmdbRating else (localEp?.rating ?: 0f),
+                runtime = if (scEp.runtime > 0) scEp.runtime else (localEp?.runtime ?: 0),
+                votesCount = localEp?.votesCount ?: 0,
+                isWatched = isWatched,
+                lastExportedAt = localEp?.lastExportedAt,
+                lastWatchedAt = watchedAt,
+              ),
+            )
+          }
+        } else if (ss.episodeCount > 0 &&
+          (localForSeason.size < ss.episodeCount || ss.watched != (localMatch?.isWatched == true) || ss.episodesWatched > 0)
+        ) {
+          for (epNum in 1..ss.episodeCount) {
+            val localEp = localForSeason.firstOrNull { it.episodeNumber == epNum }
+            val epId = localEp?.idTrakt ?: deterministicEpisodeId(show.ids.tmdb.id, ss.seasonNumber, epNum)
+            val isNextUpEp = nextUp != null && !nextUp.watched && nextUp.seasonNumber == ss.seasonNumber && nextUp.episodeNumber == epNum
+            val recentLocalWatch = localEp?.isWatched == true &&
+              localEp.lastWatchedAt != null &&
+              (System.currentTimeMillis() - localEp.lastWatchedAt!!.toInstant().toEpochMilli()) < 120_000L
+            val isWatched = when {
+              recentLocalWatch -> true
+              isNextUpEp -> false
+              ss.watched -> true
+              nextUp != null && ss.seasonNumber < nextUp.seasonNumber -> true
+              nextUp != null && ss.seasonNumber == nextUp.seasonNumber && epNum < nextUp.episodeNumber -> true
+              ss.episodesWatched > 0 && epNum <= ss.episodesWatched -> true
+              else -> false
+            }
+            val parsedNextUpAir = if (isNextUpEp) parseIsoDateToUtcNoon(nextUp?.airDate.orEmpty()) else null
+            val epAired = parsedNextUpAir ?: localEp?.firstAired ?: dbSeason.seasonFirstAired ?: fallbackNow.minusDays(1)
+            val watchedOffsetSec = ((ss.seasonNumber * 1000L) + epNum - 100_000L)
+            val histZdt = episodeHistoryByKey[Triple(show.ids.tmdb.id, ss.seasonNumber, epNum)]
+            val watchedAt = if (isWatched) {
+              histZdt ?: seasonHistZdt ?: if (ss.seasonNumber == latestWatchedSeasonNum) {
+                localEp?.lastWatchedAt ?: baseWatchedZdt.plusSeconds(watchedOffsetSec)
+              } else {
+                epAired ?: dbSeason.seasonFirstAired
+              }
+            } else {
+              null
+            }
+            episodeEntities.add(
+              EpisodeDb(
+                idTrakt = epId,
+                idSeason = seasonId,
+                idShowTrakt = show.traktId,
+                idShowTvdb = show.ids.tvdb.id,
+                idShowImdb = show.ids.imdb.id,
+                idShowTmdb = show.ids.tmdb.id,
+                seasonNumber = ss.seasonNumber,
+                episodeNumber = epNum,
+                episodeNumberAbs = localEp?.episodeNumberAbs,
+                episodeOverview = if (isNextUpEp) nextUp?.episodeOverview.orEmpty() else (localEp?.episodeOverview ?: ""),
+                title = if (isNextUpEp) {
+                  nextUp?.episodeTitle.orEmpty().ifBlank { localEp?.title ?: "Episode $epNum" }
+                } else {
+                  localEp?.title ?: "Episode $epNum"
+                },
+                firstAired = epAired,
+                commentsCount = localEp?.commentsCount ?: 0,
+                rating = localEp?.rating ?: 0f,
+                runtime = localEp?.runtime ?: show.runtime,
+                votesCount = localEp?.votesCount ?: 0,
+                isWatched = isWatched,
+                lastExportedAt = localEp?.lastExportedAt,
+                lastWatchedAt = watchedAt,
+              ),
+            )
+          }
+        }
+      }
+    }
+
+    val validFetchedEpIds = if (fetchedSeasonNumber != null && fetchedSeasonEpisodes.isNotEmpty()) {
+      episodeEntities.filter { it.seasonNumber == fetchedSeasonNumber }.mapTo(HashSet()) { it.idTrakt }
+    } else {
+      emptySet()
+    }
+    val staleFetchedEpisodes = if (validFetchedEpIds.isNotEmpty()) {
+      existingEpisodes.filter { it.seasonNumber == fetchedSeasonNumber && !validFetchedEpIds.contains(it.idTrakt) }
+    } else {
+      emptyList()
+    }
+
+    transactions.withTransaction {
+      if (staleFetchedEpisodes.isNotEmpty()) {
+        localSource.episodes.delete(staleFetchedEpisodes)
+      }
+      if (seasonEntities.isNotEmpty()) {
+        localSource.seasons.upsert(seasonEntities)
+      }
+      if (episodeEntities.isNotEmpty()) {
+        localSource.episodes.upsertChunked(episodeEntities)
+      }
+    }
+  }
+
+  private suspend fun syncCustomListsFromScrob(scrobLists: List<ScrobList>) {
+    val localLists = localSource.customLists.getAll()
+    for (sl in scrobLists) {
+      val remoteTraktProxyId = -(sl.id.toLong() + 50_000_000L)
+      val existing = localLists.firstOrNull {
+        it.idTrakt == remoteTraktProxyId || it.name.equals(sl.name, ignoreCase = true)
+      }
+      val listId = if (existing == null) {
+        val uiList = CustomList.create().copy(
+          idTrakt = remoteTraktProxyId,
+          idSlug = "scrob-${sl.id}",
+          name = sl.name,
+          description = sl.description,
+          privacy = sl.privacyLevel,
+          itemCount = sl.itemCount.toLong(),
+        )
+        localSource.customLists.insert(listOf(mappers.customList.toDatabase(uiList))).first()
+      } else {
+        localSource.customLists.update(
+          listOf(
+            existing.copy(
+              idTrakt = remoteTraktProxyId,
+              name = sl.name,
+              description = sl.description,
+              itemCount = sl.itemCount.toLong(),
+              updatedAt = nowUtcMillis(),
+            ),
+          ),
+        )
+        existing.id
+      }
+
+      val detail = runCatching { remoteSource.scrob.fetchListDetail(sl.id) }.getOrNull() ?: sl
+      val currentItems = localSource.customListsItems.getItemsById(listId)
+      val desiredKeys = mutableSetOf<Pair<Long, String>>()
+      for ((idx, entry) in detail.items.withIndex()) {
+        val media = entry.media
+        val itemType = if (media.type == "series") "show" else "movie"
+        val itemTraktId = if (itemType == "movie") {
+          ensureLocalMovie(media).traktId
+        } else {
+          ensureLocalShow(media).traktId
+        }
+        desiredKeys.add(itemTraktId to itemType)
+        if (currentItems.none { it.idTrakt == itemTraktId && it.type == itemType }) {
+          localSource.customListsItems.insertItem(
+            CustomListItem(
+              rank = idx.toLong(),
+              idList = listId,
+              idTrakt = itemTraktId,
+              type = itemType,
+              listedAt = parseIsoToMillis(entry.addedAt),
+              createdAt = nowUtcMillis(),
+              updatedAt = nowUtcMillis(),
+            ),
+          )
+        }
+      }
+      for (old in currentItems) {
+        if (!desiredKeys.contains(old.idTrakt to old.type)) {
+          localSource.customListsItems.deleteItem(listId, old.idTrakt, old.type)
+        }
+      }
+    }
+  }
+
+  // ---- Bidirectional Custom List Operations ----
+
+  private fun extractScrobListId(list: CustomList): Int? =
+    list.idSlug
+      .takeIf { it.startsWith("scrob-") }
+      ?.removePrefix("scrob-")
+      ?.toIntOrNull()
+      ?: list.idTrakt?.takeIf { it <= -50_000_000L }?.let { (-it - 50_000_000L).toInt() }
+
+  suspend fun createScrobCustomList(
+    name: String,
+    description: String?,
+  ): Pair<Long, String>? = withContext(Dispatchers.IO) {
+    if (!remoteSource.scrobConfig.isScrobConfigured) return@withContext null
+    val created = runCatching {
+      remoteSource.scrob.createList(name, description, "private")
+    }.getOrNull() ?: return@withContext null
+    val proxyId = -(created.id.toLong() + 50_000_000L)
+    proxyId to "scrob-${created.id}"
+  }
+
+  suspend fun updateScrobCustomList(
+    list: CustomList,
+    localItems: List<CustomListItem>,
+  ): Pair<Long, String>? = withContext(Dispatchers.IO) {
+    if (!remoteSource.scrobConfig.isScrobConfigured) return@withContext null
+    val existingId = extractScrobListId(list)
+    if (existingId != null) {
+      runCatching { remoteSource.scrob.updateList(existingId, list.name, list.description) }
+      return@withContext (-(existingId.toLong() + 50_000_000L)) to "scrob-$existingId"
+    }
+    val created = createScrobCustomList(list.name, list.description) ?: return@withContext null
+    val scrobId = (-created.first - 50_000_000L).toInt()
+    for (item in localItems) {
+      val (tmdbId, mediaType) = resolveItemTmdbAndType(item.idTrakt, item.type) ?: continue
+      runCatching { remoteSource.scrob.addListItem(scrobId, tmdbId, mediaType) }
+    }
+    created
+  }
+
+  suspend fun deleteScrobCustomList(list: CustomList) = withContext(Dispatchers.IO) {
+    if (!remoteSource.scrobConfig.isScrobConfigured) return@withContext
+    val scrobId = extractScrobListId(list) ?: return@withContext
+    runCatching { remoteSource.scrob.deleteList(scrobId) }
+  }
+
+  suspend fun addItemToScrobCustomList(
+    listId: Long,
+    itemTraktId: Long,
+    itemType: String,
+  ) = withContext(Dispatchers.IO) {
+    if (!remoteSource.scrobConfig.isScrobConfigured) return@withContext
+    val listDb = localSource.customLists.getById(listId) ?: return@withContext
+    val listModel = mappers.customList.fromDatabase(listDb)
+    val scrobId = extractScrobListId(listModel) ?: return@withContext
+    val (tmdbId, mediaType) = resolveItemTmdbAndType(itemTraktId, itemType) ?: return@withContext
+    runCatching { remoteSource.scrob.addListItem(scrobId, tmdbId, mediaType) }
+  }
+
+  suspend fun removeItemFromScrobCustomList(
+    listId: Long,
+    itemTraktId: Long,
+    itemType: String,
+  ) = withContext(Dispatchers.IO) {
+    if (!remoteSource.scrobConfig.isScrobConfigured) return@withContext
+    val listDb = localSource.customLists.getById(listId) ?: return@withContext
+    val listModel = mappers.customList.fromDatabase(listDb)
+    val scrobId = extractScrobListId(listModel) ?: return@withContext
+    val (tmdbId, mediaType) = resolveItemTmdbAndType(itemTraktId, itemType) ?: return@withContext
+    runCatching { remoteSource.scrob.removeMediaFromList(scrobId, tmdbId, mediaType) }
+  }
+
+  private suspend fun resolveItemTmdbAndType(
+    itemTraktId: Long,
+    itemType: String,
+  ): Pair<Long, String>? =
+    if (itemType == "show" || itemType == "shows" || itemType == "series") {
+      localSource.shows.getById(itemTraktId)?.idTmdb?.takeIf { it > 0L }?.let { it to "series" }
+    } else {
+      localSource.movies.getById(itemTraktId)?.idTmdb?.takeIf { it > 0L }?.let { it to "movie" }
+    }
+
+  // ---- Local Entity Helpers (Match existing by TMDB/IMDb, else deterministic negative ID) ----
+
+  private fun buildMovieModel(
+    item: ScrobMediaItem,
+    existing: MovieDb?,
+    today: LocalDate = LocalDate.now(),
+  ): Movie {
+    val traktId = existing?.idTrakt ?: deterministicMovieId(item.tmdbId, item.title, item.year)
+    val effectiveTmdbId = existing?.idTmdb?.takeIf { it != 0L && it != -1L }
+      ?: if (item.tmdbId > 0L) item.tmdbId else traktId
+
+    val safeReleaseDate = MovieMetadataEnricher.parseLocalDate(item.releaseDate)?.toString().orEmpty()
+    val parsedLocalRelease = safeReleaseDate.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }
+    val resolvedYear = if (item.year > 0) item.year else (existing?.year ?: -1)
+    val resolvedStatus = when {
+      parsedLocalRelease != null && parsedLocalRelease.isAfter(today) -> MovieStatus.PLANNED
+      parsedLocalRelease == null && (resolvedYear <= 0 || resolvedYear > today.year) -> MovieStatus.PLANNED
+      else -> MovieStatus.RELEASED
+    }
+    return Movie(
+      ids = Ids(
+        trakt = IdTrakt(traktId),
+        slug = IdSlug(existing?.idSlug ?: "scrob-${abs(traktId)}"),
+        tvdb = IdTvdb(-1),
+        imdb = IdImdb(item.imdbId.ifBlank { existing?.idImdb.orEmpty() }),
+        tmdb = IdTmdb(effectiveTmdbId),
+        tvrage = IdTvRage(-1),
+      ),
+      title = item.title.ifBlank { existing?.title.orEmpty() },
+      year = resolvedYear,
+      overview = item.overview.ifBlank { existing?.overview.orEmpty() },
+      released = parsedLocalRelease ?: existing?.released?.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+      runtime = if (item.runtime > 0) item.runtime else (existing?.runtime ?: -1),
+      country = existing?.country ?: "us",
+      trailer = existing?.trailer.orEmpty(),
+      homepage = existing?.homepage.orEmpty(),
+      language = existing?.language ?: "en",
+      status = resolvedStatus,
+      rating = if (item.tmdbRating > 0f) item.tmdbRating else (existing?.rating ?: -1f),
+      votes = existing?.votes ?: -1L,
+      commentCount = existing?.commentCount ?: -1L,
+      genres = if (item.genres.isNotEmpty()) item.genres else existing?.genres?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
+      updatedAt = nowUtcMillis(),
+      createdAt = existing?.createdAt ?: nowUtcMillis(),
+    )
+  }
+
+  private fun buildShowModel(
+    item: ScrobMediaItem,
+    existing: ShowDb?,
+  ): Show {
+    val traktId = existing?.idTrakt ?: deterministicShowId(item.tmdbId, item.title, item.year)
+    val effectiveTmdbId = existing?.idTmdb?.takeIf { it != 0L && it != -1L }
+      ?: if (item.tmdbId > 0L) item.tmdbId else traktId
+    val effectiveTvdbId = if (item.tvdbId > 0L) item.tvdbId else (existing?.idTvdb ?: -1L)
+
+    return Show.EMPTY.copy(
+      ids = Ids(
+        trakt = IdTrakt(traktId),
+        slug = IdSlug(existing?.idSlug ?: "scrob-show-${abs(traktId)}"),
+        tvdb = IdTvdb(effectiveTvdbId),
+        imdb = IdImdb(item.imdbId.ifBlank { existing?.idImdb.orEmpty() }),
+        tmdb = IdTmdb(effectiveTmdbId),
+        tvrage = IdTvRage(existing?.idTvrage ?: -1),
+      ),
+      title = item.title.ifBlank { existing?.title.orEmpty() },
+      year = if (item.year > 0) item.year else (existing?.year ?: 0),
+      overview = item.overview.ifBlank { existing?.overview.orEmpty() },
+      firstAired = item.releaseDate.ifBlank { existing?.firstAired.orEmpty() },
+      runtime = if (item.runtime > 0) item.runtime else (existing?.runtime ?: 0),
+      rating = if (item.tmdbRating > 0f) item.tmdbRating else (existing?.rating ?: 0f),
+      genres = if (item.genres.isNotEmpty()) item.genres else existing?.genres?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
+      status = existing?.let { ShowStatus.fromKey(it.status) } ?: ShowStatus.RETURNING,
+      createdAt = existing?.createdAt ?: nowUtcMillis(),
+      updatedAt = nowUtcMillis(),
+    )
+  }
+
+  suspend fun ensureLocalMovie(item: ScrobMediaItem): Movie {
+    val existing = when {
+      item.tmdbId > 0L -> localSource.movies.getByTmdbId(item.tmdbId)
+      else -> null
+    } ?: item.imdbId.takeIf { it.isNotBlank() }?.let { localSource.movies.getById(it) }
+
+    val model = buildMovieModel(item, existing)
+    val effectiveTmdbId = model.ids.tmdb.id
+    val newDb = mappers.movie.toDatabase(model)
+    if (existing == null || newDb.copy(updatedAt = existing.updatedAt) != existing) {
+      localSource.movies.upsert(listOf(newDb))
+    }
+
+    if (item.posterPath.isNotBlank()) {
+      val existingImg = localSource.movieImages.getByMovieId(effectiveTmdbId, ImageType.POSTER.key)
+      if (isImageMissingOrStale(existingImg?.fileUrl)) {
+        localSource.movieImages.insertMovieImage(
+          MovieImage(
+            idTmdb = effectiveTmdbId,
+            type = ImageType.POSTER.key,
+            fileUrl = item.posterPath,
+            source = ImageSource.CUSTOM.key,
+          ),
+        )
+      }
+    }
+    if (item.backdropPath.isNotBlank()) {
+      val existingFanart = localSource.movieImages.getByMovieId(effectiveTmdbId, ImageType.FANART.key)
+      if (isImageMissingOrStale(existingFanart?.fileUrl)) {
+        localSource.movieImages.insertMovieImage(
+          MovieImage(
+            idTmdb = effectiveTmdbId,
+            type = ImageType.FANART.key,
+            fileUrl = item.backdropPath,
+            source = ImageSource.CUSTOM.key,
+          ),
+        )
+      }
+    }
+    return model
+  }
+
+  suspend fun ensureLocalShow(item: ScrobMediaItem): Show {
+    val existing = when {
+      item.tmdbId > 0L -> localSource.shows.getByTmdbId(item.tmdbId)
+      else -> null
+    } ?: item.imdbId.takeIf { it.isNotBlank() }?.let { localSource.shows.getById(it) }
+
+    val model = buildShowModel(item, existing)
+    val effectiveTmdbId = model.ids.tmdb.id
+    val newDb = mappers.show.toDatabase(model)
+    if (existing == null || newDb.copy(updatedAt = existing.updatedAt) != existing) {
+      localSource.shows.upsert(listOf(newDb))
+    }
+
+    if (item.posterPath.isNotBlank()) {
+      val existingImg = localSource.showImages.getByShowId(effectiveTmdbId, ImageType.POSTER.key)
+      if (isImageMissingOrStale(existingImg?.fileUrl)) {
+        localSource.showImages.insertShowImage(
+          ShowImage(
+            idTvdb = model.ids.tvdb.id,
+            idTmdb = effectiveTmdbId,
+            type = ImageType.POSTER.key,
+            family = ImageFamily.SHOW.key,
+            fileUrl = item.posterPath,
+            thumbnailUrl = item.posterPath,
+            source = ImageSource.CUSTOM.key,
+          ),
+        )
+      }
+    }
+    if (item.backdropPath.isNotBlank()) {
+      val existingFanart = localSource.showImages.getByShowId(effectiveTmdbId, ImageType.FANART.key)
+      if (isImageMissingOrStale(existingFanart?.fileUrl)) {
+        localSource.showImages.insertShowImage(
+          ShowImage(
+            idTvdb = model.ids.tvdb.id,
+            idTmdb = effectiveTmdbId,
+            type = ImageType.FANART.key,
+            family = ImageFamily.SHOW.key,
+            fileUrl = item.backdropPath,
+            thumbnailUrl = item.backdropPath,
+            source = ImageSource.CUSTOM.key,
+          ),
+        )
+      }
+    }
+    return model
+  }
+
+  suspend fun addSearchCandidateToWatchlist(
+    candidate: SearchCandidate,
+    priority: MoviePriority = MoviePriority.UNPRIORITIZED,
+  ): Movie = withContext(Dispatchers.IO) {
+    val existing = checkDuplicateMovie(candidate)
+    if (existing != null) return@withContext existing
+
+    val yearInt = candidate.year.take(4).toIntOrNull() ?: 0
+    val stubItem = ScrobMediaItem(
+      tmdbId = candidate.tmdbId,
+      imdbId = candidate.imdbId,
+      type = "movie",
+      title = candidate.title,
+      year = yearInt,
+      overview = candidate.description,
+      releaseDate = candidate.releaseDate,
+      posterPath = candidate.posterUrl,
+      genres = listOfNotNull(candidate.genre.takeIf { it.isNotBlank() }),
+    )
+
+    val movie = ensureLocalMovie(stubItem)
+    localSource.watchlistMovies.insert(WatchlistMovie.fromTraktId(movie.traktId, nowUtcMillis()))
+    if (movie.ids.tmdb.id != 0L) {
+      setPrioritiesAndPersist(priorityByTmdbId + (movie.ids.tmdb.id to priority))
+    }
+    bumpVersion()
+
+    if (candidate.tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      bgScope.launch {
+        runCatching {
+          remoteSource.scrob.fetchMovieDetail(candidate.tmdbId)?.let { rich ->
+            ensureLocalMovie(rich)
+            bumpVersion()
+          }
+          val wl = remoteSource.scrob.ensureShowboxdLists(useCachedIfAvailable = true).watchlist
+            ?: remoteSource.scrob.ensureShowboxdLists(useCachedIfAvailable = false).watchlist
+          if (wl != null) {
+            remoteSource.scrob.addListItem(wl.id, candidate.tmdbId, "movie")
+          }
+          if (priority in listOf(MoviePriority.HIGH, MoviePriority.MEDIUM, MoviePriority.LOW)) {
+            remoteSource.scrob.setMoviePriority(candidate.tmdbId, priority)
+          }
+        }.onFailure { Timber.w(it, "Background Scrob watchlist movie sync failed") }
+      }
+    }
+    movie
+  }
+
+  suspend fun fixMovieMatch(
+    oldEntry: WatchlistMovieEntry,
+    candidate: SearchCandidate,
+  ): Movie = withContext(Dispatchers.IO) {
+    val oldMovie = oldEntry.movie
+    val oldTmdbId = oldMovie.ids.tmdb.id
+    val oldPriority = oldEntry.priority
+    val wasPinned = oldEntry.isPinnedTop5
+
+    val richItem = if (candidate.tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      runCatching { remoteSource.scrob.fetchMovieDetail(candidate.tmdbId) }.getOrNull()
+    } else {
+      null
+    }
+    val yearInt = candidate.year.take(4).toIntOrNull() ?: 0
+    val resolvedItem = richItem ?: ScrobMediaItem(
+      tmdbId = candidate.tmdbId,
+      imdbId = candidate.imdbId,
+      type = "movie",
+      title = candidate.title,
+      year = yearInt,
+      overview = candidate.description,
+      releaseDate = candidate.releaseDate,
+      posterPath = candidate.posterUrl,
+      genres = listOfNotNull(candidate.genre.takeIf { it.isNotBlank() }),
+    )
+
+    val newMovie = ensureLocalMovie(resolvedItem)
+    val newTmdbId = newMovie.ids.tmdb.id
+
+    transactions.withTransaction {
+      if (oldMovie.traktId != newMovie.traktId) {
+        localSource.watchlistMovies.deleteById(oldMovie.traktId)
+      }
+      if (!localSource.watchlistMovies.checkExists(newMovie.traktId)) {
+        localSource.watchlistMovies.insert(WatchlistMovie.fromTraktId(newMovie.traktId, nowUtcMillis()))
+      }
+    }
+
+    var nextPrio = priorityByTmdbId
+    if (oldTmdbId != 0L && oldTmdbId != newTmdbId) {
+      nextPrio = nextPrio - oldTmdbId
+    }
+    if (newTmdbId != 0L) {
+      nextPrio = nextPrio + (newTmdbId to oldPriority)
+    }
+    setPrioritiesAndPersist(nextPrio)
+
+    if (wasPinned) {
+      val currentPins = remoteSource.scrobConfig.getPinnedTop5Ids().toMutableList()
+      if (oldTmdbId != 0L && oldTmdbId != newTmdbId) {
+        currentPins.remove(oldTmdbId)
+      }
+      if (newTmdbId != 0L && !currentPins.contains(newTmdbId)) {
+        currentPins.add(newTmdbId)
+      }
+      remoteSource.scrobConfig.setPinnedTop5Ids(currentPins)
+    }
+
+    runCatching {
+      remoteSource.enricher.enrichMovie(
+        tmdbId = newTmdbId.takeIf { it > 0L } ?: 0L,
+        imdbId = newMovie.ids.imdb.id,
+        title = newMovie.title,
+        year = newMovie.year,
+        releaseDateHint = newMovie.released?.toString().orEmpty(),
+        genresHint = newMovie.genres,
+        whereToWatchHint = resolvedItem.whereToWatch,
+        releaseDatesByTypeHint = resolvedItem.releaseDatesByType,
+        plotHint = newMovie.overview,
+        posterHint = resolvedItem.posterPath,
+        forceRefresh = true,
+      )
+    }
+
+    if (remoteSource.scrobConfig.isScrobConfigured) {
+      runCatching {
+        if (oldTmdbId > 0L && oldTmdbId != newTmdbId) {
+          remoteSource.scrob.setMoviePriority(oldTmdbId, MoviePriority.WONT_WATCH)
+          if (wasPinned) {
+            remoteSource.scrob.setPinned(oldTmdbId, false)
+          }
+        }
+        if (newTmdbId > 0L) {
+          remoteSource.scrob.setMoviePriority(newTmdbId, oldPriority)
+          if (wasPinned) {
+            remoteSource.scrob.setPinned(newTmdbId, true)
+          }
+        }
+      }.onFailure { Timber.w(it, "Scrob fixMovieMatch sync failed") }
+    }
+
+    bumpVersion()
+    newMovie
+  }
+
+  suspend fun prepareMovieForQuickLog(candidate: SearchCandidate): Movie = withContext(Dispatchers.IO) {
+    val existing = checkDuplicateMovie(candidate)
+    val movie = if (existing != null) {
+      existing
+    } else {
+      val yearInt = candidate.year.take(4).toIntOrNull() ?: 0
+      ensureLocalMovie(
+        ScrobMediaItem(
+          tmdbId = candidate.tmdbId,
+          imdbId = candidate.imdbId,
+          type = "movie",
+          title = candidate.title,
+          year = yearInt,
+          overview = candidate.description,
+          releaseDate = candidate.releaseDate,
+          posterPath = candidate.posterUrl,
+          genres = listOfNotNull(candidate.genre.takeIf { it.isNotBlank() }),
+        ),
+      )
+    }
+
+    val tmdbId = movie.ids.tmdb.id
+    val wasInWatchlist = localSource.watchlistMovies.checkExists(movie.traktId)
+    transactions.withTransaction {
+      if (!localSource.myMovies.checkExists(movie.traktId)) {
+        localSource.myMovies.insert(listOf(MyMovie.fromTraktId(movie.traktId, nowUtcMillis())))
+      }
+      localSource.watchlistMovies.deleteById(movie.traktId)
+    }
+    if (tmdbId != 0L && priorityByTmdbId.containsKey(tmdbId)) {
+      setPrioritiesAndPersist(priorityByTmdbId - tmdbId)
+    }
+    bumpVersion()
+
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      bgScope.launch {
+        runCatching {
+          remoteSource.scrob.fetchMovieDetail(tmdbId)?.let { ensureLocalMovie(it) }
+          if (wasInWatchlist) {
+            remoteSource.scrob.setMoviePriority(tmdbId, MoviePriority.COMPLETED)
+          }
+        }.onFailure { Timber.w(it, "Background quick-log movie prep failed") }
+      }
+    }
+    movie
+  }
+
+  suspend fun searchMultiSourceCandidates(
+    query: String,
+    mediaType: String = "all",
+  ): List<SearchCandidate> = withContext(Dispatchers.IO) {
+    val enriched = remoteSource.enricher.searchMultiSource(query, mediaType)
+    val traktCandidates = if (remoteSource.scrobConfig.hasTraktClientId && query.trim().length >= 2) {
+      runCatching { remoteSource.trakt.fetchSearch(query.trim(), withMovies = mediaType != "series") }
+        .getOrDefault(emptyList())
+        .mapNotNull { sr ->
+          val sh = sr.show
+          val mv = sr.movie
+          when {
+            mv != null && (mediaType == "all" || mediaType == "movie") -> SearchCandidate(
+              title = mv.title.orEmpty(),
+              year = mv.year?.toString().orEmpty(),
+              releaseDate = mv.released.orEmpty(),
+              tmdbId = mv.ids?.tmdb ?: 0L,
+              imdbId = mv.ids?.imdb.orEmpty(),
+              mediaType = "movie",
+              genre = mv.genres?.firstOrNull().orEmpty(),
+              source = "Trakt",
+              description = mv.overview.orEmpty(),
+            )
+            sh != null && (mediaType == "all" || mediaType == "series") -> SearchCandidate(
+              title = sh.title.orEmpty(),
+              year = sh.year?.toString().orEmpty(),
+              releaseDate = sh.first_aired.orEmpty().take(10),
+              tmdbId = sh.ids?.tmdb ?: 0L,
+              imdbId = sh.ids?.imdb.orEmpty(),
+              mediaType = "series",
+              genre = sh.genres?.firstOrNull().orEmpty(),
+              source = "Trakt",
+              description = sh.overview.orEmpty(),
+            )
+            else -> null
+          }
+        }
+    } else {
+      emptyList()
+    }
+
+    val byKey = LinkedHashMap<String, SearchCandidate>()
+    (enriched + traktCandidates).forEach { c ->
+      if (c.title.isBlank()) return@forEach
+      val norm = MovieMetadataEnricher.normalizeTitle(c.title)
+      val existingKey = when {
+        c.tmdbId > 0L -> byKey.entries.firstOrNull { it.value.tmdbId == c.tmdbId && it.value.mediaType == c.mediaType }?.key
+        c.imdbId.isNotBlank() -> byKey.entries.firstOrNull { it.value.imdbId == c.imdbId }?.key
+        else -> null
+      } ?: "${c.mediaType}|$norm|${c.year.take(4)}"
+
+      val prev = byKey[existingKey]
+      if (prev == null) {
+        byKey[existingKey] = c
+      } else {
+        byKey[existingKey] = prev.copy(
+          tmdbId = if (prev.tmdbId > 0L) prev.tmdbId else c.tmdbId,
+          imdbId = prev.imdbId.ifBlank { c.imdbId },
+          year = prev.year.ifBlank { c.year },
+          releaseDate = prev.releaseDate.ifBlank { c.releaseDate },
+          genre = prev.genre.ifBlank { c.genre },
+          description = prev.description.ifBlank { c.description },
+          posterUrl = prev.posterUrl.ifBlank { c.posterUrl },
+          source = if (prev.source.contains(c.source)) prev.source else "${prev.source} · ${c.source}",
+        )
+      }
+    }
+    byKey.values.toList()
+  }
+
+  suspend fun matchCandidateDuplicates(
+    candidates: List<SearchCandidate>,
+  ): List<Pair<Movie?, Show?>> = withContext(Dispatchers.IO) {
+    if (candidates.isEmpty()) return@withContext emptyList()
+    val hasMovies = candidates.any { it.mediaType != "series" }
+    val hasShows = candidates.any { it.mediaType == "series" }
+
+    val moviesByTmdb = HashMap<Long, MovieDb>()
+    val moviesByImdb = HashMap<String, MovieDb>()
+    val moviesByNormTitle = HashMap<String, MutableList<MovieDb>>()
+    if (hasMovies) {
+      val trackedMovies = (localSource.watchlistMovies.getAll() + localSource.myMovies.getAll())
+        .distinctBy { it.idTrakt }
+      for (m in trackedMovies) {
+        if (m.idTmdb > 0L) moviesByTmdb[m.idTmdb] = m
+        if (m.idImdb.isNotBlank()) moviesByImdb[m.idImdb] = m
+        moviesByNormTitle.getOrPut(MovieMetadataEnricher.normalizeTitle(m.title)) { ArrayList(2) }.add(m)
+      }
+    }
+
+    val showsByTmdb = HashMap<Long, ShowDb>()
+    val showsByImdb = HashMap<String, ShowDb>()
+    val showsByNormTitle = HashMap<String, MutableList<ShowDb>>()
+    if (hasShows) {
+      val trackedShows = (localSource.watchlistShows.getAll() + localSource.myShows.getAll())
+        .distinctBy { it.idTrakt }
+      for (s in trackedShows) {
+        if (s.idTmdb > 0L) showsByTmdb[s.idTmdb] = s
+        if (s.idImdb.isNotBlank()) showsByImdb[s.idImdb] = s
+        showsByNormTitle.getOrPut(MovieMetadataEnricher.normalizeTitle(s.title)) { ArrayList(2) }.add(s)
+      }
+    }
+
+    candidates.map { cand ->
+      val candYear = cand.year.take(4).toIntOrNull()
+      if (cand.mediaType == "series") {
+        val hit = (if (cand.tmdbId > 0L) showsByTmdb[cand.tmdbId] else null)
+          ?: (if (cand.imdbId.isNotBlank()) showsByImdb[cand.imdbId] else null)
+          ?: showsByNormTitle[MovieMetadataEnricher.normalizeTitle(cand.title)]?.firstOrNull {
+            candYear == null || it.year <= 0 || abs(it.year - candYear) <= 1
+          }
+        null to hit?.let { mappers.show.fromDatabase(it) }
+      } else {
+        val hit = (if (cand.tmdbId > 0L) moviesByTmdb[cand.tmdbId] else null)
+          ?: (if (cand.imdbId.isNotBlank()) moviesByImdb[cand.imdbId] else null)
+          ?: moviesByNormTitle[MovieMetadataEnricher.normalizeTitle(cand.title)]?.firstOrNull {
+            candYear == null || it.year <= 0 || abs(it.year - candYear) <= 1
+          }
+        hit?.let { mappers.movie.fromDatabase(it) } to null
+      }
+    }
+  }
+
+  suspend fun checkDuplicateShow(candidate: SearchCandidate): Show? {
+    if (candidate.tmdbId > 0L) {
+      localSource.shows.getByTmdbId(candidate.tmdbId)?.let { ls ->
+        if (localSource.watchlistShows.checkExists(ls.idTrakt) || localSource.myShows.checkExists(ls.idTrakt)) {
+          return mappers.show.fromDatabase(ls)
+        }
+      }
+    }
+    if (candidate.imdbId.isNotBlank()) {
+      localSource.shows.getById(candidate.imdbId)?.let { ls ->
+        if (localSource.watchlistShows.checkExists(ls.idTrakt) || localSource.myShows.checkExists(ls.idTrakt)) {
+          return mappers.show.fromDatabase(ls)
+        }
+      }
+    }
+    val norm = MovieMetadataEnricher.normalizeTitle(candidate.title)
+    val candYear = candidate.year.take(4).toIntOrNull()
+    val allExisting = localSource.watchlistShows.getAll() + localSource.myShows.getAll()
+    val dup = allExisting.firstOrNull {
+      MovieMetadataEnricher.normalizeTitle(it.title) == norm &&
+        (candYear == null || it.year <= 0 || abs(it.year - candYear) <= 1)
+    }
+    return dup?.let { mappers.show.fromDatabase(it) }
+  }
+
+  suspend fun addSeriesCandidate(
+    candidate: SearchCandidate,
+    toWatchlist: Boolean,
+  ): Show = withContext(Dispatchers.IO) {
+    val existing = checkDuplicateShow(candidate)
+    if (existing != null) return@withContext existing
+
+    val yearInt = candidate.year.take(4).toIntOrNull() ?: 0
+    val stubItem = ScrobMediaItem(
+      tmdbId = candidate.tmdbId,
+      imdbId = candidate.imdbId,
+      type = "series",
+      title = candidate.title,
+      year = yearInt,
+      overview = candidate.description,
+      releaseDate = candidate.releaseDate,
+      posterPath = candidate.posterUrl,
+      genres = listOfNotNull(candidate.genre.takeIf { it.isNotBlank() }),
+    )
+
+    val show = ensureLocalShow(stubItem)
+    transactions.withTransaction {
+      if (toWatchlist) {
+        localSource.watchlistShows.insert(WatchlistShow.fromTraktId(show.traktId, nowUtcMillis()))
+        localSource.myShows.deleteById(show.traktId)
+      } else {
+        localSource.myShows.insert(listOf(MyShow.fromTraktId(show.traktId, nowUtcMillis(), nowUtcMillis(), 0L)))
+        localSource.watchlistShows.deleteById(show.traktId)
+      }
+      localSource.archiveShows.deleteById(show.traktId)
+    }
+    bumpVersion()
+
+    if (candidate.tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      bgScope.launch {
+        runCatching {
+          val detail = remoteSource.scrob.fetchShowDetail(candidate.tmdbId)
+          if (detail != null) {
+            val richShow = ensureLocalShow(detail.media)
+            if (detail.seasons.isNotEmpty()) {
+              syncShowSeasonsFromScrob(richShow, detail.seasons, mutableListOf())
+            }
+          }
+          if (toWatchlist) {
+            val wl = remoteSource.scrob.ensureShowboxdLists(useCachedIfAvailable = true).watchlist
+              ?: remoteSource.scrob.ensureShowboxdLists(useCachedIfAvailable = false).watchlist
+            if (wl != null) {
+              remoteSource.scrob.addListItem(wl.id, candidate.tmdbId, "series")
+            }
+          }
+          bumpVersion()
+        }.onFailure { Timber.w(it, "Background Scrob add series sync failed") }
+      }
+    }
+    show
+  }
+
+  suspend fun checkDuplicateMovie(candidate: SearchCandidate): Movie? {
+    if (candidate.tmdbId > 0L) {
+      localSource.movies.getByTmdbId(candidate.tmdbId)?.let { lm ->
+        if (localSource.watchlistMovies.checkExists(lm.idTrakt) || localSource.myMovies.checkExists(lm.idTrakt)) {
+          return mappers.movie.fromDatabase(lm)
+        }
+      }
+    }
+    if (candidate.imdbId.isNotBlank()) {
+      localSource.movies.getById(candidate.imdbId)?.let { lm ->
+        if (localSource.watchlistMovies.checkExists(lm.idTrakt) || localSource.myMovies.checkExists(lm.idTrakt)) {
+          return mappers.movie.fromDatabase(lm)
+        }
+      }
+    }
+    val norm = MovieMetadataEnricher.normalizeTitle(candidate.title)
+    val candYear = candidate.year.take(4).toIntOrNull()
+    val allExisting = localSource.watchlistMovies.getAll() + localSource.myMovies.getAll()
+    val dup = allExisting.firstOrNull {
+      MovieMetadataEnricher.normalizeTitle(it.title) == norm &&
+        (candYear == null || it.year <= 0 || abs(it.year - candYear) <= 1)
+    }
+    return dup?.let { mappers.movie.fromDatabase(it) }
+  }
+
+  suspend fun addManualMovie(
+    title: String,
+    year: Int,
+    releaseDate: String,
+    priority: MoviePriority,
+    genre: String = "",
+    overview: String = "",
+  ): Movie {
+    val candidate = SearchCandidate(
+      title = title.trim(),
+      year = if (year > 1900) year.toString() else "",
+      releaseDate = releaseDate.trim(),
+      mediaType = "movie",
+      genre = genre.trim(),
+      source = "Manual",
+      description = overview.trim(),
+    )
+    return addSearchCandidateToWatchlist(candidate, priority)
+  }
+
+  suspend fun addManualShow(
+    title: String,
+    year: Int,
+    releaseDate: String,
+    toWatchlist: Boolean,
+  ): Show {
+    val candidate = SearchCandidate(
+      title = title.trim(),
+      year = if (year > 1900) year.toString() else "",
+      releaseDate = releaseDate.trim(),
+      mediaType = "series",
+      source = "Manual",
+    )
+    return addSeriesCandidate(candidate, toWatchlist)
+  }
+
+  // ---- Movie Watchlist Prioritizer (Browse / Tonight / Priority Changes) ----
+
+  suspend fun loadWatchlistMovieEntries(forceRefreshMetadata: Boolean = false): List<WatchlistMovieEntry> =
+    withContext(Dispatchers.IO) {
+      val watchlist = localSource.watchlistMovies.getAll()
+        .groupBy { it.idTrakt }
+        .values
+        .mapNotNull { rows -> rows.maxByOrNull { it.createdAt } }
+        .map { mappers.movie.fromDatabase(it) }
+      val ratingsMap = localSource.ratings.getAllByType("movie").associateBy { it.idTrakt }
+      val posterByTmdb = localSource.movieImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
+      val pinnedIds = remoteSource.scrobConfig.getPinnedTop5Ids().toSet()
+      val cacheMap = remoteSource.scrobConfig.getMetadataCacheMap()
+
+      watchlist.map { movie ->
+        val cachedPoster = posterByTmdb[movie.ids.tmdb.id]?.fileUrl.orEmpty()
+        val enriched = remoteSource.enricher.getCachedOrFallback(
+          cacheMap = cacheMap,
+          tmdbId = movie.ids.tmdb.id.takeIf { it > 0L } ?: 0L,
+          imdbId = movie.ids.imdb.id,
+          title = movie.title,
+          year = movie.year,
+          releaseDateHint = movie.released?.toString().orEmpty(),
+          genresHint = movie.genres,
+          plotHint = movie.overview,
+          posterHint = cachedPoster,
+        )
+        val tmdbKey = movie.ids.tmdb.id
+        val ratingHalf = ratingsMap[movie.traktId]?.rating?.let { it / 2f }
+        WatchlistMovieEntry(
+          movie = movie,
+          priority = priorityByTmdbId[tmdbKey] ?: MoviePriority.UNPRIORITIZED,
+          isHearted = favoriteKeys.contains(tmdbKey to "movie"),
+          userRatingStars = ratingHalf,
+          enriched = enriched,
+          isPinnedTop5 = pinnedIds.contains(tmdbKey),
+        )
+      }
+    }
+
+  fun toggleTop5Pin(tmdbId: Long): Boolean {
+    val nowPinned = remoteSource.scrobConfig.togglePinnedTop5(tmdbId)
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      bgScope.launch {
+        runCatching { remoteSource.scrob.setPinned(tmdbId, nowPinned) }
+          .onFailure { Timber.w(it, "Background Scrob pin sync failed") }
+      }
+    }
+    return nowPinned
+  }
+
+  fun buildTonightTop5(entries: List<WatchlistMovieEntry>): List<WatchlistMovieEntry> {
+    val watchNow = entries.filter { it.isWatchNow }
+    if (watchNow.isEmpty()) return emptyList()
+
+    val savedIds = remoteSource.scrobConfig.getTonightTop5Ids()
+    val picked = mutableListOf<WatchlistMovieEntry>()
+
+    // 1. Keep previously chosen random 5 items stable across app opens & background syncs
+    if (savedIds.isNotEmpty()) {
+      for (savedId in savedIds) {
+        if (picked.size >= 5) break
+        watchNow.firstOrNull { it.movie.ids.tmdb.id == savedId && picked.none { p -> p.movie.traktId == it.movie.traktId } }
+          ?.let { picked.add(it) }
+      }
+    }
+
+    // 2. Backfill any missing slots randomly (preferring High priority watch-now movies)
+    if (picked.size < 5) {
+      val remainingAll = watchNow.filter { c -> picked.none { it.movie.traktId == c.movie.traktId } }
+      val highRemaining = remainingAll.filter { it.priority == MoviePriority.HIGH }.shuffled()
+      val otherRemaining = remainingAll.filter { it.priority != MoviePriority.HIGH }.shuffled()
+      for (item in (highRemaining + otherRemaining)) {
+        if (picked.size >= 5) break
+        picked.add(item)
+      }
+
+      // Seasonal rule: in Oct/Dec, ensure a High-priority Halloween or Christmas movie is featured when backfilling
+      val nowMonth = LocalDate.now().month
+      if (nowMonth == Month.OCTOBER || nowMonth == Month.DECEMBER) {
+        val seasonalInPicked = picked.any { isSeasonalMatch(it, nowMonth) }
+        if (!seasonalInPicked) {
+          val seasonalHigh = watchNow
+            .filter { it.priority == MoviePriority.HIGH && isSeasonalMatch(it, nowMonth) && picked.none { p -> p.movie.traktId == it.movie.traktId } }
+            .randomOrNull()
+          if (seasonalHigh != null) {
+            if (picked.size >= 5) {
+              picked[picked.lastIndex] = seasonalHigh
+            } else {
+              picked.add(seasonalHigh)
+            }
+          }
+        }
+      }
+    }
+
+    val newIds = picked.map { it.movie.ids.tmdb.id }.filter { it > 0L }
+    if (newIds.isNotEmpty() && newIds != savedIds) {
+      remoteSource.scrobConfig.setTonightTop5Ids(newIds)
+    }
+    return picked
+  }
+
+  fun shuffleTonightTop5(entries: List<WatchlistMovieEntry>): List<WatchlistMovieEntry> {
+    val watchNow = entries.filter { it.isWatchNow }
+    if (watchNow.isEmpty()) return emptyList()
+
+    val prevIds = remoteSource.scrobConfig.getTonightTop5Ids().toSet()
+    val picked = mutableListOf<WatchlistMovieEntry>()
+
+    val highAll = watchNow.filter { it.priority == MoviePriority.HIGH }
+    val primaryPool = if (highAll.size >= 5) highAll else watchNow
+    val unseenPrimary = primaryPool.filter { it.movie.ids.tmdb.id !in prevIds }
+    val drawPool = (if (unseenPrimary.size >= 5) unseenPrimary else primaryPool).shuffled().toMutableList()
+    while (picked.size < 5 && drawPool.isNotEmpty()) {
+      picked.add(drawPool.removeAt(0))
+    }
+    if (picked.size < 5) {
+      val extras = watchNow
+        .filter { c -> picked.none { it.movie.traktId == c.movie.traktId } }
+        .shuffled()
+      for (extra in extras) {
+        if (picked.size >= 5) break
+        picked.add(extra)
+      }
+    }
+
+    val nowMonth = LocalDate.now().month
+    if (nowMonth == Month.OCTOBER || nowMonth == Month.DECEMBER) {
+      if (picked.none { isSeasonalMatch(it, nowMonth) }) {
+        val seasonalHigh = watchNow
+          .filter { it.priority == MoviePriority.HIGH && isSeasonalMatch(it, nowMonth) && picked.none { p -> p.movie.traktId == it.movie.traktId } }
+          .randomOrNull()
+        if (seasonalHigh != null) {
+          if (picked.size >= 5) {
+            picked[picked.lastIndex] = seasonalHigh
+          } else {
+            picked.add(seasonalHigh)
+          }
+        }
+      }
+    }
+
+    val newIds = picked.map { it.movie.ids.tmdb.id }.filter { it > 0L }
+    remoteSource.scrobConfig.setTonightTop5Ids(newIds)
+    return picked
+  }
+
+  fun pickRandomTonightMovie(
+    entries: List<WatchlistMovieEntry>,
+    fromTop5Only: Boolean,
+    excludeTraktId: Long? = null,
+    rollCount: Int = 0,
+  ): WatchlistMovieEntry? {
+    val top5 = buildTonightTop5(entries)
+    val pool = if (fromTop5Only) {
+      top5
+    } else {
+      entries.filter { it.priority == MoviePriority.HIGH && it.isWatchNow }
+    }
+    val candidates = pool.filter { it.movie.traktId != excludeTraktId }.ifEmpty { pool }
+    if (candidates.isEmpty()) return null
+
+    // Seasonal guarantee: in October (Halloween/Horror/Thriller) and December (Christmas),
+    // feature at least one seasonal High-priority film during random selection.
+    val nowMonth = LocalDate.now().month
+    if (nowMonth == Month.OCTOBER || nowMonth == Month.DECEMBER) {
+      val seasonalPool = candidates.filter { isSeasonalMatch(it, nowMonth) }
+      if (seasonalPool.isNotEmpty() && rollCount % 2 == 0) {
+        return seasonalPool.random()
+      }
+    }
+    return candidates.random()
+  }
+
+  fun isSeasonalMatch(entry: WatchlistMovieEntry, month: Month = LocalDate.now().month): Boolean {
+    return when (month) {
+      Month.OCTOBER -> MovieMetadataEnricher.isHalloweenMatch(
+        entry.movie.title,
+        entry.enriched.genre + " " + entry.movie.genres.joinToString(" "),
+        entry.enriched.plot,
+      )
+      Month.DECEMBER -> MovieMetadataEnricher.isChristmasMatch(
+        entry.movie.title,
+        entry.enriched.genre + " " + entry.movie.genres.joinToString(" "),
+        entry.enriched.plot,
+      )
+      else -> false
+    }
+  }
+
+  suspend fun applyPriorityChange(
+    movie: Movie,
+    newPriority: MoviePriority,
+  ) = withContext(Dispatchers.IO) {
+    val tmdbId = movie.ids.tmdb.id
+    var unpinnedInChange = false
+    when (newPriority) {
+      MoviePriority.WONT_WATCH -> {
+        // Simply remove from watchlist — do NOT archive or keep any record
+        localSource.watchlistMovies.deleteById(movie.traktId)
+        setPrioritiesAndPersist(priorityByTmdbId - tmdbId)
+        val currentPinned = remoteSource.scrobConfig.getPinnedTop5Ids()
+        if (tmdbId > 0L && currentPinned.contains(tmdbId)) {
+          remoteSource.scrobConfig.setPinnedTop5Ids(currentPinned - tmdbId)
+          unpinnedInChange = true
+        }
+      }
+      MoviePriority.COMPLETED -> {
+        transactions.withTransaction {
+          localSource.myMovies.deleteById(movie.traktId)
+          localSource.myMovies.insert(listOf(MyMovie.fromTraktId(movie.traktId, nowUtcMillis())))
+          localSource.watchlistMovies.deleteById(movie.traktId)
+        }
+        setPrioritiesAndPersist(priorityByTmdbId - tmdbId)
+        val currentPinned = remoteSource.scrobConfig.getPinnedTop5Ids()
+        if (tmdbId > 0L && currentPinned.contains(tmdbId)) {
+          remoteSource.scrobConfig.setPinnedTop5Ids(currentPinned - tmdbId)
+          unpinnedInChange = true
+        }
+      }
+      MoviePriority.HIGH, MoviePriority.MEDIUM, MoviePriority.LOW, MoviePriority.UNPRIORITIZED -> {
+        if (!localSource.watchlistMovies.checkExists(movie.traktId)) {
+          localSource.watchlistMovies.insert(WatchlistMovie.fromTraktId(movie.traktId, nowUtcMillis()))
+        }
+        setPrioritiesAndPersist(priorityByTmdbId + (tmdbId to newPriority))
+      }
+    }
+    bumpVersion()
+
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      bgScope.launch {
+        runCatching { remoteSource.scrob.setMoviePriority(tmdbId, newPriority) }
+          .onFailure { Timber.w(it, "Background Scrob priority sync failed") }
+        if (unpinnedInChange) {
+          runCatching { remoteSource.scrob.setPinned(tmdbId, false) }
+            .onFailure { Timber.w(it, "Background Scrob unpin sync failed") }
+        }
+      }
+    }
+  }
+
+  suspend fun loadUnprioritizedWatchlistShows(): List<UnprioritizedShowEntry> =
+    withContext(Dispatchers.IO) {
+      val myShowIds = localSource.myShows.getAllTraktIds().toHashSet()
+      val archiveIds = localSource.archiveShows.getAllTraktIds().toHashSet()
+      val wlShows = localSource.watchlistShows.getAll()
+        .distinctBy { it.idTrakt }
+        .filter { !myShowIds.contains(it.idTrakt) && !archiveIds.contains(it.idTrakt) }
+        .map { mappers.show.fromDatabase(it) }
+        .filter { getShowPriorityForTmdb(it.ids.tmdb.id) == MoviePriority.UNPRIORITIZED }
+        .sortedBy { it.title.lowercase() }
+      if (wlShows.isEmpty()) return@withContext emptyList()
+      val showPosterByTmdb = localSource.showImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
+      wlShows.map { show ->
+        val posterUrl = showPosterByTmdb[show.ids.tmdb.id]?.let { mappers.image.fromDatabase(it).fullFileUrl }.orEmpty()
+        UnprioritizedShowEntry(show = show, posterUrl = posterUrl)
+      }
+    }
+
+  suspend fun applyShowPriorityChange(
+    show: Show,
+    newPriority: MoviePriority,
+  ) = withContext(Dispatchers.IO) {
+    val tmdbId = show.ids.tmdb.id
+    val inMyShows = localSource.myShows.checkExists(show.traktId)
+    val inWatchlist = localSource.watchlistShows.checkExists(show.traktId)
+    var addedToWatchlist = false
+    when (newPriority) {
+      MoviePriority.HIGH, MoviePriority.MEDIUM, MoviePriority.LOW -> {
+        if (!inMyShows && !inWatchlist) {
+          localSource.watchlistShows.insert(WatchlistShow.fromTraktId(show.traktId, nowUtcMillis()))
+          addedToWatchlist = true
+        }
+        if (tmdbId > 0L) {
+          setShowPrioritiesAndPersist(showPriorityByTmdbId + (tmdbId to newPriority))
+          remoteSource.scrobConfig.removeNotifiedKey("unprio_shows", tmdbId.toString())
+        }
+        remoteSource.scrobConfig.removeNotifiedKey("unprio_shows", "trakt:${show.traktId}")
+      }
+      MoviePriority.WONT_WATCH -> {
+        localSource.watchlistShows.deleteById(show.traktId)
+        if (tmdbId > 0L) {
+          setShowPrioritiesAndPersist(showPriorityByTmdbId - tmdbId)
+          remoteSource.scrobConfig.removeNotifiedKey("unprio_shows", tmdbId.toString())
+        }
+        remoteSource.scrobConfig.removeNotifiedKey("unprio_shows", "trakt:${show.traktId}")
+      }
+      MoviePriority.UNPRIORITIZED, MoviePriority.COMPLETED -> {
+        if (tmdbId > 0L) {
+          setShowPrioritiesAndPersist(showPriorityByTmdbId - tmdbId)
+        }
+      }
+    }
+    bumpVersion()
+
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      bgScope.launch {
+        runCatching { remoteSource.scrob.setShowPriority(tmdbId, newPriority, addToWatchlist = addedToWatchlist) }
+          .onFailure { Timber.w(it, "Background Scrob show priority sync failed") }
+      }
+    }
+  }
+
+  // ---- Ratings, Hearts, Sunrise Date & Series Completion ----
+
+  fun roundToHalfStarInt(stars: Float): Int = (stars * 2f).roundToInt().coerceIn(1, 10)
+
+  suspend fun saveLocalMovieRating(movie: Movie, stars: Float, ratedAt: ZonedDateTime = nowUtc()) {
+    localSource.ratings.replace(
+      mappers.userRatings.toDatabaseMovie(movie, roundToHalfStarInt(stars), ratedAt),
+    )
+  }
+
+  suspend fun saveLocalShowRating(show: Show, stars: Float, ratedAt: ZonedDateTime = nowUtc()) {
+    localSource.ratings.replace(
+      mappers.userRatings.toDatabaseShow(show, roundToHalfStarInt(stars), ratedAt),
+    )
+  }
+
+  suspend fun rateAndHeartMovie(
+    movie: Movie,
+    stars: Float,
+    hearted: Boolean,
+    watchedAt: ZonedDateTime,
+    updateWatchDate: Boolean = true,
+    replaceExistingWatchDate: Boolean = false,
+  ) = withContext(Dispatchers.IO) {
+    val starsInt = roundToHalfStarInt(stars)
+    val existingRating = localSource.ratings.getAllByType(listOf(movie.traktId), "movie").firstOrNull()
+    val effectiveRatedAt = if (updateWatchDate) watchedAt else (existingRating?.ratedAt ?: watchedAt)
+    if (starsInt > 0) {
+      localSource.ratings.replace(mappers.userRatings.toDatabaseMovie(movie, starsInt, effectiveRatedAt))
+    }
+    val alreadyMyMovie = localSource.myMovies.checkExists(movie.traktId)
+    if (updateWatchDate || !alreadyMyMovie) {
+      transactions.withTransaction {
+        localSource.myMovies.deleteById(movie.traktId)
+        localSource.myMovies.insert(listOf(MyMovie.fromTraktId(movie.traktId, effectiveRatedAt.toInstant().toEpochMilli())))
+        localSource.watchlistMovies.deleteById(movie.traktId)
+      }
+    }
+
+    val tmdbId = movie.ids.tmdb.id
+    if (tmdbId > 0L) {
+      setFavoritesAndPersist(if (hearted) favoriteKeys + (tmdbId to "movie") else favoriteKeys - (tmdbId to "movie"))
+    }
+    bumpVersion()
+
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      val watchedIso = effectiveRatedAt.toInstant().toString()
+      val shouldPostHistory = updateWatchDate || !alreadyMyMovie
+      bgScope.launch {
+        if (replaceExistingWatchDate && alreadyMyMovie) {
+          runCatching { remoteSource.scrob.deleteHistoryItem(tmdbId = tmdbId, mediaType = "movie") }
+        }
+        if (shouldPostHistory) {
+          runCatching { remoteSource.scrob.postHistory(tmdbId = tmdbId, mediaType = "movie", watchedAtIso = watchedIso) }
+        }
+        runCatching { remoteSource.scrob.postRatingStars("movie", tmdbId, starsInt / 2f) }
+        runCatching { remoteSource.scrob.setHearted(tmdbId, "movie", hearted) }
+      }
+    }
+  }
+
+  suspend fun rateAndHeartSeason(
+    show: Show,
+    season: Season,
+    stars: Float,
+    hearted: Boolean,
+    ratedAt: ZonedDateTime = nowUtc(),
+    updateSeasonWatchDate: Boolean = false,
+  ) = withContext(Dispatchers.IO) {
+    val starsInt = roundToHalfStarInt(stars)
+    if (starsInt > 0) {
+      localSource.ratings.replace(mappers.userRatings.toDatabaseSeason(season, starsInt, ratedAt))
+    }
+    if (updateSeasonWatchDate) {
+      val seasonEps = localSource.episodes.getAllForSeason(season.ids.trakt.id)
+      val updatedEps = seasonEps.filter { it.isWatched }.map { it.copy(lastWatchedAt = ratedAt) }
+      if (updatedEps.isNotEmpty()) {
+        localSource.episodes.upsertChunked(updatedEps)
+      }
+    }
+    val tmdbId = show.ids.tmdb.id
+    if (tmdbId > 0L) {
+      setFavoritesAndPersist(if (hearted) favoriteKeys + (tmdbId to "series") else favoriteKeys - (tmdbId to "series"))
+    }
+    bumpVersion()
+
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      bgScope.launch {
+        runCatching {
+          remoteSource.scrob.postRatingStars("series", tmdbId, starsInt / 2f, seasonNumber = season.number)
+        }
+        runCatching { remoteSource.scrob.setHearted(tmdbId, "series", hearted) }
+      }
+    }
+  }
+
+  suspend fun toggleHeart(tmdbId: Long, mediaType: String): Boolean = withContext(Dispatchers.IO) {
+    val next = !isHearted(tmdbId, mediaType)
+    if (tmdbId > 0L) {
+      setFavoritesAndPersist(if (next) favoriteKeys + (tmdbId to mediaType) else favoriteKeys - (tmdbId to mediaType))
+    }
+    bumpVersion()
+
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      bgScope.launch {
+        runCatching { remoteSource.scrob.setHearted(tmdbId, mediaType, next) }
+      }
+    }
+    next
+  }
+
+  suspend fun loadShowSeasonRatingsSummary(showTraktIds: List<Long>): Map<Long, ShowSeasonRatingSummary> =
+    withContext(Dispatchers.IO) {
+      if (showTraktIds.isEmpty()) return@withContext emptyMap()
+      val showsMap = localSource.shows.getAll(showTraktIds).associateBy { it.idTrakt }
+      val allSeasons = localSource.seasons.getAllByShowsIdsChunk(showTraktIds).groupBy { it.idShowTrakt }
+      val seasonRatings = localSource.ratings.getAllByType("season").associateBy { it.idTrakt }
+
+      buildMap {
+        for (showId in showTraktIds) {
+          val seasons = allSeasons[showId].orEmpty().filter { it.seasonNumber > 0 }
+          val ratedMap = linkedMapOf<Int, Float>()
+          for (s in seasons.sortedBy { it.seasonNumber }) {
+            val r = seasonRatings[s.idTrakt]
+            if (r != null && r.rating > 0) {
+              ratedMap[s.seasonNumber] = r.rating / 2f
+            }
+          }
+          val showDb = showsMap[showId]
+          val status = ShowStatus.fromKey(showDb?.status)
+          val allSeasonsWatched = seasons.isNotEmpty() && seasons.all { it.isWatched }
+          val isComplete = allSeasonsWatched && (status == ShowStatus.ENDED || status == ShowStatus.CANCELED || ratedMap.size == seasons.size)
+          val avg = if (isComplete && ratedMap.isNotEmpty()) {
+            ((ratedMap.values.average() * 10.0).roundToInt() / 10.0).toFloat()
+          } else {
+            null
+          }
+          put(
+            showId,
+            ShowSeasonRatingSummary(
+              showTraktId = showId,
+              seasonRatings = ratedMap,
+              isSeriesComplete = isComplete,
+              seriesAverageStars = avg,
+            ),
+          )
+        }
+      }
+    }
+
+  // ---- Master Diary (Movies + TV Seasons, Chronological, Mixed) ----
+
+  private fun isSeasonCompletedAndEnded(
+    seasonDb: SeasonDb,
+    episodes: List<EpisodeDb>,
+    today: LocalDate,
+  ): Boolean {
+    if (seasonDb.seasonNumber <= 0) return false
+    val regularEps = episodes.filter { it.episodeNumber > 0 }
+    val plannedCount = maxOf(seasonDb.episodesCount, regularEps.size)
+    if (plannedCount <= 0) return false
+    if (regularEps.isNotEmpty()) {
+      if (regularEps.size < plannedCount) return false
+      if (regularEps.count { it.isWatched } < plannedCount) return false
+      val anyFutureEpisode = regularEps.any { ep ->
+        val airDate = ep.firstAired?.toLocalDate()
+        airDate != null && airDate.isAfter(today)
+      }
+      if (anyFutureEpisode) return false
+      val seasonStartLocal = seasonDb.seasonFirstAired?.toLocalDate()
+      val isRecentOrUpcomingSeason = seasonStartLocal == null || !seasonStartLocal.isBefore(today.minusDays(365))
+      if (isRecentOrUpcomingSeason && regularEps.any { it.firstAired == null }) {
+        return false
+      }
+      return true
+    }
+    if (!seasonDb.isWatched) return false
+    val seasonStartLocal = seasonDb.seasonFirstAired?.toLocalDate() ?: return false
+    return !seasonStartLocal.isAfter(today.minusDays(maxOf(7L, (plannedCount - 1) * 7L)))
+  }
+
+  suspend fun loadMasterDiaryEntries(filter: DiaryFilter = DiaryFilter.ALL): List<DiaryEntry> =
+    withContext(Dispatchers.IO) {
+      val out = mutableListOf<DiaryEntry>()
+      val localZone = ZoneId.systemDefault()
+      val today = LocalDate.now()
+
+      if (filter == DiaryFilter.ALL || filter == DiaryFilter.MOVIES) {
+        val myMovies = localSource.myMovies.getAll()
+          .groupBy { it.idTrakt }
+          .values
+          .mapNotNull { rows -> rows.maxByOrNull { it.createdAt } }
+          .map { mappers.movie.fromDatabase(it) }
+        val movieRatings = localSource.ratings.getAllByType("movie").associateBy { it.idTrakt }
+        val moviePosterByTmdb = localSource.movieImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
+        val metadataCache = remoteSource.scrobConfig.getMetadataCacheMap()
+        val seenMovieDateKeys = HashSet<Pair<Long, LocalDate>>(myMovies.size)
+        for (movie in myMovies.sortedByDescending { it.createdAt }) {
+          val r = movieRatings[movie.traktId]
+          val watchedMs = movie.createdAt.takeIf { it > 0L }
+            ?: movie.updatedAt.takeIf { it > 0L }
+            ?: r?.ratedAt?.toInstant()?.toEpochMilli()
+            ?: nowUtcMillis()
+          val watchedZdt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(watchedMs), localZone)
+          val dedupKey = (if (movie.ids.tmdb.id > 0L) movie.ids.tmdb.id else movie.traktId) to watchedZdt.toLocalDate()
+          if (!seenMovieDateKeys.add(dedupKey)) continue
+          val posterUrl = resolveMoviePosterFromMaps(movie, moviePosterByTmdb, metadataCache)
+          out.add(
+            DiaryEntry(
+              id = "movie:${movie.traktId}",
+              type = DiaryEntryType.MOVIE,
+              title = movie.title,
+              subtitle = if (movie.year > 0) "${movie.year} · Film" else "Film",
+              year = movie.year,
+              watchedAt = watchedZdt,
+              ratingStars = r?.rating?.let { it / 2f },
+              isHearted = favoriteKeys.contains(movie.ids.tmdb.id to "movie"),
+              posterUrl = posterUrl,
+              movie = movie,
+            ),
+          )
+        }
+      }
+
+      if (filter == DiaryFilter.ALL || filter == DiaryFilter.SHOWS) {
+        val seasonRatings = localSource.ratings.getAllByType("season").associateBy { it.idTrakt }
+        val watchedSeasons = localSource.seasons.getAllWatched()
+        val ratedOrWatchedSeasons = (watchedSeasons + localSource.seasons.getAll(seasonRatings.keys.toList()))
+          .distinctBy { it.idTrakt }
+          .filter { it.seasonNumber > 0 }
+
+        val showIds = ratedOrWatchedSeasons.map { it.idShowTrakt }.distinct()
+        val showsMap = if (showIds.isNotEmpty()) {
+          localSource.shows.getAll(showIds).map { mappers.show.fromDatabase(it) }.associateBy { it.traktId }
+        } else {
+          emptyMap()
+        }
+        val showPosterByTmdb = localSource.showImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
+        val episodesBySeasonId = if (showIds.isNotEmpty()) {
+          localSource.episodes.getAllByShowsIdsChunk(showIds).groupBy { it.idSeason }
+        } else {
+          emptyMap()
+        }
+        val seriesSummaries = loadShowSeasonRatingsSummary(showIds)
+
+        for (seasonDb in ratedOrWatchedSeasons) {
+          val show = showsMap[seasonDb.idShowTrakt] ?: continue
+          val episodes = episodesBySeasonId[seasonDb.idTrakt].orEmpty()
+          if (!isSeasonCompletedAndEnded(seasonDb, episodes, today)) {
+            if (seasonDb.isWatched) {
+              runCatching { localSource.seasons.upsert(listOf(seasonDb.copy(isWatched = false))) }
+            }
+            continue
+          }
+          val r = seasonRatings[seasonDb.idTrakt]
+          val latestEpMs = episodes.mapNotNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() }.maxOrNull()
+          val watchedZdt = latestEpMs?.let { ZonedDateTime.ofInstant(Instant.ofEpochMilli(it), localZone) }
+            ?: r?.ratedAt?.withZoneSameInstant(localZone)
+            ?: show.updatedAt.takeIf { it > 0L }?.let { ZonedDateTime.ofInstant(Instant.ofEpochMilli(it), localZone) }
+            ?: ZonedDateTime.now(localZone)
+          val posterUrl = showPosterByTmdb[show.ids.tmdb.id]?.let { mappers.image.fromDatabase(it).fullFileUrl }.orEmpty()
+          val summary = seriesSummaries[show.traktId]
+          out.add(
+            DiaryEntry(
+              id = "season:${seasonDb.idTrakt}",
+              type = DiaryEntryType.SEASON,
+              title = "${show.title} · Season ${seasonDb.seasonNumber}",
+              subtitle = buildString {
+                append("TV Season ${seasonDb.seasonNumber}")
+                summary?.seriesAverageStars?.let { avg -> append(" · Series avg ★$avg") }
+              },
+              year = show.year,
+              watchedAt = watchedZdt,
+              ratingStars = r?.rating?.let { it / 2f },
+              isHearted = favoriteKeys.contains(show.ids.tmdb.id to "series"),
+              posterUrl = posterUrl,
+              show = show,
+              seasonNumber = seasonDb.seasonNumber,
+              season = mappers.season.fromDatabase(seasonDb),
+              seriesAverageStars = summary?.seriesAverageStars,
+            ),
+          )
+        }
+      }
+
+      out.sortedByDescending { it.watchedAt.toInstant().toEpochMilli() }
+    }
+
+  // ---- The Rewind (Strictly 5.0★ + ❤️ Movies and Completed TV Series by Year) ----
+
+  suspend fun computeRewinds(): List<RewindYearCard> = withContext(Dispatchers.IO) {
+    val watchedByYear = mutableMapOf<Int, Int>()
+    val itemsByYear = mutableMapOf<Int, MutableList<RewindItem>>()
+    val localZone = ZoneId.systemDefault()
+
+    val myMovies = localSource.myMovies.getAll()
+      .groupBy { it.idTrakt }
+      .values
+      .mapNotNull { rows -> rows.maxByOrNull { it.createdAt } }
+      .map { mappers.movie.fromDatabase(it) }
+    val movieRatings = localSource.ratings.getAllByType("movie").associateBy { it.idTrakt }
+    val moviePosterByTmdb = localSource.movieImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
+    val metadataCache = remoteSource.scrobConfig.getMetadataCacheMap()
+
+    for (movie in myMovies) {
+      val r = movieRatings[movie.traktId]
+      val watchMs = movie.createdAt.takeIf { it > 0L } ?: r?.ratedAt?.toInstant()?.toEpochMilli() ?: continue
+      val zdt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(watchMs), localZone)
+      val year = zdt.year
+      watchedByYear[year] = (watchedByYear[year] ?: 0) + 1
+
+      val isFiveStars = r?.rating == 10
+      val isHearted = favoriteKeys.contains(movie.ids.tmdb.id to "movie")
+      if (isFiveStars && isHearted) {
+        itemsByYear.getOrPut(year) { mutableListOf() }.add(
+          RewindItem(
+            id = "movie:${movie.traktId}",
+            isSeries = false,
+            title = movie.title,
+            year = movie.year,
+            watchDateText = "${zdt.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${zdt.dayOfMonth}, $year",
+            posterUrl = resolveMoviePosterFromMaps(movie, moviePosterByTmdb, metadataCache),
+            imdbId = movie.ids.imdb.id,
+            movie = movie,
+          ),
+        )
+      }
+    }
+
+    // Also include completed TV series that are 5.0★ AND ❤️
+    val myShows = localSource.myShows.getAll().map { mappers.show.fromDatabase(it) }
+    val showIds = myShows.map { it.traktId }
+    val summaries = loadShowSeasonRatingsSummary(showIds)
+    val showRatings = localSource.ratings.getAllByType("show").associateBy { it.idTrakt }
+
+    val qualifyingShows = myShows.filter { show ->
+      val summary = summaries[show.traktId] ?: return@filter false
+      if (!summary.isSeriesComplete) return@filter false
+      val showRating = showRatings[show.traktId]?.rating
+      val avg = summary.seriesAverageStars
+      val isFiveStars = showRating == 10 || (avg != null && avg >= 4.95f)
+      isFiveStars && favoriteKeys.contains(show.ids.tmdb.id to "series")
+    }
+
+    if (qualifyingShows.isNotEmpty()) {
+      val showPosterByTmdb = localSource.showImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
+      val epsByShowId = localSource.episodes
+        .getAllByShowsIdsChunk(qualifyingShows.map { it.traktId })
+        .groupBy { it.idShowTrakt }
+
+      for (show in qualifyingShows) {
+        val showEps = epsByShowId[show.traktId].orEmpty()
+        val watchMs = showEps.mapNotNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() }.maxOrNull()
+          ?: show.updatedAt.takeIf { it > 0L }
+          ?: nowUtcMillis()
+        val zdt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(watchMs), localZone)
+        val year = zdt.year
+        val posterUrl = showPosterByTmdb[show.ids.tmdb.id]?.let { mappers.image.fromDatabase(it).fullFileUrl }.orEmpty()
+        itemsByYear.getOrPut(year) { mutableListOf() }.add(
+          RewindItem(
+            id = "show:${show.traktId}",
+            isSeries = true,
+            title = show.title,
+            year = show.year,
+            watchDateText = "${zdt.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${zdt.dayOfMonth}, $year",
+            posterUrl = posterUrl,
+            imdbId = show.ids.imdb.id,
+            show = show,
+          ),
+        )
+      }
+    }
+
+    itemsByYear.entries
+      .sortedByDescending { it.key }
+      .map { (year, items) ->
+        RewindYearCard(
+          year = year,
+          totalWatched = maxOf(watchedByYear[year] ?: 0, items.size),
+          items = items,
+        )
+      }
+  }
+
+  private fun resolveMoviePosterFromMaps(
+    movie: Movie,
+    posterByTmdb: Map<Long, MovieImage>,
+    metadataCache: Map<String, org.json.JSONObject>,
+  ): String {
+    val img = posterByTmdb[movie.ids.tmdb.id]
+    if (img != null) {
+      return mappers.image.fromDatabase(img).fullFileUrl
+    }
+    return (metadataCache["tmdb:${movie.ids.tmdb.id}"]?.optString("posterUrl")
+      ?: metadataCache["imdb:${movie.ids.imdb.id}"]?.optString("posterUrl")).orEmpty()
+  }
+
+  private fun parseIsoToMillis(iso: String): Long =
+    parseIsoToMillisOrNull(iso) ?: nowUtcMillis()
+
+  private fun parseIsoToMillisOrNull(iso: String?): Long? {
+    val clean = iso?.trim().orEmpty()
+    if (clean.isEmpty()) return null
+    return runCatching { Instant.parse(clean).toEpochMilli() }
+      .recoverCatching { ZonedDateTime.parse(clean).toInstant().toEpochMilli() }
+      .recoverCatching { LocalDateTime.parse(clean).atZone(ZoneOffset.UTC).toInstant().toEpochMilli() }
+      .recoverCatching { LocalDate.parse(clean.take(10)).atTime(12, 0).atZone(ZoneOffset.UTC).toInstant().toEpochMilli() }
+      .getOrNull()
+  }
+
+  private fun parseIsoToZonedDateTime(iso: String?): ZonedDateTime? {
+    val clean = iso?.trim().orEmpty()
+    if (clean.isEmpty()) return null
+    return runCatching { Instant.parse(clean).atZone(ZoneOffset.UTC) }
+      .recoverCatching { ZonedDateTime.parse(clean).withZoneSameInstant(ZoneOffset.UTC) }
+      .recoverCatching { LocalDateTime.parse(clean).atZone(ZoneOffset.UTC) }
+      .recoverCatching { LocalDate.parse(clean.take(10)).atTime(12, 0).atZone(ZoneOffset.UTC) }
+      .getOrNull()
+  }
+
+  private fun parseIsoDateToUtcNoon(rawDate: String?): ZonedDateTime? {
+    val clean = rawDate?.trim().orEmpty()
+    if (clean.length < 10) return null
+    return runCatching {
+      LocalDate.parse(clean.take(10)).atTime(12, 0).atZone(ZoneOffset.UTC)
+    }.getOrNull()
+  }
+}

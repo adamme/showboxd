@@ -19,7 +19,7 @@
     app:backgroundTint="@color/colorTransparent"
     app:itemActiveIndicatorStyle="@style/ShowlyBottomBar.Indicator"
     app:itemIconTint="@drawable/selector_bottom_menu"
-    app:itemPaddingBottom="10dp"
+    app:itemPaddingBottom="@dimen/spaceMedium"
     app:itemRippleColor="@null"
     app:itemTextColor="@drawable/selector_bottom_menu"
     app:labelVisibilityMode="labeled"
@@ -45,7 +45,7 @@
       android:gravity="center"
       android:text="@string/textShows"
       android:textColor="?attr/colorBottomMenuItem"
-      android:textSize="22sp"
+      android:textSize="20sp"
       android:textStyle="bold"
       />
 
@@ -67,7 +67,7 @@
       android:gravity="center"
       android:text="@string/textMovies"
       android:textColor="?attr/colorBottomMenuItem"
-      android:textSize="22sp"
+      android:textSize="20sp"
       android:textStyle="bold"
       />
 

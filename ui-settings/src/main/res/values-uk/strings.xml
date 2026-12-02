@@ -11,7 +11,7 @@
   <string name="textSettingsTraktAuthorizeSummarySignOut">Ви увійшли. Натисніть, щоб вийти.</string>
   <string name="textSettingsTraktAuthorizeSummarySignOutUser">Ви увійшли як %1$s. Натисніть, щоб вийти.</string>
   <string name="textSettingsTraktSyncTitle">Синхронізація Trakt.tv</string>
-  <string name="textSettingsTraktSyncSummary">Синхронізація даних між Trakt.tv і Showly.</string>
+  <string name="textSettingsTraktSyncSummary">Синхронізація даних між Trakt.tv і Showboxd.</string>
   <string name="textSettingsTraktQuickSyncTitle">Миттєве вивантаження Trakt.tv</string>
   <string name="textSettingsTraktQuickSyncSummary">Миттєво вивантажуйте дані на Trakt.tv після додавання їх в додатку.</string>
   <string name="textSettingsTraktQuickRemoveTitle">Видалення даних з Trakt.tv</string>
@@ -44,7 +44,7 @@
   <string name="textSettingsContactDevsTitle">Зв\'язатися з розробниками</string>
   <string name="textSettingsContactDevsSummary">Є проблема? Натисніть, щоб надіслати нам листа (showlyapp@gmail.com).</string>
   <string name="textSettingsRateAppTitle">Залишити відгук</string>
-  <string name="textSettingsRateAppSummary">Подобається Showly? Залиште свій відгук у Play Store. Дякуємо!</string>
+  <string name="textSettingsRateAppSummary">Подобається Showboxd? Залиште свій відгук у Play Store. Дякуємо!</string>
   <string name="textSettingsDeleteCacheTitle">Очистити кеш зображень</string>
   <string name="textSettingsDeleteCacheSummary">Натисніть, щоб очистити кеш локальних зображень. Це може допомогти, якщо зображення серіалів не завантажуються коректно.</string>
   <string name="textSettingsQuickSyncConfirmationTitle">Вимкнути автоматичну синхронізацію</string>

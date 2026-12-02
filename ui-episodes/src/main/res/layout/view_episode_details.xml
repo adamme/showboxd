@@ -234,12 +234,14 @@
         <FrameLayout
           android:layout_width="wrap_content"
           android:layout_height="wrap_content"
+          android:visibility="gone"
           >
 
           <com.google.android.material.chip.Chip
             android:id="@+id/episodeDetailsRateButton"
             style="@style/ShowlyChip.Button"
             android:text="@string/textRate"
+            android:visibility="gone"
             app:chipBackgroundColor="?colorSheetBackground"
             app:chipIcon="@drawable/ic_star"
             />
@@ -251,7 +253,6 @@
             android:layout_height="28dp"
             android:layout_gravity="center"
             android:visibility="gone"
-            tools:visibility="visible"
             />
 
         </FrameLayout>
@@ -264,7 +265,6 @@
           <com.google.android.material.chip.Chip
             android:id="@+id/episodeDetailsCommentsButton"
             style="@style/ShowlyChip.Button"
-            android:layout_marginStart="@dimen/spaceSmall"
             android:text="@string/textLoadCommentsCount"
             app:chipBackgroundColor="?colorSheetBackground"
             app:chipIcon="@drawable/ic_comment"

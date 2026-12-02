@@ -163,10 +163,28 @@ class ShowDetailsSeasonsFragment : BaseFragment<ShowDetailsSeasonsViewModel>(R.l
         val bundle = ShowDetailsEpisodesFragment.createBundle(event.showId, event.seasonId)
         navigateToSafe(R.id.actionShowDetailsFragmentToEpisodes, bundle)
       }
+      is ShowDetailsSeasonsEvent.OpenRateSeason -> {
+        openRateSeasonDialog(event.season)
+      }
       is RequestWidgetsUpdate -> {
         (requireAppContext() as WidgetsProvider).requestShowsWidgetsUpdate()
       }
     }
+  }
+
+  private fun openRateSeasonDialog(season: Season) {
+    requireParentFragment().setFragmentResultListener(
+      com.michaldrabik.ui_navigation.java.NavigationArgs.REQUEST_RATING,
+    ) { _, _ ->
+      viewModel.refreshSeasons()
+      parentViewModel.loadUserRating()
+    }
+    val bundle = com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet.createBundle(
+      id = season.ids.trakt,
+      type = com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet.Options.Type.SEASON,
+      seasonNumber = season.number,
+    )
+    navigateToSafe(R.id.actionShowDetailsFragmentToRating, bundle)
   }
 
   private fun openQuickSetupDialog(seasons: List<Season>) {

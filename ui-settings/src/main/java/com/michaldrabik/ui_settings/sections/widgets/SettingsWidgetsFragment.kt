@@ -48,38 +48,20 @@ class SettingsWidgetsFragment : BaseFragment<SettingsWidgetsViewModel>(R.layout.
         }
         themeWidgets?.let {
           settingsWidgetsThemeValue.setText(it.displayName)
-          settingsWidgetsTheme.onClick { view ->
-            openPremiumScreen(view.tag)
-          }
+          settingsWidgetsTheme.onClick { }
         }
         widgetsTransparency.let {
           settingsWidgetsTransparencyValue.setText(it.displayName)
-          settingsWidgetsTransparency.onClick { view ->
-            openPremiumScreen(view.tag)
-          }
+          settingsWidgetsTransparency.onClick { }
         }
         isPremium.let {
-          val alpha = if (it) 1F else 0.5F
-          settingsWidgetsTheme.alpha = alpha
-          settingsWidgetsThemeValue.alpha = alpha
-          settingsWidgetsTransparency.alpha = alpha
-          if (it) {
-            settingsWidgetsThemeTitle.setCompoundDrawables(null, null, null, null)
-            settingsWidgetsTransparencyTitle.setCompoundDrawables(null, null, null, null)
-          }
+          settingsWidgetsTheme.alpha = 1F
+          settingsWidgetsThemeValue.alpha = 1F
+          settingsWidgetsTransparency.alpha = 1F
+          settingsWidgetsThemeTitle.setCompoundDrawables(null, null, null, null)
+          settingsWidgetsTransparencyTitle.setCompoundDrawables(null, null, null, null)
         }
       }
     }
-  }
-
-  private fun openPremiumScreen(tag: Any?) {
-    val args = bundleOf()
-    if (tag != null) {
-      val feature = PremiumFeature.fromTag(requireContext(), tag.toString())
-      feature?.let {
-        args.putSerializable(ARG_ITEM, feature)
-      }
-    }
-    navigateTo(R.id.actionSettingsFragmentToPremium, args)
   }
 }

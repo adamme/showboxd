@@ -8,6 +8,7 @@ import android.view.View
 import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import com.michaldrabik.ui_base.BaseBottomSheetFragment
+import com.michaldrabik.ui_base.utilities.extensions.gone
 import com.michaldrabik.ui_base.utilities.extensions.onClick
 import com.michaldrabik.ui_base.utilities.extensions.openWebUrl
 import com.michaldrabik.ui_base.utilities.extensions.requireParcelable
@@ -88,9 +89,8 @@ class EpisodeLinksBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_li
 
   private fun setTraktLink() {
     binding.viewEpisodeLinksTrakt.run {
-      if (ids.trakt.id == -1L) {
-        alpha = 0.5F
-        isEnabled = false
+      if (ids.trakt.id <= 0L || showIds.trakt.id <= 0L) {
+        gone()
       } else {
         onClick { openWebUrl("https://trakt.tv/shows/${showIds.trakt.id}/seasons/$season/episodes/$episodeNumber") }
       }

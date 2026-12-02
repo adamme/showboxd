@@ -28,7 +28,7 @@
         android:id="@+id/traktChip"
         style="@style/ShowlyChip.Filter"
         android:checkable="true"
-        android:text="@string/textSettingsTrakt"
+        android:text="@string/textSettingsSync"
         />
 
       <com.google.android.material.chip.Chip

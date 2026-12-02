@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="textTraktLoginSuccess">Ai fost autorizat cu succes.</string>
-    <string name="textTraktVipLoginSuccess">Ai fost autorizat cu succes. În calitate de VIP Trakt, poți folosi acum toate funcțiile Showly Premium gratuit!</string>
+    <string name="textTraktVipLoginSuccess">Ai fost autorizat cu succes. În calitate de VIP Trakt, poți folosi acum toate funcțiile Showboxd Premium gratuit!</string>
     <string name="textTraktLogoutSuccess">Ai fost deconectat.</string>
     <string name="textImagesCacheCleared">Cache-ul imaginilor a fost șters.</string>
     <string name="textTurnOff">Dezactivare</string>
@@ -12,7 +12,7 @@
     <string name="textSettingsTraktAuthorizeSummarySignOut">Conectat. Clic pentru a te deconecta.</string>
     <string name="textSettingsTraktAuthorizeSummarySignOutUser">Conectat ca %1$s. Clic pentru a te deconecta.</string>
     <string name="textSettingsTraktSyncTitle">Sincronizare Trakt.tv</string>
-    <string name="textSettingsTraktSyncSummary">Sincronizează datele între Trakt.tv și Showly.</string>
+    <string name="textSettingsTraktSyncSummary">Sincronizează datele între Trakt.tv și Showboxd.</string>
     <string name="textSettingsTraktQuickSyncTitle">Încărcare instantanee Trakt.tv</string>
     <string name="textSettingsTraktQuickSyncSummary">Încarcă instantaneu datele pe Trakt.tv după ce le adaugi în aplicație.</string>
     <string name="textSettingsTraktQuickRemoveTitle">Eliminarea datelor Trakt.tv</string>
@@ -45,7 +45,7 @@
     <string name="textSettingsContactDevsTitle">Contactează dezvoltatorii</string>
     <string name="textSettingsContactDevsSummary">Ai o problemă? Clic pentru a ne trimite un e-mail (showlyapp@gmail.com).</string>
     <string name="textSettingsRateAppTitle">Oferă feedback</string>
-    <string name="textSettingsRateAppSummary">Îți place Showly? Lasă-ne un comentariu pe PlayStore. Mulțumim!</string>
+    <string name="textSettingsRateAppSummary">Îți place Showboxd? Lasă-ne un comentariu pe PlayStore. Mulțumim!</string>
     <string name="textSettingsDeleteCacheTitle">Șterge memoria cache a imaginilor</string>
     <string name="textSettingsDeleteCacheSummary">Selectează pentru a șterge memoria cache a imaginilor locale. Acest lucru poate fi util dacă imaginile nu se încarcă corect.</string>
     <string name="textSettingsQuickSyncConfirmationTitle">Dezactivează sincronizarea automată</string>

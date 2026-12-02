@@ -24,7 +24,7 @@ class SeasonMapper @Inject constructor(
       if (season.first_aired.isNullOrBlank()) null else ZonedDateTime.parse(season.first_aired),
       season.overview ?: "",
       season.rating ?: -1F,
-      season.episodes?.map { episodeMapper.fromNetwork(it) } ?: emptyList(),
+      season.episodes?.map { episodeMapper.fromNetwork(it) }?.sortedBy { it.number } ?: emptyList(),
     )
 
   fun toNetwork(season: Season) =
@@ -52,7 +52,7 @@ class SeasonMapper @Inject constructor(
     seasonDb.seasonFirstAired,
     seasonDb.seasonOverview,
     seasonDb.rating ?: -1F,
-    episodes.map { episodeMapper.fromDatabase(it) },
+    episodes.map { episodeMapper.fromDatabase(it) }.sortedBy { it.number },
   )
 
   fun toDatabase(

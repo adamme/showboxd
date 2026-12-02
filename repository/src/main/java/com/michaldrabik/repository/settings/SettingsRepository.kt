@@ -43,6 +43,7 @@ class SettingsRepository @Inject constructor(
 
   companion object Key {
     const val LANGUAGE = "KEY_LANGUAGE"
+    private const val THEME = "KEY_THEME"
     private const val COUNTRY = "KEY_COUNTRY"
     private const val DATE_FORMAT = "KEY_DATE_FORMAT"
     private const val MODE = "KEY_MOVIES_MODE"
@@ -88,6 +89,10 @@ class SettingsRepository @Inject constructor(
   var language by StringPreference(preferences, LANGUAGE, DEFAULT_LANGUAGE)
   var country by StringPreference(preferences, COUNTRY, DEFAULT_COUNTRY)
   var dateFormat by StringPreference(preferences, DATE_FORMAT, DEFAULT_DATE_FORMAT)
+
+  var theme: Int
+    get() = preferences.getInt(THEME, 2)
+    set(value) = preferences.edit(true) { putInt(THEME, value) }
 
   var progressUpcomingDays by LongPreference(preferences, PROGRESS_UPCOMING_DAYS, 30)
   var isProgressUpcomingCollapsed by BooleanPreference(preferences, PROGRESS_UPCOMING_COLLAPSED)

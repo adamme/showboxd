@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:layout_marginHorizontal="14dp"
+  android:layout_marginVertical="8dp"
+  android:background="@drawable/bg_rewind_card"
+  android:clipChildren="true"
+  android:clipToPadding="false"
+  android:elevation="8dp"
+  android:orientation="vertical"
+  >
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="14dp"
+    android:paddingBottom="6dp"
+    >
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="top"
+      android:orientation="horizontal"
+      >
+
+      <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        >
+
+        <TextView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:letterSpacing="0.22"
+          android:text="★ THE REWIND ★"
+          android:textColor="#F5B83D"
+          android:textSize="10.5sp"
+          android:textStyle="bold"
+          />
+
+        <TextView
+          android:id="@+id/rewindCardTitle"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="2dp"
+          android:fontFamily="serif"
+          android:includeFontPadding="false"
+          android:textColor="#F7F1E3"
+          android:textSize="30sp"
+          android:textStyle="bold"
+          tools:text="2025 Rewind"
+          />
+
+      </LinearLayout>
+
+      <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="end"
+        android:orientation="vertical"
+        android:paddingTop="2dp"
+        >
+
+        <TextView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:includeFontPadding="false"
+          android:text="❤️"
+          android:textSize="20sp"
+          />
+
+        <TextView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="2dp"
+          android:gravity="end"
+          android:letterSpacing="0.08"
+          android:lineSpacingMultiplier="1.1"
+          android:text="FIVE-STAR\nFAVORITES"
+          android:textColor="#99F7F1E3"
+          android:textSize="9.5sp"
+          android:textStyle="bold"
+          />
+
+      </LinearLayout>
+
+    </LinearLayout>
+
+    <TextView
+      android:id="@+id/rewindCardSubtitle"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dp"
+      android:ellipsize="end"
+      android:maxLines="2"
+      android:textColor="#D9F7F1E3"
+      android:textSize="12sp"
+      tools:text="★★★★★  6 films earned the heart — out of 102 watched in 2025."
+      />
+
+  </LinearLayout>
+
+  <FrameLayout
+    android:id="@+id/rewindPosterContainer"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:paddingHorizontal="10dp"
+    android:paddingVertical="4dp"
+    >
+
+    <GridLayout
+      android:id="@+id/rewindPosterGrid"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_gravity="center"
+      android:columnCount="3"
+      android:useDefaultMargins="false"
+      />
+
+  </FrameLayout>
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="14dp"
+    >
+
+    <TextView
+      android:id="@+id/rewindFooterTitles"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:lineSpacingMultiplier="1.2"
+      android:maxLines="3"
+      android:textColor="#BFF7F1E3"
+      android:textSize="11sp"
+      tools:text="Avatar: Fire and Ash (2025) · Materialists (2025) · KPop Demon Hunters (2025)"
+      />
+
+    <View
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:layout_marginVertical="8dp"
+      android:background="#1AF7F1E3"
+      />
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="horizontal"
+      >
+
+      <TextView
+        android:id="@+id/rewindFooterBrand"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:letterSpacing="0.09"
+        android:text="YEAR IN FILM"
+        android:textColor="#80F7F1E3"
+        android:textSize="9.5sp"
+        android:textStyle="bold"
+        />
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:letterSpacing="0.09"
+        android:text="★★★★★ + ❤️ ONLY"
+        android:textColor="#80F7F1E3"
+        android:textSize="9.5sp"
+        android:textStyle="bold"
+        />
+
+    </LinearLayout>
+
+  </LinearLayout>
+
+</LinearLayout>

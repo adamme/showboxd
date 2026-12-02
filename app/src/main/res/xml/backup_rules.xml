@@ -36,6 +36,16 @@
     path="PREFERENCES_TUTORIALS.xml"
     />
 
+  <include
+    domain="sharedpref"
+    path="PREFERENCES_SHOWBOXD_SCROB.xml"
+    />
+
+  <include
+    domain="sharedpref"
+    path="PREFERENCES_NETWORK.xml"
+    />
+
   <!-- Include external so we can exclude its cache directory specifically -->
   <include
     domain="external"

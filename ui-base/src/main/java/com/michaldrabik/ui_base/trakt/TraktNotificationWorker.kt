@@ -74,8 +74,8 @@ abstract class TraktNotificationWorker(
 
   private fun createNotificationChannel(): String {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val id = "Showly Trakt Sync Service"
-      val name = "Showly Trakt Sync"
+      val id = "Showboxd Sync Service"
+      val name = "Showboxd Sync"
       val channel = NotificationChannel(id, name, NotificationManager.IMPORTANCE_LOW).apply {
         lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         setSound(null, null)

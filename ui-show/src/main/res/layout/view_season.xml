@@ -59,6 +59,22 @@
       />
 
     <TextView
+      android:id="@+id/seasonViewUserRating"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/spaceSmall"
+      android:textColor="?attr/colorAccent"
+      android:textSize="12sp"
+      android:textStyle="bold"
+      android:visibility="gone"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintStart_toEndOf="@id/seasonViewTitle"
+      app:layout_constraintTop_toTopOf="parent"
+      tools:text="4.5 ★"
+      tools:visibility="visible"
+      />
+
+    <TextView
       android:id="@+id/seasonViewProgressText"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
@@ -85,7 +101,7 @@
       app:indicatorColor="?attr/colorAccent"
       app:layout_constraintBottom_toBottomOf="parent"
       app:layout_constraintEnd_toStartOf="@id/seasonViewProgressText"
-      app:layout_constraintStart_toEndOf="@id/seasonViewTitle"
+      app:layout_constraintStart_toEndOf="@id/seasonViewUserRating"
       app:layout_constraintTop_toTopOf="parent"
       app:trackColor="?attr/colorProgressTrack"
       app:trackCornerRadius="4dp"

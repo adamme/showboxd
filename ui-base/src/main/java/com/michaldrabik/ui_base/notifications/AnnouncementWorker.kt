@@ -13,6 +13,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.bumptech.glide.Glide
 import com.michaldrabik.common.Config
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.ui_base.R
 import kotlin.random.Random
 
@@ -28,10 +29,20 @@ class AnnouncementWorker(
     const val DATA_CONTENT = "DATA_CONTENT"
     const val DATA_CHANNEL = "DATA_CHANNEL"
     const val DATA_IMAGE_URL = "DATA_IMAGE_URL"
+    const val DATA_DEDUP_KEY = "DATA_DEDUP_KEY"
   }
 
   @SuppressLint("MissingPermission")
   override fun doWork(): Result {
+    val dedupKey = inputData.getString(DATA_DEDUP_KEY)
+    if (!dedupKey.isNullOrBlank()) {
+      val scrobPrefs = applicationContext.getSharedPreferences("PREFERENCES_SHOWBOXD_SCROB", Context.MODE_PRIVATE)
+      val scrobConfig = ScrobConfigProvider(scrobPrefs)
+      if (!scrobConfig.addNotifiedKey("new_releases", dedupKey)) {
+        return Result.success()
+      }
+    }
+
     val color = R.color.colorNotificationDark
 
     val title = inputData.getString(DATA_TITLE)
@@ -81,17 +92,18 @@ class AnnouncementWorker(
     val notifyIntent = Intent(applicationContext, targetClass).apply {
       val showId = inputData.getLong(DATA_SHOW_ID, -1)
       val movieId = inputData.getLong(DATA_MOVIE_ID, -1)
+      putExtra("EXTRA_OPEN_BROWSE", true)
       when {
-        showId != -1L -> {
+        showId != -1L && showId != 0L -> {
           putExtra("EXTRA_SHOW_ID", showId.toString())
           requestCode = showId
         }
-        movieId != -1L -> {
+        movieId != -1L && movieId != 0L -> {
           putExtra("EXTRA_MOVIE_ID", movieId.toString())
           requestCode = movieId
         }
       }
-      flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
     }
     return PendingIntent.getActivity(
       applicationContext,

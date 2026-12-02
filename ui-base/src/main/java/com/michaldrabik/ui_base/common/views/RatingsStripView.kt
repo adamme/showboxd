@@ -40,6 +40,10 @@ class RatingsStripView : LinearLayout {
     gravity = Gravity.TOP
   }
 
+  fun setPrimarySourceLabel(label: String) {
+    binding.viewRatingsStripTraktLabel.text = label
+  }
+
   fun bind(ratings: Ratings) {
     this.ratings = ratings
     with(binding) {

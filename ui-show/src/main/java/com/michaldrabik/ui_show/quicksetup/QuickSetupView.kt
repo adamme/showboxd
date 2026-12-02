@@ -46,7 +46,7 @@ class QuickSetupView : FrameLayout {
       .forEach { season ->
         season.episodes
           .filter { it.hasAired(season) }
-          .sortedByDescending { it.number }
+          .sortedBy { it.number }
           .forEachIndexed { index, episode ->
             if (index == 0) {
               items.add(QuickSetupListItem(episode, season, isHeader = true))

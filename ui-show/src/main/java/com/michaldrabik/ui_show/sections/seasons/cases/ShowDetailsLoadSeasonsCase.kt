@@ -8,6 +8,7 @@ import com.michaldrabik.repository.EpisodesManager
 import com.michaldrabik.repository.RatingsRepository
 import com.michaldrabik.repository.TranslationsRepository
 import com.michaldrabik.repository.mappers.Mappers
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.repository.shows.ShowsRepository
 import com.michaldrabik.ui_base.dates.DateFormatProvider
@@ -38,6 +39,7 @@ class ShowDetailsLoadSeasonsCase @Inject constructor(
   private val episodesManager: EpisodesManager,
   private val dateFormatProvider: DateFormatProvider,
   private val networkStatusProvider: NetworkStatusProvider,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
   suspend fun loadSeasons(show: Show): SeasonsBundle =
@@ -45,7 +47,15 @@ class ShowDetailsLoadSeasonsCase @Inject constructor(
       val showSpecialSeasons = settingsRepository.load().specialSeasonsEnabled
       try {
         if (!networkStatusProvider.isOnline()) {
-          loadLocalSeasons(show, showSpecialSeasons)
+          return@withContext loadLocalSeasons(show, showSpecialSeasons)
+        }
+
+        if (remoteSource.scrobConfig.isScrobConfigured &&
+          show.ids.tmdb.id > 0L &&
+          (show.traktId < 0L || !remoteSource.scrobConfig.hasTraktClientId)
+        ) {
+          scrobSyncRepository.syncShowFullEpisodesFromScrob(show)
+          return@withContext loadLocalSeasons(show, showSpecialSeasons)
         }
 
         val remoteSeasons = remoteSource.trakt
@@ -62,6 +72,9 @@ class ShowDetailsLoadSeasonsCase @Inject constructor(
         val seasonsItems = mapToSeasonItems(remoteSeasons, show)
         SeasonsBundle(seasonsItems, isLocal = false)
       } catch (error: Throwable) {
+        if (networkStatusProvider.isOnline() && remoteSource.scrobConfig.isScrobConfigured && show.ids.tmdb.id > 0L) {
+          runCatching { scrobSyncRepository.syncShowFullEpisodesFromScrob(show) }
+        }
         loadLocalSeasons(show, showSpecialSeasons)
       }
     }
@@ -96,6 +109,7 @@ class ShowDetailsLoadSeasonsCase @Inject constructor(
           userRating = seasonsRatings.find { rating -> rating.idTrakt == it.ids.trakt },
         )
         val episodes = it.episodes
+          .sortedBy { ep -> ep.number }
           .map { episode ->
             async {
               val rating = ratingsRepository.shows.loadRating(episode)

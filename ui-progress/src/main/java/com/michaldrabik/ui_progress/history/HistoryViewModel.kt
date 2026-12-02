@@ -2,145 +2,124 @@ package com.michaldrabik.ui_progress.history
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.michaldrabik.common.Config
-import com.michaldrabik.repository.TranslationsRepository
-import com.michaldrabik.repository.images.ShowImagesProvider
-import com.michaldrabik.repository.settings.SettingsRepository
+import com.michaldrabik.repository.scrob.DiaryEntry
+import com.michaldrabik.repository.scrob.DiaryEntryType
+import com.michaldrabik.repository.scrob.DiaryFilter
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
+import com.michaldrabik.ui_base.events.EventsManager
+import com.michaldrabik.ui_base.events.ReloadData
+import com.michaldrabik.ui_base.events.ScrobSyncComplete
+import com.michaldrabik.ui_base.events.TraktSyncSuccess
 import com.michaldrabik.ui_base.utilities.events.Event
 import com.michaldrabik.ui_base.utilities.extensions.SUBSCRIBE_STOP_TIMEOUT
-import com.michaldrabik.ui_base.utilities.extensions.findReplace
-import com.michaldrabik.ui_model.HistoryPeriod
-import com.michaldrabik.ui_model.IdTrakt
-import com.michaldrabik.ui_model.Image
-import com.michaldrabik.ui_progress.history.entities.HistoryListItem
-import com.michaldrabik.ui_progress.history.usecases.GetHistoryItemsCase
+import com.michaldrabik.ui_base.utilities.extensions.rethrowCancellation
+import com.michaldrabik.ui_base.viewmodel.ChannelsDelegate
+import com.michaldrabik.ui_base.viewmodel.DefaultChannelsDelegate
 import com.michaldrabik.ui_progress.main.ProgressMainUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 
 @HiltViewModel
 internal class HistoryViewModel @Inject constructor(
-  private val getHistoryItemsCase: GetHistoryItemsCase,
-  private val settingsRepository: SettingsRepository,
-  private val translationsRepository: TranslationsRepository,
-  private val imagesProvider: ShowImagesProvider,
-) : ViewModel() {
+  val scrobSyncRepository: ScrobSyncRepository,
+  private val eventsManager: EventsManager,
+) : ViewModel(),
+  ChannelsDelegate by DefaultChannelsDelegate() {
 
-  private val initialState = HistoryUiState()
+  private val entriesState = MutableStateFlow<List<DiaryEntry>>(emptyList())
+  private val filterState = MutableStateFlow(DiaryFilter.ALL)
+  private val loadingState = MutableStateFlow(false)
+  private val resetScrollEvent = MutableStateFlow<Event<Boolean>?>(null)
 
-  private val itemsState = MutableStateFlow(initialState.items)
-  private val loadingState = MutableStateFlow(initialState.isLoading)
-  private val resetScrollEvent = MutableStateFlow(initialState.resetScrollEvent)
+  private var loadJob: Job? = null
+  private var lastTimestamp = 0L
 
-  private var itemsJob: Job? = null
-  private var translationJobs: MutableSet<IdTrakt> = mutableSetOf()
-
-  private var searchQuery: String? = null
-  private var timestamp = 0L
+  init {
+    viewModelScope.launch {
+      eventsManager.events.collect { event ->
+        if (event is TraktSyncSuccess || event is ReloadData || event is ScrobSyncComplete) {
+          loadEntries()
+        }
+      }
+    }
+    viewModelScope.launch {
+      scrobSyncRepository.syncVersion.drop(1).collect {
+        loadEntries()
+      }
+    }
+    loadEntries()
+  }
 
   fun handleParentAction(state: ProgressMainUiState) {
     when {
-      timestamp != state.timestamp && state.timestamp != 0L -> {
-        timestamp = state.timestamp ?: 0L
-        loadItems()
+      this.lastTimestamp != state.timestamp && state.timestamp != 0L -> {
+        this.lastTimestamp = state.timestamp ?: 0L
+        loadEntries()
       }
-      this.searchQuery != state.searchQuery -> {
-        this.searchQuery = state.searchQuery
-        loadItems()
+      state.resetScroll?.consume() == true -> {
+        viewModelScope.launch {
+          resetScrollEvent.value = Event(true)
+        }
       }
     }
   }
 
-  private fun loadItems(resetScroll: Boolean = false) {
-    itemsJob?.cancel()
-    itemsJob = viewModelScope.launch {
-      val loadingJob = launch {
-        delay(1000)
-        loadingState.update { true }
-      }
+  fun loadEntries() {
+    loadJob?.cancel()
+    loadJob = viewModelScope.launch {
+      loadingState.value = true
       try {
-        val items = getHistoryItemsCase.loadItems(searchQuery)
-        itemsState.update { items }
-        resetScrollEvent.update { Event(resetScroll) }
-        loadingState.update { false }
-      } finally {
-        loadingJob.cancel()
-      }
-    }
-  }
-
-  fun setPeriod(period: HistoryPeriod) {
-    settingsRepository.filters.historyShowsPeriod = period
-    loadItems(resetScroll = true)
-  }
-
-  fun findMissingImage(
-    item: HistoryListItem,
-    force: Boolean,
-  ) {
-    check(item is HistoryListItem.Episode)
-    viewModelScope.launch {
-      updateItem(item.copy(isLoading = true))
-      try {
-        val image = imagesProvider.loadRemoteImage(item.show, item.image.type, force)
-        updateItem(item.copy(image = image, isLoading = false))
-      } catch (t: Throwable) {
-        val unavailable = Image.createUnavailable(item.image.type)
-        updateItem(item.copy(image = unavailable, isLoading = false))
-      }
-    }
-  }
-
-  fun findMissingTranslation(item: HistoryListItem) {
-    check(item is HistoryListItem.Episode)
-    val showId = item.show.ids.trakt
-    val language = translationsRepository.getLanguage()
-    if (item.translations?.show != null ||
-      language == Config.DEFAULT_LANGUAGE ||
-      translationJobs.contains(showId)
-    ) {
-      return
-    }
-    viewModelScope.launch {
-      try {
-        val translation = translationsRepository.loadTranslation(item.show, language)
-        val translations = item.translations?.copy(show = translation)
-        updateItem(item.copy(translations = translations))
+        entriesState.value = scrobSyncRepository.loadMasterDiaryEntries(DiaryFilter.ALL)
       } catch (error: Throwable) {
         Timber.e(error)
+        rethrowCancellation(error)
       } finally {
-        translationJobs.remove(showId)
+        loadingState.value = false
       }
     }
-    translationJobs.add(showId)
   }
 
-  private fun updateItem(newItem: HistoryListItem.Episode) {
-    itemsState.update { value ->
-      value.toMutableList().apply {
-        findReplace(newItem) { it.isSameAs(newItem) }
+  fun setFilter(filter: DiaryFilter) {
+    filterState.value = filter
+  }
+
+  fun toggleHeart(entry: DiaryEntry) {
+    viewModelScope.launch {
+      try {
+        val (tmdbId, mediaType) = when (entry.type) {
+          DiaryEntryType.MOVIE -> (entry.movie?.ids?.tmdb?.id ?: 0L) to "movie"
+          DiaryEntryType.SEASON -> (entry.show?.ids?.tmdb?.id ?: 0L) to "series"
+        }
+        if (tmdbId > 0L) {
+          scrobSyncRepository.toggleHeart(tmdbId, mediaType)
+          loadEntries()
+        }
+      } catch (error: Throwable) {
+        Timber.e(error)
+        rethrowCancellation(error)
       }
     }
   }
 
   val uiState = combine(
-    itemsState,
+    entriesState,
+    filterState,
     loadingState,
     resetScrollEvent,
-  ) { s1, s2, s3 ->
+  ) { s1, s2, s3, s4 ->
     HistoryUiState(
-      items = s1,
-      isLoading = s2,
-      resetScrollEvent = s3,
+      entries = s1,
+      filter = s2,
+      isLoading = s3,
+      resetScrollEvent = s4,
     )
   }.stateIn(
     scope = viewModelScope,

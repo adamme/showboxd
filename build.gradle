@@ -22,10 +22,6 @@ plugins {
 allprojects {
   apply plugin: "com.google.devtools.ksp"
 
-  plugins.withId("org.jetbrains.kotlin.android") {
-    kotlin.compilerOptions.moduleName = project.name.replace("-", "_")
-  }
-
   repositories {
     google()
     mavenCentral()

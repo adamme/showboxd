@@ -3,7 +3,7 @@ package com.michaldrabik.data_remote.trakt.auth
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.util.Base64
-import com.michaldrabik.data_remote.Config
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.inject.Inject
@@ -14,6 +14,7 @@ import javax.inject.Singleton
 @Singleton
 class TraktPkceProvider @Inject constructor(
   @Named("networkPreferences") private val sharedPreferences: SharedPreferences,
+  private val scrobConfig: ScrobConfigProvider,
 ) {
 
   companion object {
@@ -37,7 +38,7 @@ class TraktPkceProvider @Inject constructor(
       .digest(verifier.toByteArray(Charsets.US_ASCII))
       .let { Base64.encodeToString(it, BASE64_FLAGS) }
 
-    return "${Config.TRAKT_AUTHORIZE_URL}&code_challenge=$challenge&code_challenge_method=S256"
+    return "${scrobConfig.traktAuthorizeUrl()}&code_challenge=$challenge&code_challenge_method=S256"
   }
 
   fun consumeCodeVerifier(): String? {

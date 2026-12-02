@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="textPremium">Showly Premium</string>
+  <string name="textPremium">Showboxd Premium</string>
   <string name="textLightThemeTitle">Lyst tema</string>
   <string name="textLightThemeDesc">Slut dig til den lyse side af kraften med et ekstra lyst tema, der kan bruges i hovedappen og widgets.</string>
   <string name="textCustomImagesTitle">Brugerdefinerede billeder</string>

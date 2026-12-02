@@ -19,4 +19,8 @@ data class OpenEpisodeDetails(
   val isWatched: Boolean,
 ) : Event<Episode>(episode)
 
+data class OpenRateSeason(
+  val season: com.michaldrabik.ui_model.Season,
+) : Event<com.michaldrabik.ui_model.Season>(season)
+
 object RequestWidgetsUpdate : Event<Unit>(Unit)

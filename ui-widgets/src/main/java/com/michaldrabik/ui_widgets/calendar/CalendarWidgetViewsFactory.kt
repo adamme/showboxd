@@ -46,24 +46,18 @@ class CalendarWidgetViewsFactory(
   private val adapterItems = mutableListOf<CalendarListItem>()
 
   override fun onDataSetChanged() {
-    try {
-      runBlocking {
-        val newMode = settingsRepository.widgets.getWidgetCalendarMode(Mode.SHOWS, widgetId)
-        val items = when (newMode) {
-          PRESENT_FUTURE -> calendarFutureCase.loadItems(withFilters = false)
-          RECENTS -> calendarRecentsCase.loadItems(withFilters = false)
-        }
-        mode = newMode
-        adapterItems.replace(items)
+    runBlocking {
+      mode = settingsRepository.widgets.getWidgetCalendarMode(Mode.SHOWS, widgetId)
+      val items = when (mode) {
+        PRESENT_FUTURE -> calendarFutureCase.loadItems(withFilters = false)
+        RECENTS -> calendarRecentsCase.loadItems(withFilters = false)
       }
-    } catch (_: InterruptedException) {
-      Thread.currentThread().interrupt()
+      adapterItems.replace(items)
     }
   }
 
   override fun getViewAt(position: Int) =
-    when (val item = adapterItems.getOrNull(position)) {
-      null -> getLoadingView()
+    when (val item = adapterItems[position]) {
       is CalendarListItem.Episode -> createItemRemoteView(item)
       is CalendarListItem.Header -> createHeaderRemoteView(item, showIcon = position == 0)
       is CalendarListItem.Filters -> throw IllegalStateException("Filters should not be in the widget")
@@ -195,7 +189,7 @@ class CalendarWidgetViewsFactory(
     }
   }
 
-  override fun getItemId(position: Int) = adapterItems.getOrNull(position)?.show?.traktId ?: position.toLong()
+  override fun getItemId(position: Int) = adapterItems[position].show.traktId
 
   override fun getLoadingView() = RemoteViews(context.packageName, R.layout.widget_loading_item)
 

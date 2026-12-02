@@ -134,6 +134,8 @@ class WatchlistViewModel @Inject constructor(
       is TraktSyncSuccess -> loadShows()
       is TraktSyncError -> loadShows()
       is TraktSyncAuthError -> loadShows()
+      is com.michaldrabik.ui_base.events.ScrobSyncComplete -> loadShows()
+      is com.michaldrabik.ui_base.events.ShowsMoviesSyncComplete -> loadShows()
       is ReloadData -> loadShows()
       else -> Unit
     }

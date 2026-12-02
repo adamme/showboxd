@@ -1,83 +1,144 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout
+<LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:app="http://schemas.android.com/apk/res-auto"
   xmlns:tools="http://schemas.android.com/tools"
   android:id="@+id/progressMoviesRoot"
   android:layout_width="match_parent"
   android:layout_height="match_parent"
-  android:clipChildren="false"
-  android:clipToPadding="false"
+  android:orientation="vertical"
   >
 
-  <androidx.viewpager.widget.ViewPager
-    android:id="@+id/progressMoviesPager"
+  <LinearLayout
+    android:id="@+id/progressMoviesTopHeader"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:overScrollMode="never"
-    />
-
-  <com.michaldrabik.ui_base.common.views.ModeTabsView
-    android:id="@+id/progressMoviesModeTabs"
-    android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:layout_marginStart="@dimen/screenMarginHorizontal"
-    android:layout_marginTop="@dimen/collectionTabsMargin"
-    app:layout_behavior="com.michaldrabik.ui_base.common.behaviour.ScrollableViewBehaviour"
-    />
-
-  <com.michaldrabik.ui_base.common.views.ScrollableTabLayout
-    android:id="@+id/progressMoviesTabs"
-    style="@style/ScrollableTabsStyle"
-    android:layout_width="wrap_content"
-    android:layout_height="36dp"
-    android:layout_marginStart="@dimen/screenMarginHorizontal"
-    android:layout_marginTop="@dimen/progressMoviesSearchViewPadding"
-    android:translationX="@dimen/progressMoviesTabsViewTranslation"
-    app:tabTextAppearance="@style/ScrollableTabTextStyle"
-    tools:layout_width="300dp"
-    />
-
-  <FrameLayout
-    android:id="@+id/progressMoviesSideIcons"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:layout_gravity="end"
-    android:layout_marginTop="@dimen/progressMoviesSearchViewPadding"
-    android:layout_marginEnd="@dimen/screenMarginHorizontal"
-    app:layout_behavior="com.michaldrabik.ui_base.common.behaviour.ScrollableViewBehaviour"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/screenMarginHorizontal"
+    android:paddingTop="8dp"
+    android:paddingBottom="4dp"
     >
 
-    <com.michaldrabik.ui_base.common.views.ScrollableImageView
-      android:id="@+id/progressMoviesSearchIcon"
+    <com.michaldrabik.ui_base.common.views.ModeTabsView
+      android:id="@+id/progressMoviesModeTabs"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      />
+
+    <Space
+      android:layout_width="0dp"
+      android:layout_height="1dp"
+      android:layout_weight="1"
+      />
+
+    <ProgressBar
+      android:id="@+id/progressMoviesSyncProgress"
+      style="?android:attr/progressBarStyleSmall"
+      android:layout_width="20dp"
+      android:layout_height="20dp"
+      android:layout_marginEnd="6dp"
+      android:visibility="gone"
+      />
+
+    <ImageButton
+      android:id="@+id/progressMoviesSettingsBtn"
       android:layout_width="36dp"
       android:layout_height="36dp"
-      android:layout_gravity="end"
-      android:paddingStart="14dp"
-      app:srcCompat="@drawable/ic_search"
+      android:background="?attr/selectableItemBackgroundBorderless"
+      android:contentDescription="Settings"
+      android:padding="7dp"
+      android:src="@drawable/ic_settings"
       app:tint="?android:attr/textColorPrimary"
       />
 
+  </LinearLayout>
+
+  <FrameLayout
+    android:id="@+id/progressMoviesTabScroll"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="@dimen/screenMarginHorizontal"
+    android:paddingBottom="6dp"
+    >
+
+    <com.google.android.material.chip.ChipGroup
+      android:id="@+id/moviesMainTabChips"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:chipSpacingHorizontal="5dp"
+      app:selectionRequired="true"
+      app:singleLine="true"
+      app:singleSelection="true"
+      >
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipTabTonight"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:checked="true"
+        android:text="Tonight"
+        />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipTabBrowse"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Browse"
+        />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipTabAdd"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="+ Add"
+        />
+
+    </com.google.android.material.chip.ChipGroup>
+
   </FrameLayout>
 
-  <com.michaldrabik.ui_base.common.views.SearchLocalView
-    android:id="@+id/progressMoviesSearchLocalView"
+  <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    android:id="@+id/progressMoviesSwipeRefresh"
     android:layout_width="match_parent"
-    android:layout_height="@dimen/searchLocalViewHeight"
-    android:layout_marginStart="@dimen/screenMarginHorizontal"
-    android:layout_marginTop="@dimen/progressMoviesSearchLocalViewPadding"
-    android:layout_marginEnd="@dimen/screenMarginHorizontal"
-    android:visibility="gone"
-    tools:visibility="visible"
-    />
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    >
 
-  <com.michaldrabik.ui_base.common.views.SearchView
-    android:id="@+id/progressMoviesSearchView"
-    android:layout_width="match_parent"
-    android:layout_height="@dimen/searchViewHeight"
-    android:layout_marginStart="@dimen/screenMarginHorizontal"
-    android:layout_marginTop="@dimen/spaceSmall"
-    android:layout_marginEnd="@dimen/screenMarginHorizontal"
-    />
+    <FrameLayout
+      android:id="@+id/progressMoviesPageHost"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      >
 
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+      <include
+        android:id="@+id/pageTonight"
+        layout="@layout/view_movies_tonight_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        />
+
+      <include
+        android:id="@+id/pageBrowse"
+        layout="@layout/view_movies_browse_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        />
+
+      <com.michaldrabik.ui_base.common.views.ShowboxdSearchAddView
+        android:id="@+id/pageAdd"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:paddingTop="8dp"
+        android:visibility="gone"
+        />
+
+    </FrameLayout>
+
+  </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+</LinearLayout>

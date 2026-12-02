@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 @Singleton
 class EpisodeImagesProvider @Inject constructor(
@@ -26,45 +27,102 @@ class EpisodeImagesProvider @Inject constructor(
   private val mappers: Mappers,
 ) {
 
+  companion object {
+    fun computeEpisodeImageKey(
+      showTmdbId: Long,
+      seasonNumber: Int,
+      episodeNumber: Int,
+      fallbackEpisodeTraktId: Long = 0L,
+    ): Long =
+      if (showTmdbId > 0L) {
+        10_000_000_000L +
+          (showTmdbId * 1_000_000L) +
+          (seasonNumber.coerceAtLeast(0) * 1_000L) +
+          episodeNumber.coerceAtLeast(0)
+      } else {
+        10_000_000_000L + abs(fallbackEpisodeTraktId)
+      }
+  }
+
+  @Volatile
+  private var legacyPurged = false
+
   suspend fun loadRemoteImage(
     showId: IdTmdb,
     episode: Episode,
   ): Image =
     withContext(dispatchers.IO) {
-      val cachedImage = findCachedImage(episode, FANART)
-      if (cachedImage.status == AVAILABLE) {
+      if (!legacyPurged) {
+        legacyPurged = true
+        runCatching { localSource.showImages.deleteLegacySharedEpisodeImages() }
+      }
+
+      val epImageKey = computeEpisodeImageKey(
+        showTmdbId = showId.id,
+        seasonNumber = episode.season,
+        episodeNumber = episode.number,
+        fallbackEpisodeTraktId = episode.ids.trakt.id,
+      )
+      val cachedImage = findCachedImage(epImageKey, FANART)
+      if (cachedImage.status == AVAILABLE && cachedImage.fileUrl.isNotBlank()) {
         return@withContext cachedImage
       }
 
       var image = Image.createUnavailable(FANART)
-      try {
-        var remoteImage = remoteSource.tmdb.fetchEpisodeImage(showId.id, episode.season, episode.number)
-        if (remoteImage == null && (episode.numberAbs ?: 0) > 0) {
-          // Try absolute episode number if present (may happen with certain Anime series)
-          remoteImage = remoteSource.tmdb.fetchEpisodeImage(showId.id, episode.season, episode.numberAbs)
-        }
-        image = when (remoteImage) {
-          null -> Image.createUnavailable(FANART)
-          else -> Image(
+
+      // 1. Scrob season episodes (respects show's active episode order & requires no separate TMDB API key)
+      if (remoteSource.scrobConfig.isScrobConfigured && showId.id > 0L && episode.season >= 0) {
+        val scrobStill = runCatching {
+          remoteSource.scrob.fetchSeasonEpisodes(showId.id, episode.season)
+            .firstOrNull { it.episodeNumber == episode.number }
+            ?.stillPath
+            .orEmpty()
+        }.getOrDefault("")
+        if (scrobStill.isNotBlank()) {
+          image = Image(
             id = -1,
             idTvdb = episode.ids.tvdb,
-            idTmdb = episode.ids.tmdb,
+            idTmdb = IdTmdb(epImageKey),
             type = FANART,
             family = EPISODE,
-            fileUrl = remoteImage.file_path,
-            thumbnailUrl = "",
+            fileUrl = scrobStill,
+            thumbnailUrl = scrobStill,
             status = AVAILABLE,
-            source = ImageSource.TMDB,
+            source = ImageSource.CUSTOM,
           )
         }
-      } catch (error: Throwable) {
-        Timber.w(error)
+      }
+
+      // 2. Direct TMDB fallback if Scrob didn't have a still image
+      if (image.status != AVAILABLE && showId.id > 0L) {
+        try {
+          var remoteImage = remoteSource.tmdb.fetchEpisodeImage(showId.id, episode.season, episode.number)
+          if (remoteImage == null && (episode.numberAbs ?: 0) > 0) {
+            remoteImage = remoteSource.tmdb.fetchEpisodeImage(showId.id, episode.season, episode.numberAbs)
+          }
+          val filePath = remoteImage?.file_path.orEmpty()
+          if (filePath.isNotBlank()) {
+            image = Image(
+              id = -1,
+              idTvdb = episode.ids.tvdb,
+              idTmdb = IdTmdb(epImageKey),
+              type = FANART,
+              family = EPISODE,
+              fileUrl = filePath,
+              thumbnailUrl = "",
+              status = AVAILABLE,
+              source = ImageSource.TMDB,
+            )
+          }
+        } catch (error: Throwable) {
+          Timber.w(error)
+        }
       }
 
       when (image.status) {
         UNAVAILABLE -> {
           localSource.showImages.deleteByEpisodeId(
-            id = episode.ids.tmdb.id,
+            id = epImageKey,
             type = image.type.key,
           )
         }
@@ -77,10 +135,10 @@ class EpisodeImagesProvider @Inject constructor(
     }
 
   private suspend fun findCachedImage(
-    episode: Episode,
+    epImageKey: Long,
     type: ImageType,
   ): Image =
-    when (val image = localSource.showImages.getByEpisodeId(episode.ids.tmdb.id, type.key)) {
+    when (val image = localSource.showImages.getByEpisodeId(epImageKey, type.key)) {
       null -> Image.createUnknown(type, EPISODE)
       else -> mappers.image.fromDatabase(image).copy(type = type)
     }

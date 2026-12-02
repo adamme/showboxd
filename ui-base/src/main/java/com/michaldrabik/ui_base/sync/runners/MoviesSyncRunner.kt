@@ -38,7 +38,8 @@ class MoviesSyncRunner @Inject constructor(
 
     val movies = moviesRepository.loadCollection()
 
-    val moviesToSync = movies.filter { it.status in arrayOf(PLANNED, IN_PRODUCTION, POST_PRODUCTION, RUMORED) }
+    val moviesToSync = movies
+      .filter { it.ids.trakt.id > 0L && it.status in arrayOf(PLANNED, IN_PRODUCTION, POST_PRODUCTION, RUMORED) }
     if (moviesToSync.isEmpty()) {
       Timber.i("Nothing to process. Exiting...")
       return 0

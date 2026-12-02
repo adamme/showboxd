@@ -9,6 +9,8 @@ data class ProgressUiState(
   val items: List<ProgressListItem>? = null,
   val isLoading: Boolean = false,
   val isOverScrollEnabled: Boolean = false,
+  val isScrobConfigured: Boolean = false,
+  val isTraktAuthorized: Boolean = false,
   val scrollReset: Event<Boolean>? = null,
   val sortOrder: Event<Triple<SortOrder, SortType, Boolean>>? = null,
 )

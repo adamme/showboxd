@@ -11,6 +11,12 @@ import com.michaldrabik.data_local.sources.ShowImagesLocalDataSource
 @Dao
 interface ShowImagesDao : ShowImagesLocalDataSource {
 
+  @Query("SELECT * FROM shows_images WHERE family = 'show'")
+  override suspend fun getAllShowImages(): List<ShowImage>
+
+  @Query("SELECT * FROM shows_images WHERE type = :type AND family = 'show'")
+  override suspend fun getAllByType(type: String): List<ShowImage>
+
   @Query("SELECT * FROM shows_images WHERE id_tmdb = :tmdbId AND type = :type AND family = 'show'")
   override suspend fun getByShowId(
     tmdbId: Long,
@@ -48,6 +54,9 @@ interface ShowImagesDao : ShowImagesLocalDataSource {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   override suspend fun upsert(image: ShowImage)
 
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  override suspend fun upsertAll(images: List<ShowImage>)
+
   @Query("DELETE FROM shows_images WHERE id_tmdb = :id AND type = :type AND family = 'show'")
   override suspend fun deleteByShowId(
     id: Long,
@@ -59,6 +68,9 @@ interface ShowImagesDao : ShowImagesLocalDataSource {
     id: Long,
     type: String,
   )
+
+  @Query("DELETE FROM shows_images WHERE family = 'episode' AND id_tmdb < 10000000000")
+  override suspend fun deleteLegacySharedEpisodeImages()
 
   @Query("DELETE FROM shows_images WHERE type = 'poster'")
   override suspend fun deleteAll()

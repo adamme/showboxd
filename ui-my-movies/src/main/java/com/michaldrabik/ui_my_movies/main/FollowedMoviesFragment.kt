@@ -288,7 +288,7 @@ class FollowedMoviesFragment :
 
   private fun render(uiState: FollowedMoviesUiState) {
     uiState.isSyncing?.let {
-      binding.followedMoviesSearchView.setTraktProgress(it)
+      binding.followedMoviesSearchView.setTraktProgress(it, syncLabel = uiState.syncLabel)
       binding.followedMoviesSearchView.isEnabled = !it
     }
   }
@@ -301,7 +301,6 @@ class FollowedMoviesFragment :
         resetTranslations()
         requireView().postDelayed(
           {
-            if (view == null) return@postDelayed
             childFragmentManager.fragments.forEach { (it as? OnScrollResetListener)?.onScrollReset() }
           },
           225L,

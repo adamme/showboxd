@@ -76,7 +76,11 @@ class ShowImagesProvider @Inject constructor(
       }
 
       var source = TMDB
-      val images = remoteSource.tmdb.fetchShowImages(tmdbId.id)
+      val images = if (remoteSource.scrobConfig.hasTmdbKey && tmdbId.id > 0L) {
+        runCatching { remoteSource.tmdb.fetchShowImages(tmdbId.id) }.getOrNull() ?: TmdbImages.EMPTY
+      } else {
+        TmdbImages.EMPTY
+      }
 
       var typeImages = when (type) {
         POSTER -> images.posters ?: emptyList()
@@ -105,9 +109,9 @@ class ShowImagesProvider @Inject constructor(
           val path = "fanarts/${awsImage.idTmdb}.${awsImage.fileType}"
           typeImages = listOf(TmdbImage(path, 0F, 0, "en"))
           source = AWS
-        } else {
+        } else if (show.traktId > 0L && remoteSource.scrobConfig.hasTraktClientId) {
           // If requested fanart is unavailable try backing up to an episode image
-          val seasons = remoteSource.trakt.fetchSeasons(show.traktId)
+          val seasons = runCatching { remoteSource.trakt.fetchSeasons(show.traktId) }.getOrDefault(emptyList())
           if (seasons.isNotEmpty()) {
             val episode = seasons[0].episodes?.firstOrNull()
             episode?.let { ep ->
@@ -123,9 +127,22 @@ class ShowImagesProvider @Inject constructor(
       }
 
       val remoteImage = findBestImage(typeImages, type)
-      val image = when (remoteImage) {
-        null -> Image.createUnavailable(type)
-        else -> Image.createAvailable(show.ids, type, SHOW, remoteImage.file_path, source)
+      val image = when {
+        remoteImage != null -> Image.createAvailable(show.ids, type, SHOW, remoteImage.file_path, source)
+        tmdbId.id > 0L && remoteSource.scrobConfig.isScrobConfigured -> {
+          val detail = runCatching { remoteSource.scrob.fetchShowDetail(tmdbId.id) }.getOrNull()?.media
+          val scrobUrl = when (type) {
+            POSTER -> detail?.posterPath.orEmpty()
+            FANART, FANART_WIDE -> detail?.backdropPath.orEmpty().ifBlank { detail?.posterPath.orEmpty() }
+            else -> ""
+          }
+          if (scrobUrl.isNotBlank()) {
+            Image.createAvailable(show.ids, type, SHOW, scrobUrl, CUSTOM)
+          } else {
+            Image.createUnavailable(type)
+          }
+        }
+        else -> Image.createUnavailable(type)
       }
 
       when (image.status) {
@@ -166,7 +183,11 @@ class ShowImagesProvider @Inject constructor(
   ): List<Image> =
     withContext(dispatchers.IO) {
       val tmdbId = show.ids.tmdb
-      val remoteImages = remoteSource.tmdb.fetchShowImages(tmdbId.id)
+      if (!remoteSource.scrobConfig.hasTmdbKey || tmdbId.id <= 0L) {
+        return@withContext emptyList()
+      }
+      val remoteImages = runCatching { remoteSource.tmdb.fetchShowImages(tmdbId.id) }.getOrNull()
+        ?: return@withContext emptyList()
       val typeImages = when (type) {
         POSTER -> remoteImages.posters ?: emptyList()
         FANART, FANART_WIDE -> remoteImages.backdrops ?: emptyList()

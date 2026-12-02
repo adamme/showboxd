@@ -2,6 +2,7 @@ package com.michaldrabik.showly2.ui.main
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color.TRANSPARENT
 import android.os.Bundle
 import android.view.ViewGroup
@@ -26,6 +27,7 @@ import com.michaldrabik.common.Config
 import com.michaldrabik.common.Mode
 import com.michaldrabik.common.Mode.MOVIES
 import com.michaldrabik.common.Mode.SHOWS
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.showly2.R
 import com.michaldrabik.showly2.databinding.ActivityMainBinding
@@ -39,10 +41,13 @@ import com.michaldrabik.ui_base.common.OnShowsMoviesSyncedListener
 import com.michaldrabik.ui_base.common.OnTabReselectedListener
 import com.michaldrabik.ui_base.events.Event
 import com.michaldrabik.ui_base.events.EventsManager
+import com.michaldrabik.ui_base.events.ScrobSyncComplete
 import com.michaldrabik.ui_base.events.ShowsMoviesSyncComplete
 import com.michaldrabik.ui_base.events.TraktQuickSyncSuccess
 import com.michaldrabik.ui_base.events.TraktSyncAuthError
 import com.michaldrabik.ui_base.network.NetworkStatusProvider
+import com.michaldrabik.ui_base.scrob.ScrobSyncWorker
+import com.michaldrabik.ui_base.scrob.ShowboxdNotificationHelper
 import com.michaldrabik.ui_base.sync.ShowsMoviesSyncWorker
 import com.michaldrabik.ui_base.utilities.ModeHost
 import com.michaldrabik.ui_base.utilities.MoviesStatusHost
@@ -61,6 +66,7 @@ import com.michaldrabik.ui_base.utilities.extensions.visible
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_settings.helpers.AppLanguage
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -94,12 +100,23 @@ class MainActivity :
   @Inject lateinit var deepLinkResolver: DeepLinkResolver
   @Inject lateinit var settingsRepository: SettingsRepository
   @Inject lateinit var networkStatusProvider: NetworkStatusProvider
+  @Inject lateinit var scrobConfig: ScrobConfigProvider
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    val isNightMode =
+      (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     enableEdgeToEdge(
-      statusBarStyle = SystemBarStyle.dark(TRANSPARENT),
-      navigationBarStyle = SystemBarStyle.dark(ContextCompat.getColor(this, R.color.colorBlackTranslucentMedium)),
+      statusBarStyle = if (isNightMode) {
+        SystemBarStyle.dark(TRANSPARENT)
+      } else {
+        SystemBarStyle.light(TRANSPARENT, TRANSPARENT)
+      },
+      navigationBarStyle = if (isNightMode) {
+        SystemBarStyle.dark(ContextCompat.getColor(this, R.color.colorBlackTranslucentMedium))
+      } else {
+        SystemBarStyle.light(TRANSPARENT, ContextCompat.getColor(this, R.color.colorBlackTranslucentLight))
+      },
     )
 
     binding = ActivityMainBinding.inflate(layoutInflater)
@@ -113,12 +130,15 @@ class MainActivity :
     setupNetworkObserver()
 
     restoreState(savedInstanceState)
-    handleIntent(intent, handleShortcut = savedInstanceState == null)
+    onNewIntent(intent)
   }
 
   override fun onStart() {
     super.onStart()
-    ShowsMoviesSyncWorker.schedule(workManager)
+    lifecycleScope.launch(Dispatchers.IO) {
+      ShowsMoviesSyncWorker.schedule(workManager)
+      ScrobSyncWorker.scheduleBackgroundIfStale(workManager, scrobConfig)
+    }
   }
 
   override fun onResume() {
@@ -128,17 +148,44 @@ class MainActivity :
 
   override fun onNewIntent(intent: Intent?) {
     super.onNewIntent(intent)
-    handleIntent(intent)
-  }
-
-  private fun handleIntent(
-    intent: Intent?,
-    handleShortcut: Boolean = true,
-  ) {
-    if (handleShortcut) handleAppShortcut(intent)
+    setIntent(intent)
+    handleAppShortcut(intent)
+    handleShowPrioritizerIntent(intent)
     handleNotification(intent?.extras) { hideNavigation(false) }
     handleTraktAuthorization(intent?.data)
     handleDeepLink(intent)
+  }
+
+  private fun handleShowPrioritizerIntent(intent: Intent?) {
+    val extras = intent?.extras ?: return
+    if (!extras.getBoolean(ShowboxdNotificationHelper.EXTRA_OPEN_SHOW_PRIORITIZER, false)) return
+    intent.removeExtra(ShowboxdNotificationHelper.EXTRA_OPEN_SHOW_PRIORITIZER)
+    viewModel.setMode(SHOWS)
+    binding.bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuProgress)?.isChecked = true
+    val args = Bundle().apply {
+      putBoolean(ShowboxdNotificationHelper.EXTRA_OPEN_SHOW_PRIORITIZER, true)
+    }
+    runCatching { findNavControl()?.navigate(R.id.actionNavigateProgressFragment, args) }
+  }
+
+  override fun onBeforeShowMovieNotificationNavigate(
+    isShow: Boolean,
+    openBrowse: Boolean,
+  ) {
+    val nav = findNavControl() ?: return
+    if (!openBrowse) return
+    if (isShow) {
+      viewModel.setMode(SHOWS)
+      binding.bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuProgress)?.isChecked = true
+      runCatching { nav.navigate(R.id.actionNavigateProgressFragment) }
+    } else {
+      viewModel.setMode(MOVIES)
+      binding.bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuProgress)?.isChecked = true
+      val browseArgs = Bundle().apply {
+        putInt("ARG_SHOWBOXD_MOVIES_TAB", 1)
+      }
+      runCatching { nav.navigate(R.id.actionNavigateProgressMoviesFragment, browseArgs) }
+    }
   }
 
   override fun onDestroy() {
@@ -203,6 +250,7 @@ class MainActivity :
     }
     with(binding.bottomMenuView.binding.bottomNavigationView) {
       setOnItemSelectedListener { item ->
+        val currentDestId = findNavControl()?.currentDestination?.id
         if (selectedItemId == item.itemId) {
           doForFragments { (it as? OnTabReselectedListener)?.onTabReselected() }
           return@setOnItemSelectedListener true
@@ -210,12 +258,14 @@ class MainActivity :
 
         val target = when (item.itemId) {
           R.id.menuProgress -> getMenuProgressAction()
-          R.id.menuDiscover -> getMenuDiscoverAction()
           R.id.menuCollection -> getMenuCollectionAction()
+          R.id.menuDiary -> R.id.actionNavigateDiaryMainFragment
           else -> throw IllegalStateException("Invalid menu item.")
         }
 
-        findNavControl()?.navigate(target)
+        if (currentDestId != R.id.diaryMainFragment || item.itemId != R.id.menuDiary) {
+          findNavControl()?.navigate(target)
+        }
         showNavigation(true)
 
         return@setOnItemSelectedListener true
@@ -237,6 +287,7 @@ class MainActivity :
             R.id.followedShowsFragment,
             R.id.followedMoviesFragment,
             R.id.listsFragment,
+            R.id.diaryMainFragment,
             -> {
               bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuProgress
             }
@@ -285,7 +336,15 @@ class MainActivity :
   override fun navigateToDiscover() {
     with(binding) {
       bottomMenuView.isEnabled = true
-      bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuDiscover
+      if (viewModel.getMode() == MOVIES) {
+        val browseArgs = Bundle().apply {
+          putInt("ARG_SHOWBOXD_MOVIES_TAB", 2)
+        }
+        bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuProgress)?.isChecked = true
+        runCatching { findNavControl()?.navigate(R.id.actionNavigateProgressMoviesFragment, browseArgs) }
+      } else {
+        bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuProgress
+      }
     }
   }
 
@@ -293,10 +352,11 @@ class MainActivity :
     mode: Mode,
     force: Boolean,
   ) {
-    if (force || viewModel.getMode() != mode) {
+    val currentDestId = findNavControl()?.currentDestination?.id
+    val onListsTab = currentDestId == R.id.listsFragment
+    if (force || onListsTab || viewModel.getMode() != mode) {
       viewModel.setMode(mode)
       val target = when (binding.bottomMenuView.binding.bottomNavigationView.selectedItemId) {
-        R.id.menuDiscover -> getMenuDiscoverAction()
         R.id.menuCollection -> getMenuCollectionAction()
         R.id.menuProgress -> getMenuProgressAction()
         else -> 0
@@ -304,6 +364,14 @@ class MainActivity :
       if (target != 0) {
         findNavControl()?.navigate(target)
       }
+    }
+  }
+
+  override fun openDiary() {
+    with(binding) {
+      bottomMenuView.isEnabled = true
+      bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuDiary
+      showNavigation(true)
     }
   }
 
@@ -321,17 +389,15 @@ class MainActivity :
           viewMask.visibleIf(it)
         }
         isInitialRun?.let {
-          if (it.consume() == true) {
-            viewModel.checkInitialLanguage()
-          }
+          it.consume()
+          binding.welcomeView.gone()
         }
         showWhatsNew?.let {
           if (it.consume() == true) showWhatsNewDialog()
         }
         initialLanguage?.let { event ->
-          event.consume()?.let {
-            showWelcomeDialog(it)
-          }
+          event.consume()
+          binding.welcomeView.gone()
         }
         openLink?.let { event ->
           event.consume()?.let { bundle ->
@@ -350,19 +416,8 @@ class MainActivity :
   }
 
   private fun showWelcomeDialog(language: AppLanguage) {
-    navigateToDiscover()
-    with(binding.welcomeView) {
-      setLanguage(language)
-      fadeIn()
-      onOkClickListener = {
-        fadeOut()
-        showMask(false)
-        if (language != AppLanguage.ENGLISH) {
-          showWelcomeLanguageDialog(language)
-        }
-      }
-    }
-    showMask(true)
+    binding.welcomeView.gone()
+    showMask(false)
   }
 
   private fun showWelcomeLanguageDialog(language: AppLanguage) {
@@ -414,6 +469,9 @@ class MainActivity :
         }
         viewModel.refreshAnnouncements()
       }
+      is ScrobSyncComplete -> {
+        doForFragments { (it as? OnShowsMoviesSyncedListener)?.onShowsMoviesSyncFinished() }
+      }
       is TraktQuickSyncSuccess -> {
         val message = resources.getQuantityString(R.plurals.textTraktQuickSyncComplete, event.count, event.count)
         provideSnackbarLayout().showInfoSnackbar(message)
@@ -438,7 +496,7 @@ class MainActivity :
       }
 
       intent.extras?.containsKey("extraShortcutDiscover") == true -> {
-        binding.bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuDiscover
+        binding.bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuDiary
       }
 
       intent.extras?.containsKey("extraShortcutCollection") == true -> {
@@ -446,7 +504,13 @@ class MainActivity :
       }
 
       intent.extras?.containsKey("extraShortcutSearch") == true -> {
-        handleSearchWidgetClick(null)
+        binding.bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuProgress
+        val action = when (viewModel.getMode()) {
+          SHOWS -> R.id.actionNavigateDiscoverFragment
+          MOVIES -> R.id.actionNavigateProgressMoviesFragment
+          else -> throw IllegalStateException()
+        }
+        findNavControl()?.navigate(action)
       }
     }
   }
@@ -458,9 +522,12 @@ class MainActivity :
           R.id.searchFragment -> return@run
           R.id.showDetailsFragment, R.id.movieDetailsFragment -> navigateUp()
         }
-        if (currentDestination?.id != R.id.discoverFragment) {
-          binding.bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuDiscover
+        val action = when (viewModel.getMode()) {
+          SHOWS -> R.id.actionNavigateDiscoverFragment
+          MOVIES -> R.id.actionNavigateDiscoverMoviesFragment
+          else -> R.id.actionNavigateDiscoverFragment
         }
+        navigate(action)
         when (currentDestination?.id) {
           R.id.discoverFragment -> navigate(R.id.actionDiscoverFragmentToSearchFragment)
           R.id.discoverMoviesFragment -> navigate(R.id.actionDiscoverMoviesFragmentToSearchFragment)
@@ -480,26 +547,21 @@ class MainActivity :
       .setView(WhatsNewView(this))
       .setCancelable(false)
       .setPositiveButton(R.string.textClose) { _, _ -> }
-      .setNeutralButton("Twitter") { _, _ -> openWebUrl(Config.TWITTER_URL) }
       .show()
   }
-
-  private fun getMenuDiscoverAction() =
-    when (viewModel.getMode()) {
-      SHOWS -> R.id.actionNavigateDiscoverFragment
-      MOVIES -> R.id.actionNavigateDiscoverMoviesFragment
-    }
 
   private fun getMenuCollectionAction() =
     when (viewModel.getMode()) {
       SHOWS -> R.id.actionNavigateFollowedShowsFragment
       MOVIES -> R.id.actionNavigateFollowedMoviesFragment
+      else -> throw IllegalStateException()
     }
 
-  private fun getMenuProgressAction(): Int =
+  private fun getMenuProgressAction() =
     when (viewModel.getMode()) {
       SHOWS -> R.id.actionNavigateProgressFragment
       MOVIES -> R.id.actionNavigateProgressMoviesFragment
+      else -> throw IllegalStateException()
     }
 
   private fun handleDeepLink(intent: Intent?) {

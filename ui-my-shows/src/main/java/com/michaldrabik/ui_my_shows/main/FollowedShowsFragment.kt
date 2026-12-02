@@ -297,7 +297,7 @@ class FollowedShowsFragment :
 
   private fun render(uiState: FollowedShowsUiState) {
     uiState.isSyncing?.let {
-      binding.followedShowsSearchView.setTraktProgress(it)
+      binding.followedShowsSearchView.setTraktProgress(it, syncLabel = uiState.syncLabel)
       binding.followedShowsSearchView.isEnabled = !it
     }
   }
@@ -311,7 +311,6 @@ class FollowedShowsFragment :
         resetTranslations()
         requireView().postDelayed(
           {
-            if (view == null) return@postDelayed
             childFragmentManager.fragments.forEach { (it as? OnScrollResetListener)?.onScrollReset() }
           },
           225L,

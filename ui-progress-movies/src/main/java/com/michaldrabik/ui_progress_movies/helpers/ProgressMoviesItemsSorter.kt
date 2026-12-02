@@ -1,6 +1,5 @@
 package com.michaldrabik.ui_progress_movies.helpers
 
-import com.michaldrabik.common.extensions.randomOrderComparator
 import com.michaldrabik.ui_model.SortOrder
 import com.michaldrabik.ui_model.SortOrder.DATE_ADDED
 import com.michaldrabik.ui_model.SortOrder.NAME
@@ -13,6 +12,7 @@ import com.michaldrabik.ui_model.SortType
 import com.michaldrabik.ui_model.SortType.ASCENDING
 import com.michaldrabik.ui_model.SortType.DESCENDING
 import com.michaldrabik.ui_progress_movies.progress.recycler.ProgressMovieListItem
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,7 +51,7 @@ class ProgressMoviesItemsSorter @Inject constructor() {
           .thenBy { it.movie.year }
       }
       RANDOM -> {
-        randomOrderComparator<ProgressMovieListItem.MovieItem>()
+        compareBy { UUID.randomUUID() }
       }
       else -> {
         throw IllegalStateException("Invalid sort order")
@@ -82,7 +82,7 @@ class ProgressMoviesItemsSorter @Inject constructor() {
           .thenByDescending { it.movie.year }
       }
       RANDOM -> {
-        randomOrderComparator<ProgressMovieListItem.MovieItem>()
+        compareBy { UUID.randomUUID() }
       }
       else -> {
         throw IllegalStateException("Invalid sort order")

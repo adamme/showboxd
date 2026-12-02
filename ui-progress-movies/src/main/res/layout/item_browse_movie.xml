@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:background="?attr/selectableItemBackground"
+  android:clipChildren="false"
+  android:clipToPadding="false"
+  android:paddingHorizontal="12dp"
+  android:paddingVertical="7dp"
+  >
+
+  <ImageView
+    android:id="@+id/browseItemPoster"
+    android:layout_width="80dp"
+    android:layout_height="120dp"
+    android:background="@drawable/bg_media_view_elevation"
+    android:elevation="@dimen/elevationSmall"
+    android:scaleType="centerCrop"
+    app:layout_constraintBottom_toBottomOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toTopOf="parent"
+    />
+
+  <ImageView
+    android:id="@+id/browseItemPinBadge"
+    android:layout_width="18dp"
+    android:layout_height="18dp"
+    android:layout_margin="4dp"
+    android:background="@drawable/bg_pin_badge"
+    android:contentDescription="Pinned"
+    android:elevation="6dp"
+    android:padding="3.5dp"
+    android:src="@drawable/ic_thumbtack"
+    android:visibility="gone"
+    app:layout_constraintEnd_toEndOf="@id/browseItemPoster"
+    app:layout_constraintTop_toTopOf="@id/browseItemPoster"
+    app:tint="#F3F4F6"
+    tools:visibility="visible"
+    />
+
+  <TextView
+    android:id="@+id/browseItemTitle"
+    style="@style/CollectionItem.Title"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/spaceMedium"
+    android:maxLines="2"
+    android:textColor="#FFFFFF"
+    app:layout_constraintBottom_toTopOf="@id/browseItemDate"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toEndOf="@id/browseItemPoster"
+    app:layout_constraintTop_toTopOf="parent"
+    app:layout_constraintVertical_chainStyle="packed"
+    tools:text="Dune: Part Two"
+    />
+
+  <TextView
+    android:id="@+id/browseItemDate"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/spaceMedium"
+    android:layout_marginTop="2dp"
+    android:ellipsize="end"
+    android:maxLines="1"
+    android:textColor="#9CA3AF"
+    android:textSize="12sp"
+    app:layout_constraintBottom_toTopOf="@id/browseItemDescription"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toEndOf="@id/browseItemPoster"
+    app:layout_constraintTop_toBottomOf="@id/browseItemTitle"
+    tools:text="2024"
+    />
+
+  <TextView
+    android:id="@+id/browseItemDescription"
+    style="@style/CollectionItem.Description"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/spaceMedium"
+    android:layout_marginTop="3dp"
+    android:maxLines="2"
+    app:layout_constraintBottom_toTopOf="@id/browseItemPillsRow"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toEndOf="@id/browseItemPoster"
+    app:layout_constraintTop_toBottomOf="@id/browseItemDate"
+    tools:text="Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family."
+    />
+
+  <LinearLayout
+    android:id="@+id/browseItemPillsRow"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/spaceMedium"
+    android:layout_marginTop="6dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    app:layout_constraintBottom_toBottomOf="parent"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toEndOf="@id/browseItemPoster"
+    app:layout_constraintTop_toBottomOf="@id/browseItemDescription"
+    >
+
+    <TextView
+      android:id="@+id/browseItemStatusPill"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="6dp"
+      android:paddingHorizontal="8dp"
+      android:paddingVertical="2dp"
+      android:textSize="11sp"
+      android:textStyle="bold"
+      tools:background="@drawable/bg_pill_green"
+      tools:text="New release"
+      />
+
+    <TextView
+      android:id="@+id/browseItemPriorityPill"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="8dp"
+      android:background="@drawable/bg_prio_high"
+      android:paddingHorizontal="8dp"
+      android:paddingVertical="2dp"
+      android:textColor="#DDD6FE"
+      android:textSize="11sp"
+      android:textStyle="bold"
+      tools:text="High"
+      />
+
+    <ImageView
+      android:id="@+id/browseItemPopcorn"
+      android:layout_width="13dp"
+      android:layout_height="13dp"
+      android:layout_marginEnd="3dp"
+      android:src="@drawable/ic_popcorn_gray"
+      />
+
+    <TextView
+      android:id="@+id/browseItemScore"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="8dp"
+      android:textColor="#8E8E93"
+      android:textSize="12sp"
+      tools:text="94%"
+      />
+
+    <TextView
+      android:id="@+id/browseItemNetflix"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="Netflix"
+      android:textColor="#8E8E93"
+      android:textSize="12sp"
+      android:visibility="gone"
+      tools:visibility="visible"
+      />
+
+  </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

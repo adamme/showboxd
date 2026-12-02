@@ -124,10 +124,7 @@
     <TextView
       android:id="@+id/settingsThemeTitle"
       style="@style/Settings.Title"
-      android:drawablePadding="@dimen/spaceSmall"
       android:text="@string/textSettingsThemeTitle"
-      app:drawableStartCompat="@drawable/ic_crown_small"
-      app:drawableTint="?android:attr/textColorPrimary"
       app:layout_constraintBottom_toTopOf="@id/settingsThemeDescription"
       app:layout_constraintStart_toStartOf="parent"
       app:layout_constraintTop_toTopOf="parent"
@@ -231,7 +228,7 @@
   <androidx.constraintlayout.widget.ConstraintLayout
     android:id="@+id/settingsMoviesEnabled"
     style="@style/Settings.ItemLayout"
-    app:layout_constraintBottom_toTopOf="@id/settingsStreamingsEnabled"
+    app:layout_constraintBottom_toTopOf="@id/settingsIncludeSpecials"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
     app:layout_constraintTop_toBottomOf="@id/settingsTabletColumns"
@@ -275,58 +272,12 @@
   </androidx.constraintlayout.widget.ConstraintLayout>
 
   <androidx.constraintlayout.widget.ConstraintLayout
-    android:id="@+id/settingsStreamingsEnabled"
-    style="@style/Settings.ItemLayout"
-    app:layout_constraintBottom_toTopOf="@+id/settingsIncludeSpecials"
-    app:layout_constraintEnd_toEndOf="parent"
-    app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@+id/settingsMoviesEnabled"
-    >
-
-    <TextView
-      android:id="@+id/settingsStreamingsEnabledTitle"
-      style="@style/Settings.Title"
-      android:text="@string/textSettingsStreamingServicesTitle"
-      app:layout_constraintBottom_toTopOf="@id/settingsStreamingsEnabledDescription"
-      app:layout_constraintStart_toStartOf="parent"
-      app:layout_constraintTop_toTopOf="parent"
-      app:layout_constraintVertical_chainStyle="packed"
-      />
-
-    <TextView
-      android:id="@+id/settingsStreamingsEnabledDescription"
-      style="@style/Settings.Summary"
-      android:layout_marginEnd="@dimen/spaceNormal"
-      android:text="@string/textSettingsStreamingServicesMessage"
-      app:layout_constrainedWidth="true"
-      app:layout_constraintBottom_toBottomOf="parent"
-      app:layout_constraintEnd_toStartOf="@id/settingsStreamingsEnabledSwitch"
-      app:layout_constraintHorizontal_bias="0"
-      app:layout_constraintStart_toStartOf="parent"
-      app:layout_constraintTop_toBottomOf="@id/settingsStreamingsEnabledTitle"
-      />
-
-    <com.google.android.material.switchmaterial.SwitchMaterial
-      android:id="@+id/settingsStreamingsEnabledSwitch"
-      android:layout_width="wrap_content"
-      android:layout_height="0dp"
-      android:background="@null"
-      android:checked="true"
-      android:clickable="false"
-      app:layout_constraintBottom_toBottomOf="@id/settingsStreamingsEnabled"
-      app:layout_constraintEnd_toEndOf="parent"
-      app:layout_constraintTop_toTopOf="@id/settingsStreamingsEnabled"
-      />
-
-  </androidx.constraintlayout.widget.ConstraintLayout>
-
-  <androidx.constraintlayout.widget.ConstraintLayout
     android:id="@+id/settingsIncludeSpecials"
     style="@style/Settings.ItemLayout"
     app:layout_constraintBottom_toTopOf="@id/settingsSeparator1"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/settingsStreamingsEnabled"
+    app:layout_constraintTop_toBottomOf="@id/settingsMoviesEnabled"
     >
 
     <TextView

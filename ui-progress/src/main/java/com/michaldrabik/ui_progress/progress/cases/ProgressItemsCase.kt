@@ -12,6 +12,7 @@ import com.michaldrabik.repository.RatingsRepository
 import com.michaldrabik.repository.TranslationsRepository
 import com.michaldrabik.repository.images.ShowImagesProvider
 import com.michaldrabik.repository.mappers.Mappers
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.repository.shows.ShowsRepository
 import com.michaldrabik.ui_base.dates.DateFormatProvider
@@ -49,6 +50,7 @@ class ProgressItemsCase @Inject constructor(
   private val imagesProvider: ShowImagesProvider,
   private val dateFormatProvider: DateFormatProvider,
   private val sorter: ProgressItemsSorter,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
   suspend fun loadItems(
@@ -103,6 +105,8 @@ class ProgressItemsCase @Inject constructor(
         .filter { if (isUpcomingEnabled) true else !it.isUpcoming }
         .filter { it.episode?.firstAired != null }
 
+      val seasonSummaries = scrobSyncRepository.loadShowSeasonRatingsSummary(validItems.map { it.show.traktId })
+
       val filledItems = validItems
         .map {
           async {
@@ -110,6 +114,17 @@ class ProgressItemsCase @Inject constructor(
             val rating = ratingsRepository.shows.loadRatings(listOf(it.show))
             val isPinned = pinnedItemsRepository.isItemPinned(it.show)
             val isOnHold = onHoldItemsRepository.isOnHold(it.show)
+            val summaryObj = seasonSummaries[it.show.traktId]
+            val summaryText = summaryObj?.let { s ->
+              if (s.seasonRatings.isEmpty()) {
+                null
+              } else {
+                buildString {
+                  append(s.seasonRatings.entries.joinToString(" · ") { (sn, st) -> "S$sn ★$st" })
+                  s.seriesAverageStars?.let { avg -> append(" · Series ★$avg") }
+                }
+              }
+            }
 
             var translations: TranslationsBundle? = null
             if (language != Config.DEFAULT_LANGUAGE) {
@@ -148,6 +163,7 @@ class ProgressItemsCase @Inject constructor(
               userRating = rating.firstOrNull()?.rating,
               watchedCount = watched,
               totalCount = total,
+              seasonRatingsSummary = summaryText,
             )
           }
         }.awaitAll()

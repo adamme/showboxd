@@ -42,11 +42,17 @@ android {
 dependencies {
   implementation project(':common')
   implementation project(':data-local')
+  implementation project(':data-remote')
   implementation project(':ui-base')
   implementation project(':repository')
   implementation project(':ui-model')
   implementation project(':ui-navigation')
 
+  implementation libs.glide
+  implementation libs.android.material
+  implementation libs.android.recycler
+  implementation libs.android.swiperefresh
+  implementation libs.android.work
   implementation libs.hilt.android
   ksp libs.hilt.compiler
 

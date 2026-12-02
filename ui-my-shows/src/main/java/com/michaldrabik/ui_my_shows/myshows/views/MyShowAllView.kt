@@ -79,12 +79,30 @@ class MyShowAllView : ShowView<MyShowsItem> {
           String.format("%s", item.show.network)
         }
 
-      collectionShowNetwork.visibleIf(item.show.network.isNotBlank())
+      val networkBase = item.show.network
+      val seasonExtra = item.seasonRatingsSummary?.takeIf { it.isNotBlank() }
+      val avgExtra = item.seriesAverageStars?.let {
+        "Series ★${String.format(ENGLISH, "%.1f", it)}"
+      }
+      val combinedSubtitle = listOfNotNull(
+        networkBase.takeIf { it.isNotBlank() },
+        seasonExtra,
+        if (seasonExtra == null) avgExtra else null,
+      ).joinToString(" · ")
+      collectionShowNetwork.text = combinedSubtitle
+      collectionShowNetwork.visibleIf(combinedSubtitle.isNotBlank())
 
-      item.userRating?.let {
+      val displayRatingText = when {
+        item.userRating != null ->
+          com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet.formatStars(item.userRating)
+        item.seriesAverageStars != null ->
+          String.format(ENGLISH, "%.1f ★", item.seriesAverageStars)
+        else -> null
+      }
+      displayRatingText?.let {
         collectionShowUserStarIcon.visible()
         collectionShowUserRating.visible()
-        collectionShowUserRating.text = String.format(ENGLISH, "%d", it)
+        collectionShowUserRating.text = it
       }
     }
     loadImage(item)

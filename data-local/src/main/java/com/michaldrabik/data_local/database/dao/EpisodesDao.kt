@@ -40,13 +40,13 @@ interface EpisodesDao : EpisodesLocalDataSource {
   @Query("SELECT * FROM episodes WHERE id_trakt IN(:episodesIds)")
   override suspend fun getAll(episodesIds: List<Long>): List<Episode>
 
-  @Query("SELECT * FROM episodes WHERE id_season = :seasonTraktId")
+  @Query("SELECT * FROM episodes WHERE id_season = :seasonTraktId ORDER BY episode_number ASC")
   override suspend fun getAllForSeason(seasonTraktId: Long): List<Episode>
 
-  @Query("SELECT * FROM episodes WHERE id_show_trakt = :showTraktId")
+  @Query("SELECT * FROM episodes WHERE id_show_trakt = :showTraktId ORDER BY season_number ASC, episode_number ASC")
   override suspend fun getAllByShowId(showTraktId: Long): List<Episode>
 
-  @Query("SELECT * FROM episodes WHERE id_show_trakt = :showTraktId AND season_number = :seasonNumber")
+  @Query("SELECT * FROM episodes WHERE id_show_trakt = :showTraktId AND season_number = :seasonNumber ORDER BY episode_number ASC")
   override suspend fun getAllByShowId(
     showTraktId: Long,
     seasonNumber: Int,
@@ -63,7 +63,7 @@ interface EpisodesDao : EpisodesLocalDataSource {
   }
 
   @Transaction
-  @Query("SELECT * FROM episodes WHERE id_show_trakt IN (:showTraktIds)")
+  @Query("SELECT * FROM episodes WHERE id_show_trakt IN (:showTraktIds) ORDER BY season_number ASC, episode_number ASC")
   override suspend fun getAllByShowsIdsChunk(showTraktIds: List<Long>): List<Episode>
 
   @Query(

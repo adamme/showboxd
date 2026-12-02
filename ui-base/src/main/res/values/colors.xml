@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="colorBackground">#131313</color>
+  <color name="colorBackground">#F4F6F9</color>
 
-  <color name="colorPrimary">#222327</color>
-  <color name="colorPrimaryDark">#121212</color>
-  <color name="colorAccent">#F44336</color>
-  <color name="colorError">#F44336</color>
+  <color name="colorPrimary">#FFFFFF</color>
+  <color name="colorPrimaryDark">#E5E9F0</color>
+  <color name="colorAccent">#4B6383</color>
+  <color name="colorError">#D93025</color>
 
   <color name="colorTransparent">#00000000</color>
   <color name="colorBlack">#000000</color>
@@ -13,9 +13,9 @@
   <color name="colorBlackTranslucentMedium">#66000000</color>
   <color name="colorBlackTranslucentLight">#40000000</color>
   <color name="colorWhite">#FFFFFF</color>
-  <color name="colorGrayLight">#AAAAAA</color>
+  <color name="colorGrayLight">#70767C</color>
   <color name="colorGray">#636363</color>
-  <color name="colorGrayDark">#303030</color>
+  <color name="colorGrayDark">#DCE2EA</color>
 
   <color name="colorBlue">#17283A</color>
   <color name="colorBlueLight">#70767C</color>
@@ -25,4 +25,56 @@
   <color name="colorNotificationLight">#4B6383</color>
 
   <color name="colorTwitterBlue">#1DA1F2</color>
+
+  <!-- Showboxd Day/Night Semantic Palette (Light Mode) -->
+  <color name="showboxd_chip_checked_bg">#464A57</color>
+  <color name="showboxd_chip_checked_stroke">#373B47</color>
+  <color name="showboxd_chip_checked_text">#FFFFFF</color>
+  <color name="showboxd_chip_unchecked_bg">#E8ECF2</color>
+  <color name="showboxd_chip_unchecked_stroke">#CBD5E1</color>
+  <color name="showboxd_chip_unchecked_text">#475569</color>
+
+  <color name="showboxd_prio_high_bg_checked">#228B5CF6</color>
+  <color name="showboxd_prio_high_stroke_checked">#8B5CF6</color>
+  <color name="showboxd_prio_high_text_checked">#5B21B6</color>
+  <color name="showboxd_prio_med_bg_checked">#28F59E0B</color>
+  <color name="showboxd_prio_med_stroke_checked">#D97706</color>
+  <color name="showboxd_prio_med_text_checked">#B45309</color>
+  <color name="showboxd_prio_low_bg_checked">#2264748B</color>
+  <color name="showboxd_prio_low_stroke_checked">#64748B</color>
+  <color name="showboxd_prio_low_text_checked">#334155</color>
+  <color name="showboxd_prio_unchecked_stroke">#CBD5E1</color>
+  <color name="showboxd_prio_unchecked_text">#64748B</color>
+
+  <color name="showboxd_stage_theaters_text">#1D4ED8</color>
+  <color name="showboxd_stage_new_release_text">#15803D</color>
+  <color name="showboxd_stage_coming_soon_text">#475569</color>
+
+  <color name="showboxd_diary_month_bg">#E5EAF1</color>
+  <color name="showboxd_diary_month_line">#CBD5E1</color>
+  <color name="showboxd_diary_month_text">#475569</color>
+  <color name="showboxd_diary_day_bg">#EEF2F7</color>
+  <color name="showboxd_diary_day_stroke">#CBD5E1</color>
+  <color name="showboxd_diary_day_text">#475569</color>
+  <color name="showboxd_diary_poster_bg">#E2E8F0</color>
+  <color name="showboxd_diary_poster_stroke">#CBD5E1</color>
+  <color name="showboxd_diary_title">#17283A</color>
+  <color name="showboxd_diary_year">#64748B</color>
+  <color name="showboxd_diary_unrated">#94A3B8</color>
+  <color name="showboxd_diary_divider">#E2E8F0</color>
+
+  <color name="showboxd_stars_green">#00B844</color>
+  <color name="showboxd_stars_inactive">#CBD5E1</color>
+  <color name="showboxd_heart_filled">#E0637E</color>
+  <color name="showboxd_heart_empty">#94A3B8</color>
+
+  <color name="showboxd_surface_subtle">#E8ECF2</color>
+  <color name="showboxd_surface_card">#FFFFFF</color>
+  <color name="showboxd_surface_stroke">#CBD5E1</color>
+  <color name="showboxd_input_bg">#FFFFFF</color>
+  <color name="showboxd_input_stroke">#CBD5E1</color>
+  <color name="showboxd_input_stroke_focused">#64748B</color>
+  <color name="showboxd_pin_unchecked_fg">#475569</color>
+  <color name="showboxd_pin_unchecked_bg">#E8ECF2</color>
+  <color name="showboxd_pin_unchecked_stroke">#CBD5E1</color>
 </resources>

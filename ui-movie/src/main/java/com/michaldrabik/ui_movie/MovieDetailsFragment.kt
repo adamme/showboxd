@@ -1,7 +1,6 @@
 package com.michaldrabik.ui_movie
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import android.os.Bundle
@@ -31,7 +30,6 @@ import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.WidgetsProvider
 import com.michaldrabik.ui_base.common.sheets.date_selection.DateSelectionBottomSheet
 import com.michaldrabik.ui_base.common.sheets.date_selection.DateSelectionBottomSheet.Result
-import com.michaldrabik.ui_base.common.sheets.links.LinksBottomSheet
 import com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
 import com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet.Options.Operation
 import com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet.Options.Type
@@ -49,7 +47,6 @@ import com.michaldrabik.ui_base.utilities.extensions.launchAndRepeatStarted
 import com.michaldrabik.ui_base.utilities.extensions.navigateToSafe
 import com.michaldrabik.ui_base.utilities.extensions.onClick
 import com.michaldrabik.ui_base.utilities.extensions.onLongClick
-import com.michaldrabik.ui_base.utilities.extensions.openWebUrl
 import com.michaldrabik.ui_base.utilities.extensions.requireLong
 import com.michaldrabik.ui_base.utilities.extensions.requireParcelable
 import com.michaldrabik.ui_base.utilities.extensions.screenHeight
@@ -60,7 +57,6 @@ import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_base.utilities.extensions.withFailListener
 import com.michaldrabik.ui_base.utilities.extensions.withSuccessListener
 import com.michaldrabik.ui_base.utilities.viewBinding
-import com.michaldrabik.ui_comments.fragment.CommentsFragment
 import com.michaldrabik.ui_model.Genre
 import com.michaldrabik.ui_model.IdTrakt
 import com.michaldrabik.ui_model.Image
@@ -155,7 +151,7 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
         onAddWatchLaterClickListener = { viewModel.addToWatchlist() }
         onRemoveClickListener = { viewModel.removeFromMyMovies() }
       }
-      movieDetailsManageListsLabel.onClick { openListsDialog() }
+      movieDetailsManageListsLabel.gone()
       movieDetailsHideLabel.onClick { viewModel.addToHidden() }
       movieDetailsTitle.onClick {
         requireContext().copyToClipboard(movieDetailsTitle.text.toString())
@@ -182,6 +178,8 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
     }
   }
 
+  private var isSyncingPriorityChips = false
+
   private fun render(uiState: MovieDetailsUiState) {
     uiState.run {
       with(binding) {
@@ -189,29 +187,6 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
           renderTitleDescription(movie, translation, followedState, spoilers)
           renderExtraInfo(movie, meta)
           movieDetailsStatus.text = getString(movie.status.displayName)
-          movieDetailsActions.trailerChip.run {
-            isEnabled = movie.trailer.isNotBlank()
-            alpha = if (isEnabled) 1.0F else 0.35F
-            onClick {
-              openWebUrl(movie.trailer) ?: showSnack(MessageEvent.Info(R.string.errorCouldNotFindApp))
-            }
-          }
-          movieDetailsActions.linksChip.run {
-            onClick {
-              val args = LinksBottomSheet.createBundle(movie)
-              navigateToSafe(R.id.actionMovieDetailsFragmentToLinks, args)
-            }
-          }
-          movieDetailsActions.commentsChip.onClick {
-            val bundle = CommentsFragment.createBundle(movie)
-            navigateToSafe(R.id.actionMovieDetailsFragmentToComments, bundle)
-          }
-          movieDetailsActions.shareChip.run {
-            isEnabled = movie.ids.imdb.id
-              .isNotBlank()
-            alpha = if (isEnabled) 1.0F else 0.35F
-            onClick { openShareSheet(movie) }
-          }
           movieDetailsAddButton.isEnabled = true
         }
         movieLoading?.let {
@@ -232,16 +207,8 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
           }
         }
         image?.let { renderImage(it) }
-        listsCount?.let {
-          val text =
-            if (it > 0) {
-              getString(R.string.textMovieManageListsCount, it)
-            } else {
-              getString(R.string.textMovieManageLists)
-            }
-          movieDetailsManageListsLabel.text = text
-        }
-        ratingState?.let { renderRating(it) }
+        ratingState?.let { renderRating(it, isHearted) }
+        watchPriority?.let { renderWatchPriority(it) }
       }
     }
   }
@@ -328,20 +295,55 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
     binding.movieDetailsExtraInfo.text = extraInfoText
   }
 
-  private fun renderRating(rating: RatingState) {
+  private fun renderRating(
+    rating: RatingState,
+    isHearted: Boolean = false,
+  ) {
     with(binding.movieDetailsActions.rateChip) {
       isEnabled = rating.rateLoading == false
       alpha = if (isEnabled) 1.0F else 0.35F
 
+      val heartSuffix = if (isHearted) "  ♥" else ""
       text = if (rating.hasRating()) {
-        "${rating.userRating?.rating} / 10"
+        val starsStr = com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
+          .formatStars(rating.userRating?.rating ?: 0)
+        "Rated $starsStr$heartSuffix"
       } else {
-        getString(R.string.textMovieRate)
+        "${getString(R.string.textMovieRate)}$heartSuffix"
       }
 
       onClick {
         openRateDialog()
       }
+    }
+  }
+
+  private fun renderWatchPriority(priority: com.michaldrabik.data_remote.scrob.model.MoviePriority) {
+    val actions = binding.movieDetailsActions
+    isSyncingPriorityChips = true
+    when (priority) {
+      com.michaldrabik.data_remote.scrob.model.MoviePriority.HIGH -> {
+        if (!actions.chipDetailsPrioHigh.isChecked) actions.chipDetailsPrioHigh.isChecked = true
+      }
+      com.michaldrabik.data_remote.scrob.model.MoviePriority.MEDIUM -> {
+        if (!actions.chipDetailsPrioMedium.isChecked) actions.chipDetailsPrioMedium.isChecked = true
+      }
+      com.michaldrabik.data_remote.scrob.model.MoviePriority.LOW -> {
+        if (!actions.chipDetailsPrioLow.isChecked) actions.chipDetailsPrioLow.isChecked = true
+      }
+      else -> actions.detailsPriorityChips.clearCheck()
+    }
+    isSyncingPriorityChips = false
+
+    actions.detailsPriorityChips.setOnCheckedStateChangeListener { _, checkedIds ->
+      if (isSyncingPriorityChips) return@setOnCheckedStateChangeListener
+      val chosen = when (checkedIds.firstOrNull()) {
+        R.id.chipDetailsPrioHigh -> com.michaldrabik.data_remote.scrob.model.MoviePriority.HIGH
+        R.id.chipDetailsPrioMedium -> com.michaldrabik.data_remote.scrob.model.MoviePriority.MEDIUM
+        R.id.chipDetailsPrioLow -> com.michaldrabik.data_remote.scrob.model.MoviePriority.LOW
+        else -> com.michaldrabik.data_remote.scrob.model.MoviePriority.UNPRIORITIZED
+      }
+      viewModel.setWatchPriority(chosen)
     }
   }
 
@@ -419,22 +421,6 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
     navigateToSafe(R.id.actionMovieDetailsFragmentToDateSelection, options)
   }
 
-  private fun openShareSheet(movie: Movie) {
-    val intent = Intent().apply {
-      val text = "${movie.title}:" +
-        "\n" +
-        "https://www.imdb.com/title/${movie.ids.imdb.id}" +
-        "\n" +
-        "https://trakt.tv/movies/${movie.ids.slug.id}"
-      action = Intent.ACTION_SEND
-      putExtra(Intent.EXTRA_TEXT, text)
-      type = "text/plain"
-    }
-
-    val shareIntent = Intent.createChooser(intent, "Share ${movie.title}")
-    startActivity(shareIntent)
-  }
-
   private fun openRateDialog() {
     setFragmentResultListener(NavigationArgs.REQUEST_RATING) { _, bundle ->
       when (bundle.getParcelable<Operation>(NavigationArgs.RESULT)) {
@@ -455,25 +441,6 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
       ARG_TYPE to Mode.MOVIES.type,
     )
     navigateToSafe(R.id.actionMovieDetailsFragmentToManageLists, bundle)
-  }
-
-  fun showStreamingsView(animate: Boolean) {
-    with(binding) {
-      if (!animate) {
-        movieDetailsStreamingsFragment.visible()
-        return
-      }
-      val animation = ConstraintSet().apply {
-        clone(movieDetailsMainContent)
-        setVisibility(movieDetailsStreamingsFragment.id, View.VISIBLE)
-      }
-      val transition = AutoTransition().apply {
-        interpolator = DecelerateInterpolator(1.5F)
-        duration = 200
-      }
-      TransitionManager.beginDelayedTransition(movieDetailsMainContent, transition)
-      animation.applyTo(movieDetailsMainContent)
-    }
   }
 
   fun showCollectionsView(animate: Boolean) {

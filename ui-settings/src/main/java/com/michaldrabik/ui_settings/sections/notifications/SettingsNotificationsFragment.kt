@@ -2,10 +2,12 @@ package com.michaldrabik.ui_settings.sections.notifications
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
 import android.provider.Settings.EXTRA_APP_PACKAGE
+import android.text.format.DateFormat
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.content.ContextCompat
@@ -23,6 +25,9 @@ import com.michaldrabik.ui_settings.databinding.FragmentSettingsNotificationsBin
 import com.michaldrabik.ui_settings.sections.notifications.SettingsNotificationsUiEvent.RequestNotificationsPermission
 import com.michaldrabik.ui_settings.sections.notifications.views.NotificationsRationaleView
 import dagger.hilt.android.AndroidEntryPoint
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @SuppressLint("InlinedApi")
 @AndroidEntryPoint
@@ -72,6 +77,7 @@ class SettingsNotificationsFragment :
       settings?.let {
         renderSettings(it)
       }
+      renderMovieReleasePrefs(this)
     }
   }
 
@@ -83,6 +89,72 @@ class SettingsNotificationsFragment :
         settingsWhenToNotify.onClick { showWhenToNotifyDialog(settings) }
       }
     }
+  }
+
+  private fun renderMovieReleasePrefs(uiState: SettingsNotificationsUiState) {
+    with(binding) {
+      val categoryLabel = when {
+        uiState.notifyMovieTheaters && uiState.notifyMovieVodStreaming -> "Theaters, VOD / Streaming"
+        uiState.notifyMovieTheaters -> "Theaters"
+        uiState.notifyMovieVodStreaming -> "VOD / Streaming"
+        else -> "Off"
+      }
+      settingsMovieReleaseCategoriesValue.text = categoryLabel
+      settingsMovieReleaseCategories.onClick {
+        showMovieReleaseCategoriesDialog(
+          theaters = uiState.notifyMovieTheaters,
+          vodStreaming = uiState.notifyMovieVodStreaming,
+        )
+      }
+
+      val localTime = LocalTime.of(uiState.movieReleaseNotifyHour, uiState.movieReleaseNotifyMinute)
+      val is24Hour = DateFormat.is24HourFormat(requireContext())
+      val formatter = DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", Locale.getDefault())
+      settingsMovieReleaseTimeValue.text = localTime.format(formatter)
+      settingsMovieReleaseTime.onClick {
+        showMovieReleaseTimeDialog(
+          hour = uiState.movieReleaseNotifyHour,
+          minute = uiState.movieReleaseNotifyMinute,
+        )
+      }
+    }
+  }
+
+  private fun showMovieReleaseCategoriesDialog(
+    theaters: Boolean,
+    vodStreaming: Boolean,
+  ) {
+    val labels = arrayOf("Theaters", "VOD / Streaming")
+    val checked = booleanArrayOf(theaters, vodStreaming)
+    MaterialAlertDialogBuilder(requireContext(), R.style.AlertDialog)
+      .setBackground(ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog))
+      .setTitle("Movie Release Categories")
+      .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+        checked[which] = isChecked
+      }
+      .setPositiveButton("Save") { _, _ ->
+        viewModel.setMovieReleaseCategories(
+          theaters = checked[0],
+          vodStreaming = checked[1],
+        )
+      }
+      .setNegativeButton(R.string.textCancel, null)
+      .show()
+  }
+
+  private fun showMovieReleaseTimeDialog(
+    hour: Int,
+    minute: Int,
+  ) {
+    TimePickerDialog(
+      requireContext(),
+      { _, selectedHour, selectedMinute ->
+        viewModel.setMovieReleaseTime(selectedHour, selectedMinute)
+      },
+      hour,
+      minute,
+      DateFormat.is24HourFormat(requireContext()),
+    ).show()
   }
 
   private fun handleEvent(event: Event<*>) {

@@ -10,6 +10,7 @@ import com.michaldrabik.data_local.utilities.TransactionsProvider
 import com.michaldrabik.data_remote.trakt.AuthorizedTraktRemoteDataSource
 import com.michaldrabik.repository.ListsRepository
 import com.michaldrabik.repository.UserTraktManager
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_lists.details.recycler.ListDetailsItem
 import com.michaldrabik.ui_model.CustomList
@@ -26,6 +27,7 @@ class ListDetailsMainCase @Inject constructor(
   private val listsRepository: ListsRepository,
   private val settingsRepository: SettingsRepository,
   private val userTraktManager: UserTraktManager,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
   suspend fun loadDetails(id: Long) =
@@ -64,7 +66,7 @@ class ListDetailsMainCase @Inject constructor(
     val list = listsRepository.loadById(listId)
     val listIdTrakt = list.idTrakt
 
-    if (isQuickRemove && isAuthorized && removeFromTrakt && listIdTrakt != null) {
+    if (isQuickRemove && isAuthorized && removeFromTrakt && listIdTrakt != null && listIdTrakt > 0L) {
       userTraktManager.checkAuthorization()
       try {
         remoteSource.deleteList(listIdTrakt)
@@ -76,11 +78,12 @@ class ListDetailsMainCase @Inject constructor(
       }
     }
 
+    scrobSyncRepository.deleteScrobCustomList(list)
     listsRepository.deleteList(listId)
   }
 
   suspend fun isQuickRemoveEnabled(list: CustomList) =
     withContext(dispatchers.IO) {
-      list.idTrakt != null && settingsRepository.load().traktQuickRemoveEnabled
+      (list.idTrakt ?: 0L) > 0L && userTraktManager.isAuthorized() && settingsRepository.load().traktQuickRemoveEnabled
     }
 }

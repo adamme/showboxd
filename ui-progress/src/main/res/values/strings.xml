@@ -2,7 +2,7 @@
 <resources>
   <string name="tabCalendar">Calendar</string>
   <string name="tabProgress">Progress</string>
-  <string name="tabHistory">History</string>
+  <string name="tabHistory">Diary</string>
 
   <string name="textCalendarEmpty">There are no new episodes on the way.</string>
   <string name="textRecentsEmpty">There are no recently aired episodes.</string>
@@ -12,7 +12,10 @@
   <string name="textDiscoverShows">Discover Shows</string>
   <string name="textEpisodeInfo">Details</string>
   <string name="textTraktSynchronize">Import from Trakt.tv</string>
-  <string name="textProgressEmpty">Your <b>Progress</b> is currently empty.\n\nVisit <b>Discover</b> tab to add shows or import your Trakt.tv collection.</string>
+  <string name="textScrobSynchronize">Sync from Scrob</string>
+  <string name="textProgressEmpty">Your <b>Progress</b> is currently empty.\n\nVisit <b>Discover</b> tab to add shows.</string>
+  <string name="textProgressEmptyScrob">Your <b>Progress</b> is currently empty.\n\nVisit <b>Discover</b> tab to add shows or sync with your Scrob server.</string>
+  <string name="textProgressEmptyTrakt">Your <b>Progress</b> is currently empty.\n\nVisit <b>Discover</b> tab to add shows or import your Trakt.tv collection.</string>
   <string name="textNewSeason">Season Premiere</string>
   <string name="textPremieres">Premieres</string>
 </resources>

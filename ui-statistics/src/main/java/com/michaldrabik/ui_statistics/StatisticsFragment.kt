@@ -50,6 +50,7 @@ class StatisticsFragment : BaseFragment<StatisticsViewModel>(R.layout.fragment_s
 
   private fun setupView() {
     with(binding) {
+      statisticsToolbar.title = "${getString(R.string.textStatistics)} (${java.time.ZonedDateTime.now().year})"
       statisticsToolbar.setOnClickListener { activity?.onBackPressed() }
       statisticsMostWatchedShows.run {
         onLoadMoreClickListener = { addLimit -> viewModel.loadData(addLimit) }

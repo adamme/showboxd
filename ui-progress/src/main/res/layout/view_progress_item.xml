@@ -236,6 +236,25 @@
       app:trackThickness="4dp"
       />
 
+    <TextView
+      android:id="@+id/progressItemSeasonRatings"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/spaceMedium"
+      android:layout_marginEnd="@dimen/spaceSmall"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="?attr/colorAccent"
+      android:textSize="11sp"
+      android:visibility="gone"
+      app:layout_constraintBottom_toBottomOf="@id/progressItemButtons"
+      app:layout_constraintEnd_toStartOf="@id/progressItemButtons"
+      app:layout_constraintStart_toEndOf="@id/progressItemImage"
+      app:layout_constraintTop_toTopOf="@id/progressItemButtons"
+      tools:text="S1 ★4.5 · S2 ★5.0"
+      tools:visibility="visible"
+      />
+
     <LinearLayout
       android:id="@+id/progressItemButtons"
       android:layout_width="wrap_content"

@@ -7,6 +7,7 @@ import com.michaldrabik.data_remote.trakt.AuthorizedTraktRemoteDataSource
 import com.michaldrabik.repository.ListsRepository
 import com.michaldrabik.repository.UserTraktManager
 import com.michaldrabik.repository.mappers.Mappers
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_base.Logger
 import com.michaldrabik.ui_base.events.EventsManager
@@ -25,6 +26,7 @@ class CreateListCase @Inject constructor(
   private val settingsRepository: SettingsRepository,
   private val userTraktManager: UserTraktManager,
   private val eventsManager: EventsManager,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
   suspend fun createList(
@@ -33,21 +35,24 @@ class CreateListCase @Inject constructor(
   ): CustomList {
     val isAuthorized = userTraktManager.isAuthorized()
     val isQuickSyncEnabled = settingsRepository.load().traktQuickSyncEnabled
+    val scrobResult = scrobSyncRepository.createScrobCustomList(name, description)
     if (isAuthorized && isQuickSyncEnabled) {
       userTraktManager.checkAuthorization()
       val list = remoteSource.postCreateList(name, description).run {
         mappers.customList.fromNetwork(this)
       }
       return listsRepository
-        .createList(name, description, list.idTrakt, list.idSlug)
+        .createList(name, description, scrobResult?.first ?: list.idTrakt, scrobResult?.second ?: list.idSlug)
         .also { eventsManager.sendEvent(TraktListQuickSyncSuccess) }
     }
-    return listsRepository.createList(name, description, null, null)
+    return listsRepository.createList(name, description, scrobResult?.first, scrobResult?.second)
   }
 
   suspend fun updateList(list: CustomList): CustomList {
     val isAuthorized = userTraktManager.isAuthorized()
     val isQuickSyncEnabled = settingsRepository.load().traktQuickSyncEnabled
+    val localItems = listsRepository.loadListItemsForId(list.id)
+    val scrobResult = scrobSyncRepository.updateScrobCustomList(list, localItems)
 
     if (isAuthorized && isQuickSyncEnabled) {
       userTraktManager.checkAuthorization()
@@ -57,7 +62,7 @@ class CreateListCase @Inject constructor(
           mappers.customList.fromNetwork(this)
         }
         listsRepository
-          .updateList(list.id, result.idTrakt, result.idSlug, result.name, result.description)
+          .updateList(list.id, scrobResult?.first ?: result.idTrakt, scrobResult?.second ?: result.idSlug, result.name, result.description)
           .also { eventsManager.sendEvent(TraktQuickSyncSuccess(1)) }
       } catch (error: Throwable) {
         if (ErrorHelper.parse(error) is ResourceNotFoundError) {
@@ -68,7 +73,6 @@ class CreateListCase @Inject constructor(
             .run { mappers.customList.fromNetwork(this) }
           listsRepository.updateList(list.id, result.idTrakt, result.idSlug, result.name, result.description)
 
-          val localItems = listsRepository.loadListItemsForId(list.id)
           if (localItems.isNotEmpty()) {
             val showsIds = localItems.filter { it.type == Mode.SHOWS.type }.map { it.idTrakt }
             val moviesIds = localItems.filter { it.type == Mode.MOVIES.type }.map { it.idTrakt }
@@ -77,7 +81,7 @@ class CreateListCase @Inject constructor(
           }
 
           listsRepository
-            .updateList(list.id, result.idTrakt, result.idSlug, result.name, result.description)
+            .updateList(list.id, scrobResult?.first ?: result.idTrakt, scrobResult?.second ?: result.idSlug, result.name, result.description)
             .also { eventsManager.sendEvent(TraktQuickSyncSuccess(1)) }
         } else {
           Logger.record(error, "CreateListCase::updateList()")
@@ -86,6 +90,6 @@ class CreateListCase @Inject constructor(
       }
     }
 
-    return listsRepository.updateList(list.id, null, null, list.name, list.description)
+    return listsRepository.updateList(list.id, scrobResult?.first, scrobResult?.second, list.name, list.description)
   }
 }

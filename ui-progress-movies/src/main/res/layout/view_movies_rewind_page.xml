@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  >
+
+  <androidx.recyclerview.widget.RecyclerView
+    android:id="@+id/rewindRecycler"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:overScrollMode="never"
+    android:paddingVertical="8dp"
+    />
+
+  <LinearLayout
+    android:id="@+id/rewindEmptyContainer"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="28dp"
+    android:visibility="gone"
+    >
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="No Rewinds yet"
+      android:textColor="?android:attr/textColorPrimary"
+      android:textSize="17sp"
+      android:textStyle="bold"
+      />
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:gravity="center"
+      android:text="Your yearly Rewind builds automatically from movies and completed TV series rated 5.0 ★ and hearted (❤️)."
+      android:textColor="?android:attr/textColorSecondary"
+      android:textSize="13sp"
+      />
+
+  </LinearLayout>
+
+</FrameLayout>

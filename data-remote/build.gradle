@@ -27,10 +27,21 @@ android {
 
   buildTypes.all {
     Properties properties = new Properties()
-    properties.load(project.rootProject.file('local.properties').newDataInputStream())
+    def localPropsFile = project.rootProject.file('local.properties')
+    if (localPropsFile.exists()) {
+      properties.load(localPropsFile.newDataInputStream())
+    }
+    def propOrEmpty = { String key ->
+      def v = properties.getProperty(key, '""')?.trim()
+      if (!v) return '""'
+      if (v.startsWith('"') && v.endsWith('"')) return v
+      return "\"${v}\""
+    }
 
-    buildConfigField("String", "TRAKT_CLIENT_ID", properties.getProperty("traktClientId"))
-    buildConfigField("String", "TMDB_API_KEY", properties.getProperty("tmdbApiKey"))
+    buildConfigField("String", "TRAKT_CLIENT_ID", propOrEmpty("traktClientId"))
+    buildConfigField("String", "TMDB_API_KEY", propOrEmpty("tmdbApiKey"))
+    buildConfigField("String", "OMDB_API_KEY", propOrEmpty("omdbApiKey"))
+    buildConfigField("String", "DEFAULT_SCROB_URL", propOrEmpty("defaultScrobUrl"))
     buildConfigField("String", "VER_NAME", "\"${versions.versionName}\"")
     buildConfigField("int", "VER_CODE", "${versions.versionCode}")
   }

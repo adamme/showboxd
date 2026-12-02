@@ -1,11 +1,13 @@
 package com.michaldrabik.ui_my_shows.main
 
+import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.michaldrabik.ui_base.events.EventsManager
 import com.michaldrabik.ui_base.events.ReloadData
+import com.michaldrabik.ui_base.scrob.ScrobSyncWorker
 import com.michaldrabik.ui_base.trakt.TraktSyncWorker
 import com.michaldrabik.ui_base.utilities.extensions.SUBSCRIBE_STOP_TIMEOUT
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,16 +21,45 @@ import javax.inject.Inject
 @HiltViewModel
 class FollowedShowsViewModel @Inject constructor(
   private val eventsManager: EventsManager,
-  workManager: WorkManager,
+  private val workManager: WorkManager,
 ) : ViewModel() {
 
   private val searchQueryState = MutableStateFlow<String?>(null)
   private val syncingState = MutableStateFlow(false)
+  private val syncLabelState = MutableStateFlow<String?>(null)
+
+  private var isTraktSyncRunning = false
+  private var isScrobSyncRunning = false
+
+  private val traktWorkObserver = Observer<List<WorkInfo>> { work ->
+    isTraktSyncRunning = work.any { it.state == WorkInfo.State.RUNNING }
+    updateSyncState()
+  }
+
+  private val scrobWorkObserver = Observer<List<WorkInfo>> { work ->
+    isScrobSyncRunning = work.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+    updateSyncState()
+  }
 
   init {
-    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever { work ->
-      syncingState.value = work.any { it.state == WorkInfo.State.RUNNING }
+    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever(traktWorkObserver)
+    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observeForever(scrobWorkObserver)
+  }
+
+  private fun updateSyncState() {
+    syncingState.value = isTraktSyncRunning || isScrobSyncRunning
+    syncLabelState.value = when {
+      isScrobSyncRunning && isTraktSyncRunning -> "Scrob & Trakt Sync"
+      isScrobSyncRunning -> "Scrob Sync"
+      isTraktSyncRunning -> "Trakt.tv Sync"
+      else -> null
     }
+  }
+
+  override fun onCleared() {
+    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).removeObserver(traktWorkObserver)
+    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).removeObserver(scrobWorkObserver)
+    super.onCleared()
   }
 
   fun onSearchQuery(searchQuery: String?) {
@@ -44,10 +75,12 @@ class FollowedShowsViewModel @Inject constructor(
   val uiState = combine(
     searchQueryState,
     syncingState,
-  ) { s1, s2 ->
+    syncLabelState,
+  ) { s1, s2, s3 ->
     FollowedShowsUiState(
       searchQuery = s1,
       isSyncing = s2,
+      syncLabel = s3,
     )
   }.stateIn(
     scope = viewModelScope,

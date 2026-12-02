@@ -113,17 +113,10 @@ class CalendarFragment :
   }
 
   private fun setupInsets() {
-    val recyclerPadding = if (moviesEnabled) {
-      R.dimen.progressCalendarTabsViewPadding
-    } else {
-      R.dimen.progressCalendarTabsViewPaddingNoModes
-    }
-
     binding.progressCalendarRecycler.doOnApplyWindowInsets { view, insets, padding, _ ->
-      val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
       val inset = insets.getInsets(WindowInsetsCompat.Type.systemBars())
       view.updatePadding(
-        top = inset.top + tabletOffset + dimenToPx(recyclerPadding),
+        top = dimenToPx(R.dimen.spaceTiny),
         bottom = inset.bottom + padding.bottom,
       )
     }
@@ -131,19 +124,12 @@ class CalendarFragment :
 
   override fun onEnterSearch() {
     isSearching = true
-
-    with(binding) {
-      progressCalendarRecycler.translationY = dimenToPx(R.dimen.progressSearchLocalOffset).toFloat()
-      progressCalendarRecycler.smoothScrollToPosition(0)
-    }
+    binding.progressCalendarRecycler.smoothScrollToPosition(0)
   }
 
   override fun onExitSearch() {
     isSearching = false
-    with(binding) {
-      progressCalendarRecycler.translationY = 0F
-      progressCalendarRecycler.smoothScrollToPosition(0)
-    }
+    binding.progressCalendarRecycler.smoothScrollToPosition(0)
   }
 
   private fun handleEvent(event: Event<*>) {

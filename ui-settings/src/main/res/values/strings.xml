@@ -5,14 +5,27 @@
   <string name="textImagesCacheCleared">Images cache has been cleared.</string>
   <string name="textTurnOff">Turn Off</string>
 
+  <string name="textSettingsScrobCategory">Scrob &amp; Sync</string>
+  <string name="textSettingsScrobAccountTitle">Scrob Server</string>
+  <string name="textSettingsScrobAccountNotConnected">Tap to enter server URL and sign in.</string>
+  <string name="textSettingsScrobSyncNowTitle">Sync with Scrob</string>
+  <string name="textSettingsScrobSyncNowSummary">Sync Watchlist, Priorities, Favorites, History &amp; Lists.</string>
+  <string name="textSettingsScrobSyncScheduleTitle">Scrob Auto-Sync</string>
+  <string name="textSettingsApiKeysTitle">API Keys (OMDb / TMDB / Trakt)</string>
+  <string name="textSettingsScrobLoginSuccess">Signed in to Scrob server.</string>
+  <string name="textSettingsScrobLogoutSuccess">Signed out of Scrob server.</string>
+  <string name="textSettingsScrobSyncSuccess">Scrob sync complete.</string>
+  <string name="textSettingsApiKeysSaved">API keys saved.</string>
+
   <string name="textSettings">Settings</string>
+  <string name="textSettingsSync">Sync</string>
   <string name="textSettingsTrakt">Trakt.tv</string>
   <string name="textSettingsTraktAuthorizeTitle">Trakt.tv Authorization</string>
   <string name="textSettingsTraktAuthorizeSummarySignIn">Click to sign in into your Trakt.tv account.</string>
   <string name="textSettingsTraktAuthorizeSummarySignOut">Signed in. Click to sign out.</string>
   <string name="textSettingsTraktAuthorizeSummarySignOutUser">Signed in as %1$s. Click to sign out.</string>
   <string name="textSettingsTraktSyncTitle">Trakt.tv Sync</string>
-  <string name="textSettingsTraktSyncSummary">Sync data between Trakt.tv and Showly.</string>
+  <string name="textSettingsTraktSyncSummary">Sync data between Trakt.tv and Showboxd.</string>
   <string name="textSettingsTraktQuickSyncTitle">Trakt.tv Instant Upload</string>
   <string name="textSettingsTraktQuickSyncSummary">Instantly upload data to Trakt.tv after you add it in the app.</string>
   <string name="textSettingsTraktQuickRemoveTitle">Trakt.tv Data Remove</string>
@@ -45,7 +58,7 @@
   <string name="textSettingsContactDevsTitle">Contact Developers</string>
   <string name="textSettingsContactDevsSummary">Got an issue? Click to send us an email (showlyapp@gmail.com).</string>
   <string name="textSettingsRateAppTitle">Give Feedback</string>
-  <string name="textSettingsRateAppSummary">Enjoying Showly? Drop us a review on PlayStore. Thanks!</string>
+  <string name="textSettingsRateAppSummary">Enjoying Showboxd? Drop us a review on PlayStore. Thanks!</string>
   <string name="textSettingsDeleteCacheTitle">Clear Images Cache</string>
   <string name="textSettingsDeleteCacheSummary">Click to clear local images cache. This may help if shows images are not being loaded correctly.</string>
   <string name="textSettingsQuickSyncConfirmationTitle">Disable Automatic Sync</string>
@@ -82,9 +95,9 @@
   <string name="textSettingsSpoilersShowsOverviewsWatchlistTitle">Watchlist</string>
   <string name="textSettingsSpoilersShowsOverviewsWatchlistDescription">Hide <b>description</b> of shows added to Watchlist</string>
   <string name="textSettingsSpoilersShowsRatingsWatchlistDescription">Hide <b>rating</b> of shows added to Watchlist</string>
-  <string name="textSettingsSpoilersShowsOverviewsHiddenTitle">Hidden</string>
-  <string name="textSettingsSpoilersShowsOverviewsHiddenDescription">Hide <b>description</b> of shows added to Hidden</string>
-  <string name="textSettingsSpoilersShowsRatingsHiddenDescription">Hide <b>rating</b> of shows added to Hidden</string>
+  <string name="textSettingsSpoilersShowsOverviewsHiddenTitle">Dropped</string>
+  <string name="textSettingsSpoilersShowsOverviewsHiddenDescription">Hide <b>description</b> of Dropped shows</string>
+  <string name="textSettingsSpoilersShowsRatingsHiddenDescription">Hide <b>rating</b> of Dropped shows</string>
   <string name="textSettingsSpoilersShowsOverviewsNotCollectedTitle">Not Collected</string>
   <string name="textSettingsSpoilersShowsOverviewsNotCollectedDescription">Hide <b>description</b> of shows that are not in your Collection</string>
   <string name="textSettingsSpoilersShowsRatingsNotCollectedDescription">Hide <b>rating</b> of shows that are not in your Collection</string>

@@ -1,9 +1,12 @@
 package com.michaldrabik.data_remote.scrob
 
 import android.content.SharedPreferences
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
+import com.michaldrabik.data_remote.scrob.model.EnrichedMovieMetadata
 import com.michaldrabik.data_remote.scrob.model.LifecycleStage
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -134,5 +137,66 @@ class MovieMetadataEnricherTest {
       enricher.findMatchingRtSearchUrl(searchHtml, "C'mon C'mon", 2021),
     )
     assertEquals("C'mon C'mon", MovieMetadataEnricher.unescapeHtml("C&#39;mon C&#39;mon"))
+  }
+
+  @Test
+  fun `isCacheFresh requires v6 schema and rejects stale v4 or v5 entries`() {
+    val enricher = createEnricher()
+    val now = 1_700_000_000_000L
+
+    assertFalse(enricher.isCacheFresh(v = 4, updatedAt = now - 60_000L, nowMs = now))
+    assertFalse(enricher.isCacheFresh(v = 5, updatedAt = now - 60_000L, nowMs = now))
+    assertTrue(enricher.isCacheFresh(v = 6, updatedAt = now - 60_000L, nowMs = now))
+    assertFalse(enricher.isCacheFresh(v = 6, updatedAt = now - 13L * 60L * 60L * 1000L, nowMs = now))
+  }
+
+  @Test
+  fun `buildMetacriticSlugCandidates handles apostrophes and release years`() {
+    val enricher = createEnricher()
+
+    val cmonSlugs = enricher.buildMetacriticSlugCandidates("C'mon C'mon", 2021)
+    assertEquals(
+      listOf("cmon-cmon-2021", "cmon-cmon", "c-mon-c-mon-2021", "c-mon-c-mon"),
+      cmonSlugs,
+    )
+
+    val deepCoverSlugs = enricher.buildMetacriticSlugCandidates("Deep Cover", 2025)
+    assertEquals(
+      listOf("deep-cover-2025", "deep-cover"),
+      deepCoverSlugs,
+    )
+  }
+
+  @Test
+  fun `resolveAudienceScore supports all four services with Room DB fallbacks`() {
+    val populated = EnrichedMovieMetadata(
+      title = "Test Movie",
+      rtAudienceScore = "91%",
+      imdbScore = "7.8",
+      tmdbScore = "7.6",
+      metascore = "82",
+    )
+    assertEquals("91%", MovieMetadataEnricher.resolveAudienceScore(AudienceRatingService.ROTTEN_TOMATOES, populated))
+    assertEquals("7.8", MovieMetadataEnricher.resolveAudienceScore(AudienceRatingService.IMDB, populated))
+    assertEquals("7.6", MovieMetadataEnricher.resolveAudienceScore(AudienceRatingService.TMDB, populated))
+    assertEquals("82", MovieMetadataEnricher.resolveAudienceScore(AudienceRatingService.METASCORE, populated))
+
+    val emptyEnriched = EnrichedMovieMetadata(title = "Test Movie")
+    assertEquals(
+      "85%",
+      MovieMetadataEnricher.resolveAudienceScore(AudienceRatingService.ROTTEN_TOMATOES, emptyEnriched, fallbackRt = "85%"),
+    )
+    assertEquals(
+      "8.1",
+      MovieMetadataEnricher.resolveAudienceScore(AudienceRatingService.IMDB, emptyEnriched, fallbackImdb = "8.1"),
+    )
+    assertEquals(
+      "7.4",
+      MovieMetadataEnricher.resolveAudienceScore(AudienceRatingService.TMDB, emptyEnriched, fallbackTmdbRating = 7.42f),
+    )
+    assertEquals(
+      "79",
+      MovieMetadataEnricher.resolveAudienceScore(AudienceRatingService.METASCORE, emptyEnriched, fallbackMeta = "79"),
+    )
   }
 }

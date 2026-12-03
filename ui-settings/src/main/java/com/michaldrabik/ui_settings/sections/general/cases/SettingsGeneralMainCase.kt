@@ -9,10 +9,13 @@ import com.michaldrabik.common.Mode
 import com.michaldrabik.common.dispatchers.CoroutineDispatchers
 import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_base.common.AppCountry
 import com.michaldrabik.ui_base.common.WidgetsProvider
 import com.michaldrabik.ui_base.dates.AppDateFormat
+import com.michaldrabik.ui_base.events.EventsManager
+import com.michaldrabik.ui_base.events.ReloadData
 import com.michaldrabik.ui_base.notifications.AnnouncementManager
 import com.michaldrabik.ui_model.ProgressDateSelectionType
 import com.michaldrabik.ui_model.ProgressNextEpisodeType
@@ -29,6 +32,8 @@ class SettingsGeneralMainCase @Inject constructor(
   private val settingsRepository: SettingsRepository,
   private val announcementManager: AnnouncementManager,
   private val scrobConfig: ScrobConfigProvider,
+  private val scrobSyncRepository: ScrobSyncRepository,
+  private val eventsManager: EventsManager,
 ) {
 
   suspend fun getSettings(): Settings =
@@ -154,7 +159,9 @@ class SettingsGeneralMainCase @Inject constructor(
 
   fun getAudienceRatingService(): AudienceRatingService = scrobConfig.audienceRatingService
 
-  fun setAudienceRatingService(service: AudienceRatingService) {
+  suspend fun setAudienceRatingService(service: AudienceRatingService) {
     scrobConfig.audienceRatingService = service
+    scrobSyncRepository.triggerAudienceScoreBackfill(service)
+    eventsManager.sendEvent(ReloadData)
   }
 }

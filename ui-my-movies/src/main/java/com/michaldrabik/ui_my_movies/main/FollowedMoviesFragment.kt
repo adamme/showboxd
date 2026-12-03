@@ -13,6 +13,8 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager.widget.ViewPager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.OnScrollResetListener
@@ -56,8 +58,10 @@ class FollowedMoviesFragment :
   private val binding by viewBinding(FragmentFollowedMoviesBinding::bind)
 
   @Inject lateinit var scrobSyncRepository: ScrobSyncRepository
+  @Inject lateinit var scrobConfig: ScrobConfigProvider
 
   private var currentPage = 0
+  private var lastAudienceService: AudienceRatingService? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -96,6 +100,12 @@ class FollowedMoviesFragment :
   override fun onResume() {
     super.onResume()
     showNavigation()
+    val currentService = scrobConfig.audienceRatingService
+    if (lastAudienceService != null && lastAudienceService != currentService) {
+      viewModel.refreshData()
+    }
+    lastAudienceService = currentService
+    viewModel.ensureAudienceScoresBackfilled()
   }
 
   override fun onPause() {

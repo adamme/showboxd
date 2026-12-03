@@ -33,8 +33,9 @@ class MovieMetadataEnricher @Inject constructor(
 ) {
 
   companion object {
-    private const val CURRENT_CACHE_VERSION = 5
+    private const val CURRENT_CACHE_VERSION = 6
     private const val CACHE_TTL_MS = 12L * 60L * 60L * 1000L // 12 hours
+    private const val OMDB_RATE_LIMIT_COOLDOWN_MS = 60L * 60L * 1000L // 1 hour
     private const val NEW_RELEASE_WINDOW_DAYS = 180L
     private const val CATALOG_CUTOFF_DAYS = 365L
     private const val DEFAULT_THEATRICAL_WINDOW_DAYS = 45L
@@ -162,6 +163,12 @@ class MovieMetadataEnricher @Inject constructor(
   private var vodCalendarCache: Map<String, String> = emptyMap()
   private var vodCalendarFetchedAt: Long = 0L
 
+  @Volatile
+  private var omdbRateLimitedUntilMs: Long = 0L
+
+  private fun isOmdbAvailable(): Boolean =
+    scrobConfig.omdbApiKey.isNotBlank() && System.currentTimeMillis() >= omdbRateLimitedUntilMs
+
   private val scoresHttpClient by lazy {
     httpClient.newBuilder()
       .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
@@ -178,6 +185,106 @@ class MovieMetadataEnricher @Inject constructor(
     val rottenTomatoesUrl: String? = null,
     val resolvedImdbId: String? = null,
   )
+
+  data class AudienceScoreFetchResult(
+    val tmdbScore: String? = null,
+    val imdbScore: String? = null,
+    val metascore: String? = null,
+    val rtAudienceScore: String? = null,
+    val rtUrl: String? = null,
+    val resolvedImdbId: String? = null,
+  ) {
+    fun hasAnyScore(): Boolean =
+      !tmdbScore.isNullOrBlank() ||
+        !imdbScore.isNullOrBlank() ||
+        !metascore.isNullOrBlank() ||
+        !rtAudienceScore.isNullOrBlank()
+  }
+
+  suspend fun fetchAudienceScoreForService(
+    service: AudienceRatingService,
+    tmdbId: Long,
+    imdbId: String,
+    title: String,
+    year: Int,
+    existingTmdbRating: Float = -1f,
+  ): AudienceScoreFetchResult = withContext(Dispatchers.IO) {
+    val cleanTitle = title.replace(Regex("\\s*\\(\\d{4}\\)\\s*$"), "").trim()
+    var resolvedImdb = imdbId.trim()
+    var tmdbVal = existingTmdbRating
+
+    suspend fun ensureScrobIdsIfNeeded() {
+      if (scrobConfig.isScrobConfigured && tmdbId > 0L && (resolvedImdb.isBlank() || tmdbVal <= 0f)) {
+        runCatching { scrobClient.fetchMovieDetail(tmdbId) }.getOrNull()?.let { sm ->
+          if (resolvedImdb.isBlank() && sm.imdbId.isNotBlank()) resolvedImdb = sm.imdbId
+          if (tmdbVal <= 0f && sm.tmdbRating > 0f) tmdbVal = sm.tmdbRating
+        }
+      }
+    }
+
+    when (service) {
+      AudienceRatingService.TMDB -> {
+        if (tmdbVal <= 0f) ensureScrobIdsIfNeeded()
+        AudienceScoreFetchResult(
+          tmdbScore = if (tmdbVal > 0f) String.format(Locale.ENGLISH, "%.1f", tmdbVal) else null,
+          resolvedImdbId = resolvedImdb.takeIf { it.isNotBlank() },
+        )
+      }
+      AudienceRatingService.IMDB -> {
+        if (resolvedImdb.isBlank()) ensureScrobIdsIfNeeded()
+        var score = if (resolvedImdb.isNotBlank()) fetchCinemetaImdbScore(resolvedImdb, isSeries = false) else null
+        var omdbMeta: String? = null
+        if (score.isNullOrBlank() && isOmdbAvailable()) {
+          val omdb = fetchOmdbScores(resolvedImdb, cleanTitle, year, isSeries = false)
+          if (omdb != null) {
+            if (resolvedImdb.isBlank() && omdb.imdbId.isNotBlank()) resolvedImdb = omdb.imdbId
+            score = omdb.imdbRating.takeIf { it.isNotBlank() }
+            omdbMeta = omdb.metascore.takeIf { it.isNotBlank() }
+          }
+          if (score.isNullOrBlank() && resolvedImdb.isNotBlank()) {
+            score = fetchCinemetaImdbScore(resolvedImdb, isSeries = false)
+          }
+        }
+        AudienceScoreFetchResult(
+          tmdbScore = if (tmdbVal > 0f) String.format(Locale.ENGLISH, "%.1f", tmdbVal) else null,
+          imdbScore = score,
+          metascore = omdbMeta,
+          resolvedImdbId = resolvedImdb.takeIf { it.isNotBlank() },
+        )
+      }
+      AudienceRatingService.ROTTEN_TOMATOES -> {
+        val rt = if (year > 1900 && cleanTitle.isNotBlank()) {
+          scrapeRottenTomatoes(cleanTitle, year, client = scoresHttpClient)
+        } else {
+          null
+        }
+        AudienceScoreFetchResult(
+          rtAudienceScore = rt?.audienceScore?.takeIf { it.isNotBlank() },
+          rtUrl = rt?.url?.takeIf { it.isNotBlank() },
+          resolvedImdbId = resolvedImdb.takeIf { it.isNotBlank() },
+        )
+      }
+      AudienceRatingService.METASCORE -> {
+        var meta = if (cleanTitle.isNotBlank()) scrapeMetacriticScore(cleanTitle, year = year, isSeries = false) else null
+        var omdbImdb: String? = null
+        if (meta.isNullOrBlank() && isOmdbAvailable()) {
+          if (resolvedImdb.isBlank()) ensureScrobIdsIfNeeded()
+          val omdb = fetchOmdbScores(resolvedImdb, cleanTitle, year, isSeries = false)
+          if (omdb != null) {
+            if (resolvedImdb.isBlank() && omdb.imdbId.isNotBlank()) resolvedImdb = omdb.imdbId
+            meta = omdb.metascore.takeIf { it.isNotBlank() }
+            omdbImdb = omdb.imdbRating.takeIf { it.isNotBlank() }
+          }
+        }
+        AudienceScoreFetchResult(
+          tmdbScore = if (tmdbVal > 0f) String.format(Locale.ENGLISH, "%.1f", tmdbVal) else null,
+          imdbScore = omdbImdb,
+          metascore = meta,
+          resolvedImdbId = resolvedImdb.takeIf { it.isNotBlank() },
+        )
+      }
+    }
+  }
 
   suspend fun fetchExternalScores(
     isSeries: Boolean,
@@ -214,8 +321,8 @@ class MovieMetadataEnricher @Inject constructor(
         val cachedV = cached.optInt("v", 1)
         val cachedYr = cached.optInt("year", year).let { if (it > 0) it else year }
         val cachedScore = cached.optString("rtAudienceScore").trim()
-        val isTrustedCache = cachedV >= CURRENT_CACHE_VERSION ||
-          (cachedV >= 4 && cachedYr in 1900..2025 && cachedScore.isNotBlank())
+        val isTrustedCache = (cachedV >= CURRENT_CACHE_VERSION || (cachedV >= 4 && cachedYr in 1900..2025)) &&
+          cachedScore.isNotBlank()
         if (isTrustedCache) {
           cachedRtScore = cachedScore
           cachedRtUrl = cached.optString("rtUrl").trim()
@@ -224,6 +331,9 @@ class MovieMetadataEnricher @Inject constructor(
     }
 
     coroutineScope {
+      val cinemetaDef = async {
+        if (resolvedImdb.isNotBlank()) fetchCinemetaImdbScore(resolvedImdb, isSeries) else null
+      }
       val omdbDef = async {
         fetchOmdbScores(resolvedImdb, cleanTitle, year, isSeries)
       }
@@ -239,17 +349,19 @@ class MovieMetadataEnricher @Inject constructor(
         }
       }
       val mcDef = async {
-        scrapeMetacriticScore(cleanTitle, isSeries)
+        scrapeMetacriticScore(cleanTitle, year = year, isSeries = isSeries)
       }
 
+      val cinemetaInitial = cinemetaDef.await()
       val omdb = omdbDef.await()
       val rt = rtDef.await()
       val mc = mcDef.await()
 
       val finalImdbId = resolvedImdb.ifBlank { omdb?.imdbId.orEmpty() }.takeIf { it.isNotBlank() }
-      val finalImdb = omdb?.imdbRating?.takeIf { it.isNotBlank() }
-        ?: finalImdbId?.let { fetchCinemetaImdbScore(it, isSeries) }
-      val finalMeta = omdb?.metascore?.takeIf { it.isNotBlank() } ?: mc?.takeIf { it.isNotBlank() }
+      val finalImdb = cinemetaInitial?.takeIf { it.isNotBlank() }
+        ?: omdb?.imdbRating?.takeIf { it.isNotBlank() }
+        ?: finalImdbId?.takeIf { it != resolvedImdb }?.let { fetchCinemetaImdbScore(it, isSeries) }
+      val finalMeta = mc?.takeIf { it.isNotBlank() } ?: omdb?.metascore?.takeIf { it.isNotBlank() }
       val finalRt = rt?.audienceScore?.takeIf { it.isNotBlank() }
         ?: rt?.criticScore?.takeIf { it.isNotBlank() }
         ?: omdb?.rtScore?.takeIf { it.isNotBlank() }
@@ -279,8 +391,8 @@ class MovieMetadataEnricher @Inject constructor(
     year: Int,
     isSeries: Boolean,
   ): OmdbScores? {
+    if (!isOmdbAvailable()) return null
     val apiKey = scrobConfig.omdbApiKey
-    if (apiKey.isBlank()) return null
     val typeParam = if (isSeries) "&type=series" else "&type=movie"
     val url = if (imdbId.isNotBlank()) {
       "https://www.omdbapi.com/?i=${encode(imdbId)}&apikey=${encode(apiKey)}"
@@ -289,7 +401,7 @@ class MovieMetadataEnricher @Inject constructor(
       val yParam = if (!isSeries && year > 1900) "&y=$year" else ""
       "https://www.omdbapi.com/?t=${encode(cleanTitle)}$typeParam$yParam&apikey=${encode(apiKey)}"
     }
-    val raw = httpGet(url, client = scoresHttpClient) ?: return null
+    val raw = httpGetOmdb(url, client = scoresHttpClient) ?: return null
     val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
     if (obj.optString("Response") != "True") return null
     if (imdbId.isBlank()) {
@@ -341,27 +453,63 @@ class MovieMetadataEnricher @Inject constructor(
     return if (parsed != null && parsed.audienceScore.isNotBlank()) parsed else (bestFallback ?: parsed)
   }
 
-  private fun scrapeMetacriticScore(cleanTitle: String, isSeries: Boolean): String? {
-    val slug = cleanTitle
-      .lowercase(Locale.US)
-      .replace("&", "and")
+  internal fun buildMetacriticSlugCandidates(
+    cleanTitle: String,
+    year: Int = 0,
+  ): List<String> {
+    val lower = cleanTitle.lowercase(Locale.US).replace("&", "and")
+    val slugNoApos = lower
+      .replace(Regex("['\u2018\u2019]"), "")
       .replace(Regex("[^a-z0-9]+"), "-")
       .trim('-')
-    if (slug.isBlank()) return null
+    val slugWithHyphen = lower
+      .replace(Regex("[^a-z0-9]+"), "-")
+      .trim('-')
+    return buildList {
+      if (slugNoApos.isNotBlank()) {
+        if (year > 1900) add("$slugNoApos-$year")
+        add(slugNoApos)
+      }
+      if (slugWithHyphen.isNotBlank() && slugWithHyphen != slugNoApos) {
+        if (year > 1900) add("$slugWithHyphen-$year")
+        add(slugWithHyphen)
+      }
+    }.distinct()
+  }
+
+  private fun scrapeMetacriticScore(
+    cleanTitle: String,
+    year: Int = 0,
+    isSeries: Boolean = false,
+  ): String? {
+    val candidates = buildMetacriticSlugCandidates(cleanTitle, year = if (isSeries) 0 else year)
+    if (candidates.isEmpty()) return null
     val kind = if (isSeries) "tv" else "movie"
-    val html = httpGet("https://www.metacritic.com/$kind/$slug/", client = scoresHttpClient) ?: return null
     val ldRegex = Regex(
       """<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>""",
       setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
     )
-    for (m in ldRegex.findAll(html)) {
-      val rawJson = m.groupValues[1]
-      if (!rawJson.contains("ratingValue")) continue
-      val score = runCatching {
-        JSONObject(rawJson).optJSONObject("aggregateRating")?.opt("ratingValue")?.toString()?.trim()
-      }.getOrNull()
-      if (!score.isNullOrBlank() && score.all { it.isDigit() }) {
-        return score
+    for (slug in candidates) {
+      val html = httpGet("https://www.metacritic.com/$kind/$slug/", client = scoresHttpClient) ?: continue
+      for (m in ldRegex.findAll(html)) {
+        val rawJson = m.groupValues[1]
+        if (!rawJson.contains("ratingValue")) continue
+        val parsed = runCatching {
+          val obj = JSONObject(rawJson)
+          val datePub = obj.optString("datePublished").trim()
+          val pubYear = parseLocalDate(datePub)?.year
+            ?: Regex("""^(\d{4})""").find(datePub)?.groupValues?.getOrNull(1)?.toIntOrNull()
+          val ratingRaw = obj.optJSONObject("aggregateRating")?.opt("ratingValue")?.toString()?.trim()
+          pubYear to ratingRaw
+        }.getOrNull() ?: continue
+        val (pubYear, ratingRaw) = parsed
+        if (!isSeries && year > 1900 && pubYear != null && kotlin.math.abs(pubYear - year) > 2) {
+          break
+        }
+        val numericScore = ratingRaw?.toDoubleOrNull()
+        if (numericScore != null && numericScore in 0.0..100.0) {
+          return kotlin.math.round(numericScore).toInt().toString()
+        }
       }
     }
     return null
@@ -696,14 +844,18 @@ class MovieMetadataEnricher @Inject constructor(
     else -> "title:${normalizeTitle(title)}|$year"
   }
 
-  fun isCacheFresh(obj: JSONObject, nowMs: Long = System.currentTimeMillis()): Boolean {
-    val v = obj.optInt("v", 1)
-    val yr = obj.optInt("year", 0)
-    val rtScore = obj.optString("rtAudienceScore").trim()
-    val versionOk = v >= CURRENT_CACHE_VERSION ||
-      (v >= 4 && yr in 1900..2025 && rtScore.isNotBlank())
-    return versionOk && nowMs - obj.optLong("updatedAt", 0L) < CACHE_TTL_MS
-  }
+  fun isCacheFresh(
+    v: Int,
+    updatedAt: Long,
+    nowMs: Long = System.currentTimeMillis(),
+  ): Boolean = v >= CURRENT_CACHE_VERSION && nowMs - updatedAt < CACHE_TTL_MS
+
+  fun isCacheFresh(obj: JSONObject, nowMs: Long = System.currentTimeMillis()): Boolean =
+    isCacheFresh(
+      v = obj.optInt("v", 1),
+      updatedAt = obj.optLong("updatedAt", 0L),
+      nowMs = nowMs,
+    )
 
   fun getCachedOrFallback(
     cacheMap: Map<String, JSONObject>,
@@ -802,8 +954,20 @@ class MovieMetadataEnricher @Inject constructor(
 
     val omdbLookupYear = year.takeIf { it > 1900 } ?: parseLocalDate(resolvedRelease)?.year ?: 0
 
-    // 1. OMDb (Plot, Poster, Released, Genre, IMDb ID, IMDb rating, Metascore)
-    if (scrobConfig.omdbApiKey.isNotBlank()) {
+    // 1. Cinemeta IMDb score first (free, unlimited) + OMDb fallback / Metascore / Plot / Release
+    if (resolvedImdbId.isNotBlank()) {
+      resolvedImdbScore = fetchCinemetaImdbScore(resolvedImdbId, isSeries = false).orEmpty()
+    }
+    val needsOmdb = isOmdbAvailable() && (
+      resolvedImdbId.isBlank() ||
+        resolvedImdbScore.isBlank() ||
+        resolvedMetascore.isBlank() ||
+        resolvedPlot.isBlank() ||
+        resolvedRelease.isBlank() ||
+        resolvedPoster.isBlank() ||
+        resolvedGenre.isBlank()
+      )
+    if (needsOmdb) {
       fetchOmdbDetail(resolvedImdbId, cleanTitle, omdbLookupYear)?.let { omdb ->
         if (resolvedImdbId.isBlank() && omdb.imdbId.isNotBlank()) resolvedImdbId = omdb.imdbId
         if (resolvedPoster.isBlank() && omdb.poster.isNotBlank()) resolvedPoster = omdb.poster
@@ -811,7 +975,7 @@ class MovieMetadataEnricher @Inject constructor(
         if (resolvedRelease.isBlank() && omdb.releaseDate.isNotBlank()) resolvedRelease = omdb.releaseDate
         if (resolvedGenre.isBlank() && omdb.genre.isNotBlank()) resolvedGenre = omdb.genre
         if (rtCriticFallback.isBlank() && omdb.criticFallback.isNotBlank()) rtCriticFallback = omdb.criticFallback
-        if (omdb.imdbRating.isNotBlank()) resolvedImdbScore = omdb.imdbRating
+        if (resolvedImdbScore.isBlank() && omdb.imdbRating.isNotBlank()) resolvedImdbScore = omdb.imdbRating
         if (omdb.metascore.isNotBlank()) resolvedMetascore = omdb.metascore
       }
     }
@@ -819,7 +983,7 @@ class MovieMetadataEnricher @Inject constructor(
       resolvedImdbScore = fetchCinemetaImdbScore(resolvedImdbId, isSeries = false).orEmpty()
     }
     if (resolvedMetascore.isBlank() && cleanTitle.isNotBlank()) {
-      resolvedMetascore = scrapeMetacriticScore(cleanTitle, isSeries = false).orEmpty()
+      resolvedMetascore = scrapeMetacriticScore(cleanTitle, year = omdbLookupYear, isSeries = false).orEmpty()
     }
 
     val effectiveYear = year.takeIf { it > 1900 } ?: parseLocalDate(resolvedRelease)?.year ?: 0
@@ -1057,15 +1221,15 @@ class MovieMetadataEnricher @Inject constructor(
   }
 
   private fun fetchOmdbDetail(imdbId: String, cleanTitle: String, year: Int): OmdbDetail? {
+    if (!isOmdbAvailable()) return null
     val apiKey = scrobConfig.omdbApiKey
-    if (apiKey.isBlank()) return null
     val url = if (imdbId.isNotBlank()) {
       "https://www.omdbapi.com/?i=${encode(imdbId)}&apikey=${encode(apiKey)}"
     } else {
       if (year <= 1900) return null
       "https://www.omdbapi.com/?t=${encode(cleanTitle)}&y=$year&apikey=${encode(apiKey)}"
     }
-    val raw = httpGet(url) ?: return null
+    val raw = httpGetOmdb(url) ?: return null
     val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
     if (obj.optString("Response") != "True") return null
     val fetchedTitle = obj.optString("Title")
@@ -1507,6 +1671,33 @@ class MovieMetadataEnricher @Inject constructor(
       .put("posterUrl", m.posterUrl)
       .put("stage", m.stage.name)
       .put("notes", m.notes)
+
+  private fun httpGetOmdb(
+    url: String,
+    client: OkHttpClient = scoresHttpClient,
+  ): String? {
+    return try {
+      val req = Request.Builder()
+        .url(url)
+        .header("User-Agent", USER_AGENT)
+        .get()
+        .build()
+      client.newCall(req).execute().use { res ->
+        val body = res.body?.string()
+        if (res.code == 401 || res.code == 429 ||
+          body?.contains("Request limit reached", ignoreCase = true) == true ||
+          body?.contains("Invalid API key", ignoreCase = true) == true
+        ) {
+          omdbRateLimitedUntilMs = System.currentTimeMillis() + OMDB_RATE_LIMIT_COOLDOWN_MS
+          return null
+        }
+        if (!res.isSuccessful) null else body
+      }
+    } catch (t: Throwable) {
+      Timber.d(t, "OMDb fetch failed for $url")
+      null
+    }
+  }
 
   private fun httpGet(
     url: String,

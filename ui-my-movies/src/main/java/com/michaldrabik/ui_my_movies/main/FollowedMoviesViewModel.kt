@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.ui_base.events.EventsManager
 import com.michaldrabik.ui_base.events.ReloadData
 import com.michaldrabik.ui_base.scrob.ScrobSyncWorker
@@ -14,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -22,6 +24,7 @@ import javax.inject.Inject
 class FollowedMoviesViewModel @Inject constructor(
   private val eventsManager: EventsManager,
   private val workManager: WorkManager,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) : ViewModel() {
 
   private val searchQueryState = MutableStateFlow<String?>(null)
@@ -44,6 +47,15 @@ class FollowedMoviesViewModel @Inject constructor(
   init {
     workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever(traktWorkObserver)
     workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observeForever(scrobWorkObserver)
+    viewModelScope.launch {
+      scrobSyncRepository.syncVersion.drop(1).collect {
+        eventsManager.sendEvent(ReloadData)
+      }
+    }
+  }
+
+  fun ensureAudienceScoresBackfilled() {
+    scrobSyncRepository.triggerAudienceScoreBackfill()
   }
 
   private fun updateSyncState() {

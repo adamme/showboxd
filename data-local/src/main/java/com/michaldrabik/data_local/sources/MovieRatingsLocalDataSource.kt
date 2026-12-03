@@ -7,4 +7,6 @@ interface MovieRatingsLocalDataSource {
   suspend fun upsert(entity: MovieRatings)
 
   suspend fun getById(traktId: Long): MovieRatings?
+
+  suspend fun getAll(): List<MovieRatings>
 }

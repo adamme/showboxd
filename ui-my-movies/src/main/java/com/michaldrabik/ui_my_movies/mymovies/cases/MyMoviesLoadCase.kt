@@ -100,7 +100,10 @@ class MyMoviesLoadCase @Inject constructor(
     force: Boolean,
   ) = imagesProvider.loadRemoteImage(movie, type, force)
 
-  fun loadAudienceRatingContext() = audienceRatingResolver.loadContext()
+  suspend fun loadAudienceRatingContext() =
+    withContext(dispatchers.IO) {
+      audienceRatingResolver.loadContext()
+    }
 
   suspend fun resolveAudienceRating(
     movie: Movie,

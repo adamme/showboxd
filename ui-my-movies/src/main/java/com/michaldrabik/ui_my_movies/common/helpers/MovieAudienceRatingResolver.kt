@@ -1,6 +1,7 @@
 package com.michaldrabik.ui_my_movies.common.helpers
 
 import com.michaldrabik.data_local.LocalDataSource
+import com.michaldrabik.data_local.database.model.MovieRatings
 import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
@@ -17,19 +18,21 @@ class MovieAudienceRatingResolver @Inject constructor(
   data class Context(
     val service: AudienceRatingService,
     val cacheMap: Map<String, JSONObject>,
+    val ratingsByTraktId: Map<Long, MovieRatings>,
   )
 
-  fun loadContext(): Context =
+  suspend fun loadContext(): Context =
     Context(
       service = scrobConfig.audienceRatingService,
       cacheMap = scrobConfig.getMetadataCacheMap(),
+      ratingsByTraktId = localSource.movieRatings.getAll().associateBy { it.idTrakt },
     )
 
-  suspend fun resolve(
+  fun resolve(
     movie: Movie,
     ctx: Context,
   ): String? {
-    val dbRatings = localSource.movieRatings.getById(movie.traktId)
+    val dbRatings = ctx.ratingsByTraktId[movie.traktId]
     val enriched = enricher.getCachedOrFallback(
       cacheMap = ctx.cacheMap,
       tmdbId = movie.ids.tmdb.id,

@@ -8,6 +8,7 @@ import com.michaldrabik.data_local.database.model.CustomListItem
 import com.michaldrabik.data_local.database.model.Episode as EpisodeDb
 import com.michaldrabik.data_local.database.model.Movie as MovieDb
 import com.michaldrabik.data_local.database.model.MovieImage
+import com.michaldrabik.data_local.database.model.MovieRatings
 import com.michaldrabik.data_local.database.model.MyMovie
 import com.michaldrabik.data_local.database.model.MyShow
 import com.michaldrabik.data_local.database.model.Rating
@@ -19,6 +20,7 @@ import com.michaldrabik.data_local.utilities.TransactionsProvider
 import com.michaldrabik.data_remote.RemoteDataSource
 import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.data_remote.scrob.ScrobApiClient
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.data_remote.scrob.model.EnrichedMovieMetadata
 import com.michaldrabik.data_remote.scrob.model.LifecycleStage
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
@@ -48,6 +50,7 @@ import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.ShowStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -69,6 +72,7 @@ import java.time.Month
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -212,6 +216,11 @@ class ScrobSyncRepository @Inject constructor(
   private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val _syncVersion = MutableStateFlow(0L)
   val syncVersion: StateFlow<Long> = _syncVersion.asStateFlow()
+
+  private val backfillLock = Any()
+  private var audienceBackfillJob: Job? = null
+  private var audienceBackfillService: AudienceRatingService? = null
+  private val attemptedAudienceBackfill = ConcurrentHashMap<Pair<Long, AudienceRatingService>, Long>()
 
   @Volatile private var priorityByTmdbId: Map<Long, MoviePriority> = remoteSource.scrobConfig.getPriorityMap()
   @Volatile private var showPriorityByTmdbId: Map<Long, MoviePriority> = remoteSource.scrobConfig.getShowPriorityMap()
@@ -1166,6 +1175,13 @@ class ScrobSyncRepository @Inject constructor(
       MoviePriority.LOW -> 2
       else -> 3
     }
+    val activeService = remoteSource.scrobConfig.audienceRatingService
+    val scoreField = when (activeService) {
+      AudienceRatingService.ROTTEN_TOMATOES -> "rtAudienceScore"
+      AudienceRatingService.IMDB -> "imdbScore"
+      AudienceRatingService.TMDB -> "tmdbScore"
+      AudienceRatingService.METASCORE -> "metascore"
+    }
     val toEnrich = watchlistMovies
       .filter { movie ->
         val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
@@ -1176,7 +1192,7 @@ class ScrobSyncRepository @Inject constructor(
         compareBy<Movie> { movie ->
           val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
           val cached = existingCache[key]
-          val missingScore = cached == null || cached.optString("rtAudienceScore").isBlank()
+          val missingScore = cached == null || cached.optString(scoreField).isBlank()
           val isUpcoming = movie.year <= 0 || movie.year >= today.year
           if (missingScore || isUpcoming) 0 else 1
         }
@@ -1301,6 +1317,7 @@ class ScrobSyncRepository @Inject constructor(
       if (enrichWatchlist) {
         enrichWatchlistStep(watchlistMovies, newReleaseAlerts, newReleaseMovieTraktIds)
       }
+      triggerAudienceScoreBackfill()
 
       val (newRewindYears, notifyDec31) = checkRewindNotificationsStep(quickMode, localChanged.get())
       val (unprioShowsCount, firstUnprioShow) = checkUnprioritizedWatchlistShowsStep()
@@ -2682,10 +2699,11 @@ class ScrobSyncRepository @Inject constructor(
       val posterByTmdb = localSource.movieImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
       val pinnedIds = remoteSource.scrobConfig.getPinnedTop5Ids().toSet()
       val cacheMap = remoteSource.scrobConfig.getMetadataCacheMap()
+      val dbRatingsMap = localSource.movieRatings.getAll().associateBy { it.idTrakt }
 
       watchlist.map { movie ->
         val cachedPoster = posterByTmdb[movie.ids.tmdb.id]?.fileUrl.orEmpty()
-        val enriched = remoteSource.enricher.getCachedOrFallback(
+        val enrichedRaw = remoteSource.enricher.getCachedOrFallback(
           cacheMap = cacheMap,
           tmdbId = movie.ids.tmdb.id.takeIf { it > 0L } ?: 0L,
           imdbId = movie.ids.imdb.id,
@@ -2696,6 +2714,18 @@ class ScrobSyncRepository @Inject constructor(
           plotHint = movie.overview,
           posterHint = cachedPoster,
         )
+        val dbRating = dbRatingsMap[movie.traktId]
+        val enriched = if (dbRating != null) {
+          enrichedRaw.copy(
+            rtAudienceScore = enrichedRaw.rtAudienceScore.ifBlank { dbRating.rottenTomatoes.orEmpty() },
+            rtUrl = enrichedRaw.rtUrl.ifBlank { dbRating.rottenTomatoesUrl.orEmpty() },
+            imdbScore = enrichedRaw.imdbScore.ifBlank { dbRating.imdb.orEmpty() },
+            tmdbScore = enrichedRaw.tmdbScore.ifBlank { dbRating.trakt.orEmpty() },
+            metascore = enrichedRaw.metascore.ifBlank { dbRating.metascore.orEmpty() },
+          )
+        } else {
+          enrichedRaw
+        }
         val tmdbKey = movie.ids.tmdb.id
         val ratingHalf = ratingsMap[movie.traktId]?.rating?.let { it / 2f }
         WatchlistMovieEntry(
@@ -2708,6 +2738,203 @@ class ScrobSyncRepository @Inject constructor(
         )
       }
     }
+
+  fun triggerAudienceScoreBackfill(
+    service: AudienceRatingService = remoteSource.scrobConfig.audienceRatingService,
+  ) {
+    synchronized(backfillLock) {
+      if (audienceBackfillJob?.isActive == true && audienceBackfillService == service) {
+        return
+      }
+      audienceBackfillJob?.cancel()
+      audienceBackfillService = service
+      audienceBackfillJob = bgScope.launch {
+        runCatching { backfillAudienceScores(service) }
+          .onFailure { if (it !is kotlinx.coroutines.CancellationException) Timber.w(it, "Audience score backfill failed") }
+      }
+    }
+  }
+
+  private suspend fun backfillAudienceScores(service: AudienceRatingService) {
+    val today = LocalDate.now()
+    val retryCooldownMs = 6L * 60L * 60L * 1000L
+
+    fun prioSortOrder(p: MoviePriority?): Int = when (p) {
+      MoviePriority.HIGH -> 0
+      MoviePriority.MEDIUM -> 1
+      MoviePriority.LOW -> 2
+      else -> 3
+    }
+
+    val watchlistMovies = localSource.watchlistMovies.getAll()
+      .groupBy { it.idTrakt }
+      .values
+      .mapNotNull { rows -> rows.maxByOrNull { it.createdAt } }
+      .map { mappers.movie.fromDatabase(it) }
+      .sortedWith(
+        compareBy<Movie> { prioSortOrder(priorityByTmdbId[it.ids.tmdb.id]) }
+          .thenByDescending { it.year },
+      )
+
+    val historyMovies = localSource.myMovies.getAll()
+      .groupBy { it.idTrakt }
+      .values
+      .mapNotNull { rows -> rows.maxByOrNull { it.updatedAt } }
+      .map { mappers.movie.fromDatabase(it) }
+      .sortedByDescending { it.updatedAt }
+
+    val seenTraktIds = HashSet<Long>(watchlistMovies.size + historyMovies.size)
+    val orderedMovies = ArrayList<Movie>(watchlistMovies.size + historyMovies.size)
+    for (m in watchlistMovies) {
+      if (seenTraktIds.add(m.traktId)) orderedMovies.add(m)
+    }
+    for (m in historyMovies) {
+      if (seenTraktIds.add(m.traktId)) orderedMovies.add(m)
+    }
+    if (orderedMovies.isEmpty()) return
+
+    val cacheMap = remoteSource.scrobConfig.getMetadataCacheMap()
+    val dbRatingsMap = localSource.movieRatings.getAll().associateBy { it.idTrakt }.toMutableMap()
+    val nowMs = System.currentTimeMillis()
+
+    // First copy any scores already present in metadata cache into Room movies_ratings (zero network calls)
+    var copiedFromCache = 0
+    for (movie in orderedMovies) {
+      val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
+      val cached = cacheMap[key] ?: continue
+      val existing = dbRatingsMap[movie.traktId]
+      val cRt = cached.optString("rtAudienceScore").trim().takeIf { it.isNotBlank() }
+      val cRtUrl = cached.optString("rtUrl").trim().takeIf { it.isNotBlank() }
+      val cImdb = cached.optString("imdbScore").trim().takeIf { it.isNotBlank() }
+      val cTmdb = cached.optString("tmdbScore").trim().takeIf { it.isNotBlank() }
+      val cMeta = cached.optString("metascore").trim().takeIf { it.isNotBlank() }
+      val needsCopy = (cRt != null && existing?.rottenTomatoes.isNullOrBlank()) ||
+        (cImdb != null && existing?.imdb.isNullOrBlank()) ||
+        (cTmdb != null && existing?.trakt.isNullOrBlank()) ||
+        (cMeta != null && existing?.metascore.isNullOrBlank())
+      if (needsCopy) {
+        val merged = MovieRatings(
+          idTrakt = movie.traktId,
+          trakt = existing?.trakt?.takeIf { it.isNotBlank() } ?: cTmdb,
+          imdb = existing?.imdb?.takeIf { it.isNotBlank() } ?: cImdb,
+          metascore = existing?.metascore?.takeIf { it.isNotBlank() } ?: cMeta,
+          rottenTomatoes = existing?.rottenTomatoes?.takeIf { it.isNotBlank() } ?: cRt,
+          rottenTomatoesUrl = existing?.rottenTomatoesUrl?.takeIf { it.isNotBlank() } ?: cRtUrl,
+          createdAt = existing?.createdAt ?: nowMs,
+          updatedAt = nowMs,
+        )
+        localSource.movieRatings.upsert(merged)
+        dbRatingsMap[movie.traktId] = merged
+        copiedFromCache++
+      }
+    }
+    if (copiedFromCache > 0) {
+      bumpVersion()
+    }
+
+    fun hasScore(movie: Movie, cached: org.json.JSONObject?, db: MovieRatings?): Boolean =
+      when (service) {
+        AudienceRatingService.ROTTEN_TOMATOES ->
+          !db?.rottenTomatoes.isNullOrBlank() ||
+            !(cached?.optString("rtAudienceScore")?.trim()).isNullOrBlank()
+        AudienceRatingService.IMDB ->
+          !db?.imdb.isNullOrBlank() ||
+            !(cached?.optString("imdbScore")?.trim()).isNullOrBlank()
+        AudienceRatingService.TMDB ->
+          movie.rating > 0f ||
+            !db?.trakt.isNullOrBlank() ||
+            !(cached?.optString("tmdbScore")?.trim()).isNullOrBlank()
+        AudienceRatingService.METASCORE ->
+          !db?.metascore.isNullOrBlank() ||
+            !(cached?.optString("metascore")?.trim()).isNullOrBlank()
+      }
+
+    val candidates = orderedMovies.filter { movie ->
+      val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
+      val cached = cacheMap[key]
+      val db = dbRatingsMap[movie.traktId]
+      val effectiveImdb = movie.ids.imdb.id.ifBlank { cached?.optString("imdbId").orEmpty() }
+      val releasedOrHasImdb = (movie.year in 1901..today.year) ||
+        (movie.year <= 0 && effectiveImdb.isNotBlank())
+      val prevAttempt = attemptedAudienceBackfill[movie.traktId to service]
+      val recentlyAttempted = prevAttempt != null && (nowMs - prevAttempt) < retryCooldownMs
+      releasedOrHasImdb && !hasScore(movie, cached, db) && !recentlyAttempted
+    }
+    if (candidates.isEmpty()) return
+
+    val chunks = buildList {
+      add(candidates.take(15))
+      if (candidates.size > 15) {
+        addAll(candidates.drop(15).chunked(30))
+      }
+    }
+
+    val sem = Semaphore(8)
+    for (chunk in chunks) {
+      val cacheUpdates = mutableMapOf<String, org.json.JSONObject>()
+      var dbUpdatedCount = 0
+      coroutineScope {
+        chunk.map { movie ->
+          async {
+            sem.withPermit {
+              val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
+              val cached = cacheMap[key]
+              val effectiveImdb = movie.ids.imdb.id.ifBlank { cached?.optString("imdbId").orEmpty() }
+              val res = runCatching {
+                remoteSource.enricher.fetchAudienceScoreForService(
+                  service = service,
+                  tmdbId = movie.ids.tmdb.id,
+                  imdbId = effectiveImdb,
+                  title = movie.title,
+                  year = movie.year,
+                  existingTmdbRating = movie.rating,
+                )
+              }.getOrNull()
+              attemptedAudienceBackfill[movie.traktId to service] = System.currentTimeMillis()
+              if (res == null || !res.hasAnyScore()) return@withPermit
+
+              val existing = dbRatingsMap[movie.traktId]
+              val now = nowUtcMillis()
+              localSource.movieRatings.upsert(
+                MovieRatings(
+                  idTrakt = movie.traktId,
+                  trakt = res.tmdbScore?.takeIf { it.isNotBlank() } ?: existing?.trakt,
+                  imdb = res.imdbScore?.takeIf { it.isNotBlank() } ?: existing?.imdb,
+                  metascore = res.metascore?.takeIf { it.isNotBlank() } ?: existing?.metascore,
+                  rottenTomatoes = res.rtAudienceScore?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoes,
+                  rottenTomatoesUrl = res.rtUrl?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoesUrl,
+                  createdAt = existing?.createdAt ?: now,
+                  updatedAt = now,
+                ),
+              )
+              synchronized(cacheUpdates) {
+                dbUpdatedCount++
+                if (cached != null) {
+                  val patched = org.json.JSONObject(cached.toString())
+                  res.tmdbScore?.takeIf { it.isNotBlank() }?.let { patched.put("tmdbScore", it) }
+                  res.imdbScore?.takeIf { it.isNotBlank() }?.let { patched.put("imdbScore", it) }
+                  res.metascore?.takeIf { it.isNotBlank() }?.let { patched.put("metascore", it) }
+                  res.rtAudienceScore?.takeIf { it.isNotBlank() }?.let { patched.put("rtAudienceScore", it) }
+                  res.rtUrl?.takeIf { it.isNotBlank() }?.let { patched.put("rtUrl", it) }
+                  res.resolvedImdbId?.takeIf { it.isNotBlank() }?.let {
+                    if (patched.optString("imdbId").isBlank()) patched.put("imdbId", it)
+                  }
+                  patched.put("updatedAt", now)
+                  cacheUpdates[key] = patched
+                }
+              }
+            }
+          }
+        }.awaitAll()
+      }
+      if (cacheUpdates.isNotEmpty()) {
+        remoteSource.scrobConfig.saveMetadataCacheEntries(cacheUpdates)
+      }
+      if (dbUpdatedCount > 0 || cacheUpdates.isNotEmpty()) {
+        bumpVersion()
+      }
+    }
+  }
 
   fun toggleTop5Pin(tmdbId: Long): Boolean {
     val nowPinned = remoteSource.scrobConfig.togglePinnedTop5(tmdbId)

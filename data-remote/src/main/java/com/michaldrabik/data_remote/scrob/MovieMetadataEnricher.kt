@@ -1,5 +1,6 @@
 package com.michaldrabik.data_remote.scrob
 
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.data_remote.scrob.model.EnrichedMovieMetadata
 import com.michaldrabik.data_remote.scrob.model.LifecycleStage
 import com.michaldrabik.data_remote.scrob.model.ScrobEpisodeItem
@@ -134,6 +135,27 @@ class MovieMetadataEnricher @Inject constructor(
         .replace("&gt;", ">")
         .replace("&nbsp;", " ")
         .trim()
+
+    fun resolveAudienceScore(
+      service: AudienceRatingService,
+      enriched: EnrichedMovieMetadata,
+      fallbackTmdbRating: Float = -1f,
+      fallbackImdb: String? = null,
+      fallbackMeta: String? = null,
+      fallbackRt: String? = null,
+    ): String =
+      when (service) {
+        AudienceRatingService.ROTTEN_TOMATOES ->
+          enriched.rtAudienceScore.trim().ifBlank { fallbackRt?.trim().orEmpty() }
+        AudienceRatingService.IMDB ->
+          enriched.imdbScore.trim().ifBlank { fallbackImdb?.trim().orEmpty() }
+        AudienceRatingService.TMDB ->
+          enriched.tmdbScore.trim().ifBlank {
+            if (fallbackTmdbRating > 0f) String.format(Locale.ENGLISH, "%.1f", fallbackTmdbRating) else ""
+          }
+        AudienceRatingService.METASCORE ->
+          enriched.metascore.trim().ifBlank { fallbackMeta?.trim().orEmpty() }
+      }
   }
 
   private val cacheMutex = Mutex()
@@ -224,13 +246,14 @@ class MovieMetadataEnricher @Inject constructor(
       val rt = rtDef.await()
       val mc = mcDef.await()
 
+      val finalImdbId = resolvedImdb.ifBlank { omdb?.imdbId.orEmpty() }.takeIf { it.isNotBlank() }
       val finalImdb = omdb?.imdbRating?.takeIf { it.isNotBlank() }
+        ?: finalImdbId?.let { fetchCinemetaImdbScore(it, isSeries) }
       val finalMeta = omdb?.metascore?.takeIf { it.isNotBlank() } ?: mc?.takeIf { it.isNotBlank() }
       val finalRt = rt?.audienceScore?.takeIf { it.isNotBlank() }
         ?: rt?.criticScore?.takeIf { it.isNotBlank() }
         ?: omdb?.rtScore?.takeIf { it.isNotBlank() }
       val finalRtUrl = rt?.url?.takeIf { it.isNotBlank() }
-      val finalImdbId = resolvedImdb.ifBlank { omdb?.imdbId.orEmpty() }.takeIf { it.isNotBlank() }
 
       ExternalScoresResult(
         tmdbScore = if (tmdbVal > 0f) String.format(Locale.ENGLISH, "%.1f", tmdbVal) else null,
@@ -750,12 +773,10 @@ class MovieMetadataEnricher @Inject constructor(
     var resolvedGenre = genresHint.firstOrNull().orEmpty()
     var effectiveRelDates = releaseDatesByTypeHint
     var effectiveWhereToWatch = whereToWatchHint
+    var resolvedTmdbScore = ""
 
     // 0. Scrob Server Metadata (TMDB / TVDB / RPDB / Release Dates / Where to Watch)
-    if (scrobConfig.isScrobConfigured && tmdbId > 0L &&
-      (resolvedImdbId.isBlank() || resolvedRelease.isBlank() || resolvedPlot.isBlank() ||
-        resolvedPoster.isBlank() || effectiveRelDates.isEmpty() || effectiveWhereToWatch.isEmpty())
-    ) {
+    if (scrobConfig.isScrobConfigured && tmdbId > 0L) {
       runCatching { scrobClient.fetchMovieDetail(tmdbId) }.getOrNull()?.let { sm ->
         if (resolvedImdbId.isBlank() && sm.imdbId.isNotBlank()) resolvedImdbId = sm.imdbId
         if (resolvedPoster.isBlank() && sm.posterPath.isNotBlank()) resolvedPoster = sm.posterPath
@@ -764,6 +785,7 @@ class MovieMetadataEnricher @Inject constructor(
         if (resolvedGenre.isBlank() && sm.genres.isNotEmpty()) resolvedGenre = sm.genres.first()
         if (effectiveRelDates.isEmpty() && sm.releaseDatesByType.isNotEmpty()) effectiveRelDates = sm.releaseDatesByType
         if (effectiveWhereToWatch.isEmpty() && sm.whereToWatch.isNotEmpty()) effectiveWhereToWatch = sm.whereToWatch
+        if (sm.tmdbRating > 0f) resolvedTmdbScore = String.format(Locale.ENGLISH, "%.1f", sm.tmdbRating)
       }
     }
 
@@ -772,13 +794,15 @@ class MovieMetadataEnricher @Inject constructor(
     var rtCriticFallback = ""
     var rtUrl = ""
     var rtTheatrical = ""
+    var resolvedImdbScore = ""
+    var resolvedMetascore = ""
     val scrobTheatrical = (effectiveRelDates["3"] ?: effectiveRelDates["theatrical"] ?: effectiveRelDates["premiere"] ?: "").take(10)
     var rtStreaming = (effectiveRelDates["4"] ?: effectiveRelDates["digital"] ?: effectiveRelDates["streaming"] ?: "").take(10)
     var isStreamingFirst = false
 
     val omdbLookupYear = year.takeIf { it > 1900 } ?: parseLocalDate(resolvedRelease)?.year ?: 0
 
-    // 1. OMDb (Plot, Poster, Released, Genre, IMDb ID)
+    // 1. OMDb (Plot, Poster, Released, Genre, IMDb ID, IMDb rating, Metascore)
     if (scrobConfig.omdbApiKey.isNotBlank()) {
       fetchOmdbDetail(resolvedImdbId, cleanTitle, omdbLookupYear)?.let { omdb ->
         if (resolvedImdbId.isBlank() && omdb.imdbId.isNotBlank()) resolvedImdbId = omdb.imdbId
@@ -787,7 +811,15 @@ class MovieMetadataEnricher @Inject constructor(
         if (resolvedRelease.isBlank() && omdb.releaseDate.isNotBlank()) resolvedRelease = omdb.releaseDate
         if (resolvedGenre.isBlank() && omdb.genre.isNotBlank()) resolvedGenre = omdb.genre
         if (rtCriticFallback.isBlank() && omdb.criticFallback.isNotBlank()) rtCriticFallback = omdb.criticFallback
+        if (omdb.imdbRating.isNotBlank()) resolvedImdbScore = omdb.imdbRating
+        if (omdb.metascore.isNotBlank()) resolvedMetascore = omdb.metascore
       }
+    }
+    if (resolvedImdbScore.isBlank() && resolvedImdbId.isNotBlank()) {
+      resolvedImdbScore = fetchCinemetaImdbScore(resolvedImdbId, isSeries = false).orEmpty()
+    }
+    if (resolvedMetascore.isBlank() && cleanTitle.isNotBlank()) {
+      resolvedMetascore = scrapeMetacriticScore(cleanTitle, isSeries = false).orEmpty()
     }
 
     val effectiveYear = year.takeIf { it > 1900 } ?: parseLocalDate(resolvedRelease)?.year ?: 0
@@ -893,6 +925,9 @@ class MovieMetadataEnricher @Inject constructor(
       vodDate = vodDate,
       rtAudienceScore = effectiveRtScore,
       rtUrl = rtUrl,
+      imdbScore = resolvedImdbScore,
+      tmdbScore = resolvedTmdbScore,
+      metascore = resolvedMetascore,
       isNetflix = isNetflix,
       isStreamingFirst = effectiveStreamingFirst,
       isTimeTravel = isTimeTravel,
@@ -1001,7 +1036,25 @@ class MovieMetadataEnricher @Inject constructor(
     val releaseDate: String,
     val genre: String,
     val criticFallback: String,
+    val imdbRating: String = "",
+    val metascore: String = "",
   )
+
+  private fun fetchCinemetaImdbScore(
+    imdbId: String,
+    isSeries: Boolean,
+    client: OkHttpClient = scoresHttpClient,
+  ): String? {
+    val cleanId = imdbId.trim()
+    if (cleanId.isBlank()) return null
+    val kind = if (isSeries) "series" else "movie"
+    val raw = httpGet("https://v3-cinemeta.strem.io/meta/$kind/${encode(cleanId)}.json", client = client) ?: return null
+    val rating = runCatching {
+      JSONObject(raw).optJSONObject("meta")?.optString("imdbRating")?.trim()
+    }.getOrNull() ?: return null
+    if (rating.isBlank() || rating == "N/A" || rating == "0" || rating == "0.0") return null
+    return rating
+  }
 
   private fun fetchOmdbDetail(imdbId: String, cleanTitle: String, year: Int): OmdbDetail? {
     val apiKey = scrobConfig.omdbApiKey
@@ -1038,6 +1091,8 @@ class MovieMetadataEnricher @Inject constructor(
       releaseDate = releasedIso,
       genre = obj.optString("Genre").takeIf { it != "N/A" }?.split(",")?.firstOrNull()?.trim().orEmpty(),
       criticFallback = if (critic.isNotBlank()) "$critic%" else "",
+      imdbRating = obj.optString("imdbRating").takeIf { it.isNotBlank() && it != "N/A" }.orEmpty(),
+      metascore = obj.optString("Metascore").takeIf { it.isNotBlank() && it != "N/A" }.orEmpty(),
     )
   }
 
@@ -1416,6 +1471,9 @@ class MovieMetadataEnricher @Inject constructor(
       vodDate = cleanVod,
       rtAudienceScore = cleanRtScore,
       rtUrl = cleanRtUrl,
+      imdbScore = obj.optString("imdbScore"),
+      tmdbScore = obj.optString("tmdbScore"),
+      metascore = obj.optString("metascore"),
       isNetflix = cleanNetflix,
       isStreamingFirst = cleanStreamingFirst,
       isTimeTravel = obj.optBoolean("isTimeTravel"),
@@ -1438,6 +1496,9 @@ class MovieMetadataEnricher @Inject constructor(
       .put("vodDate", m.vodDate)
       .put("rtAudienceScore", m.rtAudienceScore)
       .put("rtUrl", m.rtUrl)
+      .put("imdbScore", m.imdbScore)
+      .put("tmdbScore", m.tmdbScore)
+      .put("metascore", m.metascore)
       .put("isNetflix", m.isNetflix)
       .put("isStreamingFirst", m.isStreamingFirst)
       .put("isTimeTravel", m.isTimeTravel)

@@ -135,6 +135,10 @@ class DiaryMainFragment :
 
   private fun setupHeader() {
     with(binding) {
+      diaryStatsBtn.onClick {
+        hideNavigation()
+        navigateToSafe(R.id.actionDiaryMainFragmentToStatisticsFragment)
+      }
       diarySettingsBtn.onClick {
         hideNavigation()
         navigateToSafe(R.id.actionDiaryMainFragmentToSettingsFragment)

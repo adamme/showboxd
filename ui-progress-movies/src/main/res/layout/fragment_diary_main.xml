@@ -48,6 +48,17 @@
       />
 
     <ImageButton
+      android:id="@+id/diaryStatsBtn"
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:background="?attr/selectableItemBackgroundBorderless"
+      android:contentDescription="Statistics"
+      android:padding="7dp"
+      android:src="@drawable/ic_insight"
+      app:tint="?android:attr/textColorPrimary"
+      />
+
+    <ImageButton
       android:id="@+id/diarySettingsBtn"
       android:layout_width="36dp"
       android:layout_height="36dp"

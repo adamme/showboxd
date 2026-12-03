@@ -78,6 +78,18 @@
       tools:text="which is about 342 days and 23 hours."
       />
 
+    <TextView
+      android:id="@+id/viewTotalTimeSpentYoY"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dp"
+      android:textSize="13sp"
+      android:textStyle="bold"
+      android:visibility="gone"
+      tools:text="vs 2025: +12.5 hrs"
+      tools:visibility="visible"
+      />
+
   </LinearLayout>
 
 </merge>

@@ -3,18 +3,24 @@ package com.michaldrabik.ui_my_movies.main
 import android.os.Bundle
 import android.view.View
 import androidx.activity.addCallback
-import androidx.core.os.bundleOf
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.clearFragmentResultListener
 import androidx.fragment.app.setFragmentResultListener
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.viewpager.widget.ViewPager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.OnScrollResetListener
 import com.michaldrabik.ui_base.common.OnSearchClickListener
 import com.michaldrabik.ui_base.common.OnTabReselectedListener
 import com.michaldrabik.ui_base.common.sheets.context_menu.ContextMenuBottomSheet
+import com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
+import com.michaldrabik.ui_base.common.views.ShowboxdSearchAddView
 import com.michaldrabik.ui_base.utilities.extensions.add
 import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
 import com.michaldrabik.ui_base.utilities.extensions.disableUi
@@ -33,13 +39,12 @@ import com.michaldrabik.ui_base.utilities.extensions.updateTopMargin
 import com.michaldrabik.ui_base.utilities.extensions.visible
 import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_model.Movie
-import com.michaldrabik.ui_model.PremiumFeature
 import com.michaldrabik.ui_my_movies.R
 import com.michaldrabik.ui_my_movies.databinding.FragmentFollowedMoviesBinding
 import com.michaldrabik.ui_navigation.java.NavigationArgs
-import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_ITEM
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_MOVIE_ID
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class FollowedMoviesFragment :
@@ -48,12 +53,15 @@ class FollowedMoviesFragment :
 
   companion object {
     private const val TRANSLATION_DURATION = 225L
+    private const val ARG_TAB = "ARG_SHOWBOXD_COLLECTION_MOVIES_TAB"
   }
 
   override val navigationId = R.id.followedMoviesFragment
 
   override val viewModel by viewModels<FollowedMoviesViewModel>()
   private val binding by viewBinding(FragmentFollowedMoviesBinding::bind)
+
+  @Inject lateinit var scrobSyncRepository: ScrobSyncRepository
 
   private var searchViewTranslation = 0F
   private var tabsViewTranslation = 0F
@@ -63,10 +71,17 @@ class FollowedMoviesFragment :
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
-    savedInstanceState?.let {
-      searchViewTranslation = it.getFloat("ARG_SEARCH_POSITION")
-      tabsViewTranslation = it.getFloat("ARG_TABS_POSITION")
-      currentPage = it.getInt("ARG_PAGE")
+    val argTab = arguments?.getInt(ARG_TAB, -1)?.takeIf { it >= 0 }
+    if (argTab != null) {
+      arguments?.remove(ARG_TAB)
+    }
+
+    if (savedInstanceState != null) {
+      searchViewTranslation = savedInstanceState.getFloat("ARG_SEARCH_POSITION")
+      tabsViewTranslation = savedInstanceState.getFloat("ARG_TABS_POSITION")
+      currentPage = savedInstanceState.getInt("ARG_PAGE")
+    } else if (argTab != null) {
+      currentPage = argTab.coerceIn(0, FollowedPagesAdapter.PAGES_COUNT - 1)
     }
   }
 
@@ -112,20 +127,18 @@ class FollowedMoviesFragment :
     with(binding) {
       followedMoviesSearchView.run {
         hint = getString(R.string.textSearchFor)
-        statsIconVisible = true
+        statsIconVisible = false
         onClick { openMainSearch() }
         onSettingsClickListener = { openSettings() }
-        onStatsClickListener = { openStatistics() }
       }
       with(followedMoviesSearchLocalView) {
         onCloseClickListener = { exitSearch() }
       }
       followedMoviesModeTabs.run {
         onModeSelected = { mode = it }
-        onListsSelected = { navigateTo(R.id.actionNavigateListsFragment) }
-        showLists(true)
         selectMovies()
       }
+      followedMoviesAddBtn.onClick { openAddMovieDialog() }
       followedMoviesSearchIcon.run {
         onClick { if (!isSearching) enterSearch() else exitSearch() }
       }
@@ -142,6 +155,7 @@ class FollowedMoviesFragment :
       followedMoviesPager.run {
         offscreenPageLimit = FollowedPagesAdapter.PAGES_COUNT
         adapter = FollowedPagesAdapter(childFragmentManager, requireContext())
+        currentItem = currentPage
         addOnPageChangeListener(pageChangeListener)
       }
       followedMoviesTabs.setupWithViewPager(followedMoviesPager)
@@ -238,23 +252,45 @@ class FollowedMoviesFragment :
     navigateToSafe(R.id.actionFollowedMoviesFragmentToItemMenu, bundle)
   }
 
-  fun openPremium() {
-    hideNavigation()
-    exitSearch()
-    val args = bundleOf(ARG_ITEM to PremiumFeature.VIEW_TYPES)
-    navigateToSafe(R.id.actionFollowedMoviesFragmentToPremium, args)
+  private fun openAddMovieDialog() {
+    val addView = ShowboxdSearchAddView(requireContext())
+    var dialog: AlertDialog? = null
+    addView.configure(
+      repository = scrobSyncRepository,
+      coroutineScope = viewLifecycleOwner.lifecycleScope,
+      defaultMediaType = "movie",
+      moviesOnly = true,
+      onMovieAdded = { viewModel.refreshData() },
+      onOpenExistingMovie = { movie ->
+        dialog?.dismiss()
+        openMovieDetails(movie)
+      },
+    )
+    dialog = MaterialAlertDialogBuilder(requireContext(), com.michaldrabik.ui_base.R.style.AlertDialog)
+      .setBackground(ContextCompat.getDrawable(requireContext(), com.michaldrabik.ui_base.R.drawable.bg_dialog))
+      .setView(addView)
+      .setNegativeButton(com.michaldrabik.ui_base.R.string.textClose, null)
+      .create()
+    dialog.show()
+  }
+
+  fun openRateMovie(movie: Movie) {
+    setFragmentResultListener(NavigationArgs.REQUEST_RATING) { _, _ ->
+      clearFragmentResultListener(NavigationArgs.REQUEST_RATING)
+      viewModel.refreshData()
+    }
+    val bundle = RatingsBottomSheet.createBundle(
+      id = movie.ids.trakt,
+      type = RatingsBottomSheet.Options.Type.MOVIE,
+      isNewWatchLog = true,
+    )
+    navigateToSafe(R.id.actionFollowedMoviesFragmentToRating, bundle)
   }
 
   private fun openSettings() {
     hideNavigation()
     exitSearch()
     navigateToSafe(R.id.actionFollowedMoviesFragmentToSettingsFragment)
-  }
-
-  private fun openStatistics() {
-    hideNavigation()
-    exitSearch()
-    navigateToSafe(R.id.actionFollowedMoviesFragmentToStatisticsFragment)
   }
 
   override fun onTabReselected() {

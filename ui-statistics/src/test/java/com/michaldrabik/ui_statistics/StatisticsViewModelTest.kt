@@ -8,6 +8,7 @@ import com.michaldrabik.data_local.LocalDataSource
 import com.michaldrabik.repository.TranslationsRepository
 import com.michaldrabik.repository.images.ShowImagesProvider
 import com.michaldrabik.repository.mappers.Mappers
+import com.michaldrabik.repository.movies.MoviesRepository
 import com.michaldrabik.repository.shows.ShowsRepository
 import com.michaldrabik.ui_base.utilities.events.MessageEvent
 import com.michaldrabik.ui_model.Genre
@@ -17,6 +18,7 @@ import com.michaldrabik.ui_model.Image
 import com.michaldrabik.ui_model.ImageFamily
 import com.michaldrabik.ui_model.ImageSource
 import com.michaldrabik.ui_model.ImageType
+import com.michaldrabik.ui_model.Movie
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.TraktRating
 import com.michaldrabik.ui_statistics.cases.StatisticsLoadRatingsCase
@@ -33,6 +35,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("EXPERIMENTAL_API_USAGE")
@@ -40,6 +44,7 @@ class StatisticsViewModelTest : BaseMockTest() {
 
   @MockK lateinit var ratingsCase: StatisticsLoadRatingsCase
   @MockK lateinit var showsRepository: ShowsRepository
+  @MockK lateinit var moviesRepository: MoviesRepository
   @MockK lateinit var translationsRepository: TranslationsRepository
   @MockK lateinit var imagesProvider: ShowImagesProvider
   @RelaxedMockK lateinit var database: LocalDataSource
@@ -55,6 +60,7 @@ class StatisticsViewModelTest : BaseMockTest() {
     super.setUp()
 
     coEvery { translationsRepository.getLanguage() } returns "en"
+    coEvery { moviesRepository.myMovies.loadAll() } returns emptyList()
     coEvery { imagesProvider.findCachedImage(any(), any()) } returns Image.createAvailable(
       Ids.EMPTY,
       ImageType.POSTER,
@@ -66,6 +72,7 @@ class StatisticsViewModelTest : BaseMockTest() {
     SUT = StatisticsViewModel(
       ratingsCase,
       showsRepository,
+      moviesRepository,
       translationsRepository,
       imagesProvider,
       database,
@@ -111,49 +118,80 @@ class StatisticsViewModelTest : BaseMockTest() {
     }
 
   @Test
-  internal fun `Should load statistics properly`() =
+  internal fun `Should compute Total Movies Shows subpages year selector and YoY hours`() =
     runTest {
+      val zone = ZoneId.systemDefault()
+      val thisYear = ZonedDateTime.now(zone)
+      val lastYear = thisYear.minusYears(1)
+
       val shows = listOf(
-        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(1)), runtime = 1, genres = listOf("war", "drama")),
-        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(2)), runtime = 2, genres = listOf("war", "animation")),
-        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(3)), runtime = 3, genres = listOf("war", "animation")),
+        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(1)), runtime = 30, genres = listOf("drama")),
+        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(2)), runtime = 30, genres = listOf("comedy")),
       )
-
-      val shows2 = listOf(
-        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(4)), runtime = 1, genres = listOf("war", "drama")),
-        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(5)), runtime = 2, genres = listOf("war", "animation")),
-        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(6)), runtime = 3, genres = listOf("war", "animation")),
-      )
-
-      val shows3 = listOf(
-        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(7)), runtime = 1, genres = listOf("war", "drama")),
-        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(8)), runtime = 2, genres = listOf("war", "animation")),
-        Show.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(9)), runtime = 3, genres = listOf("war", "animation")),
-      )
-
       coEvery { showsRepository.myShows.loadAll() } returns shows
-      coEvery { showsRepository.watchlistShows.loadAll() } returns shows2
-      coEvery { showsRepository.hiddenShows.loadAll() } returns shows3
+      coEvery { showsRepository.watchlistShows.loadAll() } returns emptyList()
+      coEvery { showsRepository.hiddenShows.loadAll() } returns emptyList()
 
       coEvery { database.episodes.getAllWatchedForShows(any()) } returns listOf(
-        TestData.createEpisode().copy(idShowTrakt = 1, runtime = 5),
-        TestData.createEpisode().copy(idShowTrakt = 2, runtime = 6),
-        TestData.createEpisode().copy(idShowTrakt = 3, runtime = 7),
-        TestData.createEpisode().copy(idShowTrakt = 3, runtime = 7),
+        TestData.createEpisode().copy(idShowTrakt = 1, runtime = 60, lastWatchedAt = thisYear),
+        TestData.createEpisode().copy(idShowTrakt = 2, runtime = 120, lastWatchedAt = lastYear),
+      )
+
+      val thisYearMs = thisYear.toInstant().toEpochMilli()
+      val lastYearMs = lastYear.toInstant().toEpochMilli()
+      coEvery { moviesRepository.myMovies.loadAll() } returns listOf(
+        Movie.EMPTY.copy(
+          ids = Ids.EMPTY.copy(trakt = IdTrakt(10)),
+          runtime = 120,
+          genres = listOf("action", "drama"),
+          createdAt = thisYearMs,
+          updatedAt = thisYearMs,
+        ),
+        Movie.EMPTY.copy(
+          ids = Ids.EMPTY.copy(trakt = IdTrakt(11)),
+          runtime = 60,
+          genres = listOf("action"),
+          createdAt = lastYearMs,
+          updatedAt = lastYearMs,
+        ),
       )
 
       val job = launch(UnconfinedTestDispatcher()) { SUT.uiState.toList(stateResult) }
 
       SUT.loadData(limit = 0, initialDelay = 0)
 
-      val result = stateResult.last()
-      assertThat(result.mostWatchedShows).hasSize(5)
-      assertThat(result.mostWatchedTotalCount).isEqualTo(9)
-      assertThat(result.totalTimeSpentMinutes).isEqualTo(25)
-      assertThat(result.totalWatchedEpisodes).isEqualTo(4)
-      assertThat(result.totalWatchedEpisodesShows).isEqualTo(3)
-      assertThat(result.topGenres?.size).isEqualTo(3)
-      assertThat(result.topGenres).containsExactly(Genre.WAR, Genre.ANIMATION, Genre.DRAMA)
+      val totalThisYear = stateResult.last()
+      assertThat(totalThisYear.selectedTab).isEqualTo(StatisticsTab.TOTAL)
+      assertThat(totalThisYear.selectedYear).isEqualTo(thisYear.year)
+      assertThat(totalThisYear.availableYears).containsExactly(thisYear.year, lastYear.year).inOrder()
+      assertThat(totalThisYear.totalTimeSpentMinutes).isEqualTo(180)
+      assertThat(totalThisYear.totalWatchedMovies).isEqualTo(1)
+      assertThat(totalThisYear.totalWatchedEpisodes).isEqualTo(1)
+      assertThat(totalThisYear.yoyDeltaMinutes).isEqualTo(0)
+      assertThat(totalThisYear.topGenres).containsAtLeast(Genre.DRAMA, Genre.ACTION)
+
+      SUT.selectTab(StatisticsTab.MOVIES)
+      val moviesOnly = stateResult.last()
+      assertThat(moviesOnly.totalTimeSpentMinutes).isEqualTo(120)
+      assertThat(moviesOnly.yoyDeltaMinutes).isEqualTo(60)
+      assertThat(moviesOnly.yoyComparisonText).contains("+1.0 hrs")
+
+      SUT.selectTab(StatisticsTab.SHOWS)
+      val showsOnly = stateResult.last()
+      assertThat(showsOnly.totalTimeSpentMinutes).isEqualTo(60)
+      assertThat(showsOnly.yoyDeltaMinutes).isEqualTo(-60)
+
+      SUT.selectYear(lastYear.year)
+      SUT.selectTab(StatisticsTab.TOTAL)
+      val totalLastYear = stateResult.last()
+      assertThat(totalLastYear.selectedYear).isEqualTo(lastYear.year)
+      assertThat(totalLastYear.totalTimeSpentMinutes).isEqualTo(180)
+
+      SUT.selectYear(null)
+      val allTime = stateResult.last()
+      assertThat(allTime.selectedYear).isNull()
+      assertThat(allTime.totalTimeSpentMinutes).isEqualTo(360)
+      assertThat(allTime.yoyComparisonText).isNull()
 
       job.cancel()
     }

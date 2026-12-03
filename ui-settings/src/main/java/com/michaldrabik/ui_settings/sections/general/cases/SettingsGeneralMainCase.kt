@@ -7,6 +7,8 @@ import androidx.appcompat.app.AppCompatDelegate
 import com.michaldrabik.common.Config
 import com.michaldrabik.common.Mode
 import com.michaldrabik.common.dispatchers.CoroutineDispatchers
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_base.common.AppCountry
 import com.michaldrabik.ui_base.common.WidgetsProvider
@@ -26,6 +28,7 @@ class SettingsGeneralMainCase @Inject constructor(
   private val dispatchers: CoroutineDispatchers,
   private val settingsRepository: SettingsRepository,
   private val announcementManager: AnnouncementManager,
+  private val scrobConfig: ScrobConfigProvider,
 ) {
 
   suspend fun getSettings(): Settings =
@@ -148,4 +151,10 @@ class SettingsGeneralMainCase @Inject constructor(
   }
 
   fun getTabletsColumns(): Int = settingsRepository.viewMode.tabletGridSpanSize
+
+  fun getAudienceRatingService(): AudienceRatingService = scrobConfig.audienceRatingService
+
+  fun setAudienceRatingService(service: AudienceRatingService) {
+    scrobConfig.audienceRatingService = service
+  }
 }

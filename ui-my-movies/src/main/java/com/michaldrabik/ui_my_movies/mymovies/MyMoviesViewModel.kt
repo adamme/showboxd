@@ -25,6 +25,7 @@ import com.michaldrabik.ui_model.SortOrder
 import com.michaldrabik.ui_model.SortType
 import com.michaldrabik.ui_model.SpoilersSettings
 import com.michaldrabik.ui_model.TraktRating
+import com.michaldrabik.ui_my_movies.common.helpers.MovieAudienceRatingResolver
 import com.michaldrabik.ui_my_movies.main.FollowedMoviesUiState
 import com.michaldrabik.ui_my_movies.mymovies.cases.MyMoviesLoadCase
 import com.michaldrabik.ui_my_movies.mymovies.cases.MyMoviesRatingsCase
@@ -89,6 +90,7 @@ class MyMoviesViewModel @Inject constructor(
       val sortOrder = sortingCase.loadSortOrder()
       val genresFilter = settingsRepository.filters.myMoviesGenres
       val spoilers = settingsRepository.spoilers.getAll()
+      val audienceCtx = loadMoviesCase.loadAudienceRatingContext()
 
       val movies = loadMoviesCase
         .loadAll()
@@ -101,6 +103,7 @@ class MyMoviesViewModel @Inject constructor(
             userRating = ratings[it.ids.trakt],
             sortOrder = sortOrder.first,
             spoilers = spoilers,
+            audienceCtx = audienceCtx,
           )
         }.awaitAll()
 
@@ -184,9 +187,11 @@ class MyMoviesViewModel @Inject constructor(
     userRating: TraktRating?,
     sortOrder: SortOrder?,
     spoilers: SpoilersSettings,
+    audienceCtx: MovieAudienceRatingResolver.Context,
   ) = async {
     val image = loadMoviesCase.findCachedImage(movie, type)
     val translation = loadMoviesCase.loadTranslation(movie, true)
+    val audienceRating = loadMoviesCase.resolveAudienceRating(movie, audienceCtx)
     MyMoviesItem(
       type = itemType,
       header = null,
@@ -198,6 +203,7 @@ class MyMoviesViewModel @Inject constructor(
       userRating = userRating?.rating,
       dateFormat = dateFormat,
       sortOrder = sortOrder,
+      audienceRating = audienceRating,
       spoilers = MyMoviesItem.Spoilers(
         isSpoilerHidden = spoilers.isMyMoviesHidden,
         isSpoilerRatingsHidden = spoilers.isMyMoviesRatingsHidden,

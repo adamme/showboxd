@@ -88,13 +88,13 @@
 
     <ImageView
       android:id="@+id/collectionMovieStarIcon"
-      android:layout_width="20dp"
-      android:layout_height="0dp"
+      android:layout_width="14dp"
+      android:layout_height="14dp"
+      android:layout_marginEnd="3dp"
       app:layout_constraintBottom_toTopOf="@id/collectionMovieTitle"
       app:layout_constraintEnd_toStartOf="@id/collectionMovieRating"
       app:layout_constraintTop_toTopOf="@id/collectionMovieYear"
-      app:srcCompat="@drawable/ic_star"
-      app:tint="?attr/colorAccent"
+      app:srcCompat="@drawable/ic_popcorn_gray"
       />
 
     <TextView

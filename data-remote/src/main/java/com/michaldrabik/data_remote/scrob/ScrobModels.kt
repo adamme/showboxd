@@ -157,6 +157,19 @@ enum class LifecycleStage(val label: String) {
   AVAILABLE("Available"),
 }
 
+enum class AudienceRatingService(val key: String, val label: String) {
+  ROTTEN_TOMATOES("rt", "Rotten Tomatoes"),
+  IMDB("imdb", "IMDb"),
+  TMDB("tmdb", "TMDB"),
+  METASCORE("metascore", "Metascore"),
+  ;
+
+  companion object {
+    fun fromKey(raw: String?): AudienceRatingService =
+      entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: ROTTEN_TOMATOES
+  }
+}
+
 data class EnrichedMovieMetadata(
   val tmdbId: Long = 0L,
   val imdbId: String = "",
@@ -166,6 +179,9 @@ data class EnrichedMovieMetadata(
   val vodDate: String = "",
   val rtAudienceScore: String = "",
   val rtUrl: String = "",
+  val imdbScore: String = "",
+  val tmdbScore: String = "",
+  val metascore: String = "",
   val isNetflix: Boolean = false,
   val isStreamingFirst: Boolean = false,
   val isTimeTravel: Boolean = false,

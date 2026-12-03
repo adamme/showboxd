@@ -180,11 +180,11 @@ class MainActivity :
       runCatching { nav.navigate(R.id.actionNavigateProgressFragment) }
     } else {
       viewModel.setMode(MOVIES)
-      binding.bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuProgress)?.isChecked = true
+      binding.bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuCollection)?.isChecked = true
       val browseArgs = Bundle().apply {
-        putInt("ARG_SHOWBOXD_MOVIES_TAB", 1)
+        putInt("ARG_SHOWBOXD_COLLECTION_MOVIES_TAB", 0)
       }
-      runCatching { nav.navigate(R.id.actionNavigateProgressMoviesFragment, browseArgs) }
+      runCatching { nav.navigate(R.id.actionNavigateFollowedMoviesFragment, browseArgs) }
     }
   }
 
@@ -239,12 +239,7 @@ class MainActivity :
   private fun setupNavigation() {
     findNavControl()?.run {
       val graph = navInflater.inflate(R.navigation.navigation_graph).apply {
-        val destination = when (viewModel.getMode()) {
-          SHOWS -> R.id.progressMainFragment
-          MOVIES -> R.id.progressMoviesMainFragment
-          else -> throw IllegalStateException()
-        }
-        setStartDestination(destination)
+        setStartDestination(R.id.progressMainFragment)
       }
       setGraph(graph, Bundle.EMPTY)
     }
@@ -286,7 +281,6 @@ class MainActivity :
             R.id.discoverMoviesFragment,
             R.id.followedShowsFragment,
             R.id.followedMoviesFragment,
-            R.id.listsFragment,
             R.id.diaryMainFragment,
             -> {
               bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuProgress
@@ -338,10 +332,10 @@ class MainActivity :
       bottomMenuView.isEnabled = true
       if (viewModel.getMode() == MOVIES) {
         val browseArgs = Bundle().apply {
-          putInt("ARG_SHOWBOXD_MOVIES_TAB", 2)
+          putInt("ARG_SHOWBOXD_COLLECTION_MOVIES_TAB", 0)
         }
-        bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuProgress)?.isChecked = true
-        runCatching { findNavControl()?.navigate(R.id.actionNavigateProgressMoviesFragment, browseArgs) }
+        bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuCollection)?.isChecked = true
+        runCatching { findNavControl()?.navigate(R.id.actionNavigateFollowedMoviesFragment, browseArgs) }
       } else {
         bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuProgress
       }
@@ -352,9 +346,7 @@ class MainActivity :
     mode: Mode,
     force: Boolean,
   ) {
-    val currentDestId = findNavControl()?.currentDestination?.id
-    val onListsTab = currentDestId == R.id.listsFragment
-    if (force || onListsTab || viewModel.getMode() != mode) {
+    if (force || viewModel.getMode() != mode) {
       viewModel.setMode(mode)
       val target = when (binding.bottomMenuView.binding.bottomNavigationView.selectedItemId) {
         R.id.menuCollection -> getMenuCollectionAction()
@@ -507,7 +499,7 @@ class MainActivity :
         binding.bottomMenuView.binding.bottomNavigationView.selectedItemId = R.id.menuProgress
         val action = when (viewModel.getMode()) {
           SHOWS -> R.id.actionNavigateDiscoverFragment
-          MOVIES -> R.id.actionNavigateProgressMoviesFragment
+          MOVIES -> R.id.actionNavigateFollowedMoviesFragment
           else -> throw IllegalStateException()
         }
         findNavControl()?.navigate(action)
@@ -557,12 +549,7 @@ class MainActivity :
       else -> throw IllegalStateException()
     }
 
-  private fun getMenuProgressAction() =
-    when (viewModel.getMode()) {
-      SHOWS -> R.id.actionNavigateProgressFragment
-      MOVIES -> R.id.actionNavigateProgressMoviesFragment
-      else -> throw IllegalStateException()
-    }
+  private fun getMenuProgressAction() = R.id.actionNavigateProgressFragment
 
   private fun handleDeepLink(intent: Intent?) {
     deepLinkResolver.findSource(intent)?.let {

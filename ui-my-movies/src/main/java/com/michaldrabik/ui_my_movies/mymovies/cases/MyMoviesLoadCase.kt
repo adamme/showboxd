@@ -13,6 +13,7 @@ import com.michaldrabik.ui_model.Movie
 import com.michaldrabik.ui_model.SortOrder
 import com.michaldrabik.ui_model.SortType
 import com.michaldrabik.ui_model.Translation
+import com.michaldrabik.ui_my_movies.common.helpers.MovieAudienceRatingResolver
 import com.michaldrabik.ui_my_movies.mymovies.helpers.MyMoviesSorter
 import com.michaldrabik.ui_my_movies.mymovies.recycler.MyMoviesItem
 import dagger.hilt.android.scopes.ViewModelScoped
@@ -28,6 +29,7 @@ class MyMoviesLoadCase @Inject constructor(
   private val dateFormatProvider: DateFormatProvider,
   private val translationsRepository: TranslationsRepository,
   private val settingsRepository: SettingsRepository,
+  private val audienceRatingResolver: MovieAudienceRatingResolver,
 ) {
 
   suspend fun loadSettings() =
@@ -97,4 +99,14 @@ class MyMoviesLoadCase @Inject constructor(
     type: ImageType,
     force: Boolean,
   ) = imagesProvider.loadRemoteImage(movie, type, force)
+
+  fun loadAudienceRatingContext() = audienceRatingResolver.loadContext()
+
+  suspend fun resolveAudienceRating(
+    movie: Movie,
+    ctx: MovieAudienceRatingResolver.Context,
+  ): String? =
+    withContext(dispatchers.IO) {
+      audienceRatingResolver.resolve(movie, ctx)
+    }
 }

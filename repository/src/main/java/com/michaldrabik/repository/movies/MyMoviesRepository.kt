@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.time.ZonedDateTime
 import javax.inject.Inject
@@ -85,7 +86,7 @@ class MyMoviesRepository @Inject constructor(
     val tmdbId = localSource.movies.getById(id.id)?.idTmdb ?: 0L
     localSource.myMovies.deleteById(id.id)
     if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
-      bgScope.launch {
+      withContext(Dispatchers.IO) {
         runCatching {
           remoteSource.scrob.deleteHistoryItem(tmdbId = tmdbId, mediaType = "movie")
         }.onFailure { Timber.w(it, "Failed to push unwatched movie to Scrob") }

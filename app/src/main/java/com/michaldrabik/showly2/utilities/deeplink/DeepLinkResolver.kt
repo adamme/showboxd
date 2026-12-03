@@ -43,7 +43,7 @@ class DeepLinkResolver @Inject constructor() {
     R.id.discoverMoviesFragment,
     R.id.followedShowsFragment,
     R.id.followedMoviesFragment,
-    R.id.listsFragment,
+    R.id.diaryMainFragment,
   )
 
   fun findSource(intent: Intent?): DeepLinkSource? {

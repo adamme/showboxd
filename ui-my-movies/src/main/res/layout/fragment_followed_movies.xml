@@ -30,35 +30,53 @@
   <com.michaldrabik.ui_base.common.views.ScrollableTabLayout
     android:id="@+id/followedMoviesTabs"
     style="@style/ScrollableTabsStyle"
-    android:layout_width="wrap_content"
+    android:layout_width="match_parent"
     android:layout_height="36dp"
     android:layout_marginStart="@dimen/screenMarginHorizontal"
     android:layout_marginTop="@dimen/myMoviesSearchViewPadding"
-    android:translationX="@dimen/myMoviesTabsTranslation"
+    android:layout_marginEnd="110dp"
+    app:tabMinWidth="0dp"
     app:tabTextAppearance="@style/ScrollableTabTextStyle"
     />
 
-  <FrameLayout
+  <LinearLayout
     android:id="@+id/followedMoviesIcons"
     android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
+    android:layout_height="36dp"
     android:layout_gravity="end"
     android:layout_marginTop="@dimen/myMoviesSearchViewPadding"
     android:layout_marginEnd="@dimen/screenMarginHorizontal"
+    android:gravity="center_vertical|end"
+    android:orientation="horizontal"
     app:layout_behavior="com.michaldrabik.ui_base.common.behaviour.ScrollableViewBehaviour"
     >
 
+    <TextView
+      android:id="@+id/followedMoviesAddBtn"
+      android:layout_width="wrap_content"
+      android:layout_height="30dp"
+      android:layout_marginEnd="8dp"
+      android:background="@drawable/bg_pill_gray"
+      android:clickable="true"
+      android:focusable="true"
+      android:gravity="center"
+      android:paddingHorizontal="10dp"
+      android:text="+ Add"
+      android:textColor="?android:attr/textColorPrimary"
+      android:textSize="13sp"
+      android:textStyle="bold"
+      />
+
     <com.michaldrabik.ui_base.common.views.ScrollableImageView
       android:id="@+id/followedMoviesSearchIcon"
-      android:layout_width="36dp"
+      android:layout_width="34dp"
       android:layout_height="36dp"
-      android:layout_gravity="end"
-      android:paddingStart="14dp"
+      android:paddingStart="10dp"
       app:srcCompat="@drawable/ic_search"
       app:tint="?android:attr/textColorPrimary"
       />
 
-  </FrameLayout>
+  </LinearLayout>
 
   <com.michaldrabik.ui_base.common.views.SearchLocalView
     android:id="@+id/followedMoviesSearchLocalView"

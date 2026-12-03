@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.google.android.material.card.MaterialCardView
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.scrob.RewindItem
 import com.michaldrabik.repository.scrob.RewindYearCard
@@ -25,7 +26,7 @@ import com.michaldrabik.ui_progress_movies.databinding.ItemRewindCardBinding
 import com.michaldrabik.ui_progress_movies.databinding.ItemTonightPosterBinding
 import com.michaldrabik.ui_base.R as BaseR
 
-internal class TonightCarouselAdapter(
+class TonightCarouselAdapter(
   private val onPosterClick: (Int) -> Unit,
 ) : RecyclerView.Adapter<TonightCarouselAdapter.VH>() {
 
@@ -79,7 +80,8 @@ internal class TonightCarouselAdapter(
   }
 }
 
-internal class BrowseMoviesAdapter(
+class BrowseMoviesAdapter(
+  private val ratingServiceProvider: () -> AudienceRatingService = { AudienceRatingService.ROTTEN_TOMATOES },
   private val onItemClick: (WatchlistMovieEntry) -> Unit,
   private val onItemLongClick: ((WatchlistMovieEntry) -> Unit)? = null,
 ) : RecyclerView.Adapter<BrowseMoviesAdapter.VH>() {
@@ -142,7 +144,7 @@ internal class BrowseMoviesAdapter(
         b.browseItemPriorityPill.visibility = View.GONE
       }
 
-      val score = entry.enriched.rtAudienceScore.trim()
+      val score = ShowboxdMoviesHelper.resolveAudienceScore(ratingServiceProvider(), entry)
       b.browseItemPopcorn.visibility = if (score.isNotEmpty()) View.VISIBLE else View.GONE
       b.browseItemScore.visibility = if (score.isNotEmpty()) View.VISIBLE else View.GONE
       b.browseItemScore.text = score

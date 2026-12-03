@@ -2,8 +2,10 @@ package com.michaldrabik.ui_statistics.views
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
 import android.util.AttributeSet
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import com.google.android.material.card.MaterialCardView
 import com.michaldrabik.ui_base.utilities.extensions.colorFromAttr
@@ -30,7 +32,11 @@ class StatisticsTotalTimeSpentView : MaterialCardView {
     strokeWidth = 0
   }
 
-  fun bind(timeMinutes: Int) {
+  fun bind(
+    timeMinutes: Int,
+    yoyText: String? = null,
+    yoyDeltaMinutes: Int? = null,
+  ) {
     val formatter = NumberFormat.getNumberInstance(ENGLISH)
 
     val hours = TimeUnit.MINUTES.toHours(timeMinutes.toLong())
@@ -43,6 +49,21 @@ class StatisticsTotalTimeSpentView : MaterialCardView {
         context.getString(R.string.textStatisticsTotalTimeSpentMinutes, formatter.format(timeMinutes))
       viewTotalTimeSpentSubValue.text =
         context.getString(R.string.textStatisticsTotalTimeSpentDays, formatter.format(days))
+
+      if (!yoyText.isNullOrBlank()) {
+        viewTotalTimeSpentYoY.visibility = View.VISIBLE
+        viewTotalTimeSpentYoY.text = yoyText
+        val delta = yoyDeltaMinutes ?: 0
+        viewTotalTimeSpentYoY.setTextColor(
+          when {
+            delta > 0 -> Color.parseColor("#66BB6A")
+            delta < 0 -> Color.parseColor("#EF5350")
+            else -> context.colorFromAttr(android.R.attr.textColorSecondary)
+          },
+        )
+      } else {
+        viewTotalTimeSpentYoY.visibility = View.GONE
+      }
     }
   }
 }

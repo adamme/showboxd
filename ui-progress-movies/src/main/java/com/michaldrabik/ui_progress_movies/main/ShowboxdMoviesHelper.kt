@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import com.bumptech.glide.Glide
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.data_remote.scrob.model.LifecycleStage
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.scrob.ScrobSyncRepository
@@ -22,7 +23,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.michaldrabik.ui_base.R as BaseR
 
-internal object ShowboxdMoviesHelper {
+object ShowboxdMoviesHelper {
+
+  fun resolveAudienceScore(
+    service: AudienceRatingService,
+    entry: WatchlistMovieEntry,
+  ): String =
+    MovieMetadataEnricher.resolveAudienceScore(
+      service = service,
+      enriched = entry.enriched,
+      fallbackTmdbRating = entry.movie.rating,
+    )
 
   fun resolvePosterUrl(rawUrl: String): String {
     val trimmed = rawUrl.trim()
@@ -170,6 +181,7 @@ internal object ShowboxdMoviesHelper {
     context: Context,
     pool: List<WatchlistMovieEntry>,
     initialIndex: Int,
+    ratingService: AudienceRatingService = AudienceRatingService.ROTTEN_TOMATOES,
     secondaryButtonText: (WatchlistMovieEntry) -> String,
     onSecondaryClick: (WatchlistMovieEntry, () -> Unit) -> Unit,
     onOpenDetails: (WatchlistMovieEntry) -> Unit,
@@ -194,7 +206,7 @@ internal object ShowboxdMoviesHelper {
       }
       b.enlargedTitle.text = titleWithYear(entry)
 
-      val score = entry.enriched.rtAudienceScore.trim()
+      val score = resolveAudienceScore(ratingService, entry)
       b.enlargedPopcorn.visibility = if (score.isNotEmpty()) View.VISIBLE else View.GONE
       val parts = mutableListOf<String>()
       if (score.isNotEmpty()) parts.add(score)
@@ -236,6 +248,7 @@ internal object ShowboxdMoviesHelper {
     entry: WatchlistMovieEntry,
     repository: ScrobSyncRepository,
     scope: CoroutineScope,
+    ratingService: AudienceRatingService = AudienceRatingService.ROTTEN_TOMATOES,
     onPriorityApplied: (MoviePriority, Movie) -> Unit,
     onPinToggled: () -> Unit,
     onOpenFullMoviePage: (Movie) -> Unit,
@@ -264,7 +277,7 @@ internal object ShowboxdMoviesHelper {
     b.detailVodNote.visibility = if (vodNote != null) View.VISIBLE else View.GONE
     b.detailVodNote.text = vodNote.orEmpty()
 
-    val score = entry.enriched.rtAudienceScore.trim()
+    val score = resolveAudienceScore(ratingService, entry)
     b.detailPopcorn.visibility = if (score.isNotEmpty()) View.VISIBLE else View.GONE
     b.detailScore.text = score
     b.detailNetflix.visibility = if (entry.enriched.isNetflix) View.VISIBLE else View.GONE
@@ -457,6 +470,7 @@ internal object ShowboxdMoviesHelper {
     unprioritized: List<WatchlistMovieEntry>,
     repository: ScrobSyncRepository,
     scope: CoroutineScope,
+    ratingService: AudienceRatingService = AudienceRatingService.ROTTEN_TOMATOES,
     onDone: () -> Unit,
   ) {
     if (unprioritized.isEmpty()) return
@@ -488,7 +502,7 @@ internal object ShowboxdMoviesHelper {
       val entry = queue[index]
       b.prioritizerProgressText.text = "${index + 1} / ${queue.size} unprioritized"
       b.prioritizerTitle.text = titleWithYear(entry)
-      val score = entry.enriched.rtAudienceScore.takeIf { it.isNotBlank() }
+      val score = resolveAudienceScore(ratingService, entry).takeIf { it.isNotBlank() }
       b.prioritizerMeta.text = listOfNotNull(entry.enriched.stage.label, score).joinToString(" · ")
       b.prioritizerPlot.text = entry.enriched.plot.ifBlank { entry.movie.overview }
       val poster = resolvePosterUrl(entry.enriched.posterUrl)
@@ -522,7 +536,7 @@ internal object ShowboxdMoviesHelper {
   }
 }
 
-internal enum class BrowseFilterMode {
+enum class BrowseFilterMode {
   ALL,
   HIGH,
   WATCH_NOW,

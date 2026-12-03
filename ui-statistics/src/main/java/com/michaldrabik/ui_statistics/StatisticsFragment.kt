@@ -2,6 +2,7 @@ package com.michaldrabik.ui_statistics
 
 import android.os.Bundle
 import android.view.View
+import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -9,15 +10,19 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
 import com.michaldrabik.ui_base.utilities.extensions.fadeIf
+import com.michaldrabik.ui_base.utilities.extensions.onClick
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_SHOW_ID
 import com.michaldrabik.ui_statistics.databinding.FragmentStatisticsBinding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 @AndroidEntryPoint
 class StatisticsFragment : BaseFragment<StatisticsViewModel>(R.layout.fragment_statistics) {
@@ -25,6 +30,9 @@ class StatisticsFragment : BaseFragment<StatisticsViewModel>(R.layout.fragment_s
   override val viewModel by viewModels<StatisticsViewModel>()
 
   private val binding by viewBinding(FragmentStatisticsBinding::bind)
+
+  private var availableYears: List<Int> = emptyList()
+  private var selectedYear: Int? = null
 
   override fun onViewCreated(
     view: View,
@@ -50,18 +58,42 @@ class StatisticsFragment : BaseFragment<StatisticsViewModel>(R.layout.fragment_s
 
   private fun setupView() {
     with(binding) {
-      statisticsToolbar.title = "${getString(R.string.textStatistics)} (${java.time.ZonedDateTime.now().year})"
       statisticsToolbar.setOnClickListener { activity?.onBackPressed() }
+      statisticsModeChips.setOnCheckedStateChangeListener { _, checkedIds ->
+        val tab = when (checkedIds.firstOrNull()) {
+          R.id.chipStatsMovies -> StatisticsTab.MOVIES
+          R.id.chipStatsShows -> StatisticsTab.SHOWS
+          else -> StatisticsTab.TOTAL
+        }
+        viewModel.selectTab(tab)
+      }
+      statisticsYearBtn.onClick { showYearPickerDialog() }
       statisticsMostWatchedShows.run {
         onLoadMoreClickListener = { addLimit -> viewModel.loadData(addLimit) }
-        onShowClickListener = {
-          openShowDetails(it.traktId)
-        }
+        onShowClickListener = { openShowDetails(it.traktId) }
       }
       statisticsRatings.onShowClickListener = {
         openShowDetails(it.show.traktId)
       }
     }
+  }
+
+  private fun showYearPickerDialog() {
+    val currentYr = java.time.ZonedDateTime.now().year
+    val years = if (availableYears.isEmpty()) listOf(currentYr) else availableYears
+    val labels = listOf("All Time") + years.map { it.toString() }
+    val yearValues: List<Int?> = listOf(null) + years
+    val checkedIndex = yearValues.indexOf(selectedYear).coerceAtLeast(0)
+
+    MaterialAlertDialogBuilder(requireContext(), com.michaldrabik.ui_base.R.style.AlertDialog)
+      .setTitle("Select Year")
+      .setBackground(ContextCompat.getDrawable(requireContext(), com.michaldrabik.ui_base.R.drawable.bg_dialog))
+      .setSingleChoiceItems(labels.toTypedArray(), checkedIndex) { dialog, idx ->
+        viewModel.selectYear(yearValues[idx])
+        dialog.dismiss()
+      }
+      .setNegativeButton(com.michaldrabik.ui_base.R.string.textCancel, null)
+      .show()
   }
 
   private fun setupInsets() {
@@ -76,17 +108,69 @@ class StatisticsFragment : BaseFragment<StatisticsViewModel>(R.layout.fragment_s
 
   private fun render(uiState: StatisticsUiState) {
     uiState.run {
-      with(binding) {
-        statisticsMostWatchedShows.bind(mostWatchedShows ?: emptyList(), mostWatchedTotalCount ?: 0)
-        statisticsTotalTimeSpent.bind(totalTimeSpentMinutes ?: 0)
-        statisticsTotalEpisodes.bind(totalWatchedEpisodes ?: 0, totalWatchedEpisodesShows ?: 0)
-        statisticsTopGenres.bind(topGenres ?: emptyList())
-        statisticsRatings.bind(ratings ?: emptyList())
+      this@StatisticsFragment.availableYears = availableYears
+      this@StatisticsFragment.selectedYear = selectedYear
+      val formatter = NumberFormat.getNumberInstance(Locale.ENGLISH)
 
-        ratings?.let { statisticsRatings.visibleIf(it.isNotEmpty()) }
-        mostWatchedShows?.let {
-          statisticsContent.fadeIf(it.isNotEmpty())
-          statisticsEmptyView.rootLayout.fadeIf(it.isEmpty())
+      with(binding) {
+        val yearLabel = selectedYear?.toString() ?: "All Time"
+        statisticsToolbar.title = "${getString(R.string.textStatistics)} · $yearLabel"
+        statisticsYearBtn.text = "$yearLabel ▾"
+
+        when (selectedTab) {
+          StatisticsTab.TOTAL -> if (!chipStatsTotal.isChecked) chipStatsTotal.isChecked = true
+          StatisticsTab.MOVIES -> if (!chipStatsMovies.isChecked) chipStatsMovies.isChecked = true
+          StatisticsTab.SHOWS -> if (!chipStatsShows.isChecked) chipStatsShows.isChecked = true
+        }
+
+        statisticsTotalTimeSpent.bind(
+          timeMinutes = totalTimeSpentMinutes ?: 0,
+          yoyText = yoyComparisonText,
+          yoyDeltaMinutes = yoyDeltaMinutes,
+        )
+
+        when (selectedTab) {
+          StatisticsTab.TOTAL -> {
+            val mvText = formatter.format(totalWatchedMovies)
+            val epText = formatter.format(totalWatchedEpisodes ?: 0)
+            val shText = formatter.format(totalWatchedEpisodesShows ?: 0)
+            statisticsTotalEpisodes.bindSummary(
+              titleText = "Total Watched",
+              primaryText = "$mvText movies · $epText episodes",
+              secondaryText = "across $shText shows",
+            )
+          }
+          StatisticsTab.MOVIES -> {
+            val mvText = formatter.format(totalWatchedMovies)
+            statisticsTotalEpisodes.bindSummary(
+              titleText = "Total Movies Watched",
+              primaryText = "$mvText movies",
+              secondaryText = if (selectedYear != null) "watched in $selectedYear." else "watched all time.",
+            )
+          }
+          StatisticsTab.SHOWS -> {
+            statisticsTotalEpisodes.bind(
+              episodesCount = totalWatchedEpisodes ?: 0,
+              episodesShowsCount = totalWatchedEpisodesShows ?: 0,
+            )
+          }
+        }
+
+        statisticsTopGenres.bind(topGenres ?: emptyList())
+        statisticsTopGenres.visibleIf(!topGenres.isNullOrEmpty())
+
+        val showShowsCards = selectedTab != StatisticsTab.MOVIES
+        val showsList = mostWatchedShows ?: emptyList()
+        statisticsMostWatchedShows.bind(showsList, mostWatchedTotalCount ?: 0)
+        statisticsMostWatchedShows.visibleIf(showShowsCards && showsList.isNotEmpty())
+
+        val ratingItems = ratings ?: emptyList()
+        statisticsRatings.bind(ratingItems)
+        statisticsRatings.visibleIf(showShowsCards && ratingItems.isNotEmpty())
+
+        if (isLoaded) {
+          statisticsContent.fadeIf(!isEmpty)
+          statisticsEmptyView.rootLayout.fadeIf(isEmpty)
         }
       }
     }

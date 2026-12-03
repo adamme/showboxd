@@ -13,14 +13,15 @@ Showboxd works best and is designed to be used with a self-hosted [**Scrob**](ht
 ## Key Features
 
 - **3 Bottom Navigation Tabs (`Progress` · `Collection` · `Diary`)**:
-  - **Progress (Shows / Movies mode switch)**:
-    - **Shows**: Episode progress tracker (`Progress`) and upcoming airings (`Calendar`), with per-season and series average ratings and Drop Show support.
-    - **Movies (3-Tab Hub: `Tonight` · `Browse` · `+ Add`)**:
-      - **Tonight**: Infinite-loop carousel of released streaming/VOD films (excluding in-theaters-only titles), enlarged poster modal with plot overview, Rotten Tomatoes Popcornmeter score, Netflix badge, and random picks (`Random from Top 5` & `All High`) with October horror/thriller and December holiday rules.
-      - **Browse**: Clean frameless Collection-style watchlist list (`All`, `High`, `Watch now only`, `Hide unreleased`) showing large posters, white titles, release-stage pills (`Coming soon`, `In theaters`, `New release`), smart date sublines (year for released films, `VOD: <date>` for films still in theaters, full release date for coming soon), short descriptions, priority pills, and RT scores. Tap any movie for a popup with aligned priority (`High` / `Medium` / `Low`) and status (`Completed` / `Won't Watch`) buttons, **Pin to Top** (synced to Scrob's `Pinned 📌` list), **Fix Match** (re-match via multi-source search), or **Full Movie Page**.
-      - **+ Add**: Multi-source search across Scrob, Trakt, Wikidata, OMDb/IMDb, and Wikipedia (including unreleased/announced titles), with duplicate detection and manual entry fallback.
-  - **Collection**: Clean `All` view of your watched/collected Shows and Movies with sorting, filtering, and search.
-  - **Diary**: Unified `All` · `Movies` · `TV Shows` watch log plus **The Rewind** (`YYYY Rewind` year-in-review cards built from `5.0 ★` + `❤️` picks).
+  - **Progress (Shows)**: Episode progress tracker (`Progress`) and upcoming airings (`Calendar`), with per-season and series average ratings and Drop Show support.
+  - **Collection (Shows & Movies mode switch)**:
+    - **Movies (`Browse` · `Random` · `History` · `Watchlist` + `+ Add`)**:
+      - **Browse**: Clean frameless Collection-style watchlist (`All`, `High`, `Watch now only`, `Hide unreleased`) showing large posters, white titles, release-stage pills (`Coming soon`, `In theaters`, `New release`), smart date sublines (year for released films, `VOD: <date>` for films still in theaters, full release date for coming soon), short descriptions, priority pills, and configurable popcorn audience scores. Tap any movie for a popup with aligned priority (`High` / `Medium` / `Low`) and status (`Completed` / `Won't Watch`) buttons, **Pin to Top** (synced to Scrob's `Pinned 📌` list), **Fix Match** (re-match via multi-source search), or **Full Movie Page**.
+      - **Random**: Infinite-loop carousel of released streaming/VOD films (excluding in-theaters-only titles), enlarged poster modal with plot overview, configurable popcorn audience score, Netflix badge, and random picks (`Random from Top 5` & `All High`) with October horror/thriller and December holiday rules.
+      - **History & Watchlist**: Full `All` views of watched and watchlisted movies displaying the configured audience rating source with the popcorn icon alongside your own star ratings, plus sorting, filtering, search, and a top-right **`+ Add`** button for multi-source movie search across Scrob, Trakt, Wikidata, OMDb/IMDb, and Wikipedia.
+    - **Shows**: `History`, `Watchlist`, and `Dropped` tabs with sorting, filtering, and search.
+  - **Diary**: Unified `All` · `Movies` · `TV Shows` watch log, **The Rewind** (`YYYY Rewind` year-in-review cards built from `5.0 ★` + `❤️` picks), and a top-right **Statistics** button featuring **`Total` · `Movies` · `Shows`** subpages, a **Year selector**, and **Year-over-Year watch hours comparison**.
+- **Configurable Audience Rating Source**: Pick **Rotten Tomatoes**, **IMDb**, **TMDB**, or **Metascore** in **Settings -> General & UX -> Audience Rating Source** (popcorn icon) to control the audience score displayed across Browse, Random, Collection History, and Collection Watchlist.
 - **Smart Movie Release Notifications**: Configure in **Settings -> Notifications** which categories trigger alerts (**Theaters** and/or **VOD / Streaming**) and pick your preferred daily notification time, with each alert explicitly stating whether the film arrived in theaters or on VOD/Streaming.
 - **Runtime API Keys (No Hardcoded Secrets)**: OMDb, TMDB, and Trakt keys can be provided in gitignored `local.properties` or configured directly inside **Settings -> Sync & Integrations**.
 

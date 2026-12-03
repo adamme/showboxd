@@ -3,13 +3,13 @@ package com.michaldrabik.ui_settings.sections.general
 import android.os.Bundle
 import android.view.View
 import androidx.core.content.ContextCompat
-import androidx.core.os.bundleOf
 import androidx.fragment.app.viewModels
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jakewharton.processphoenix.ProcessPhoenix
 import com.michaldrabik.common.Config
 import com.michaldrabik.common.extensions.nowUtc
 import com.michaldrabik.common.extensions.toLocalZone
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.AppCountry
 import com.michaldrabik.ui_base.dates.AppDateFormat
@@ -18,7 +18,6 @@ import com.michaldrabik.ui_base.utilities.extensions.launchAndRepeatStarted
 import com.michaldrabik.ui_base.utilities.extensions.onClick
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_base.utilities.viewBinding
-import com.michaldrabik.ui_model.PremiumFeature
 import com.michaldrabik.ui_model.ProgressDateSelectionType
 import com.michaldrabik.ui_model.ProgressDateSelectionType.ALWAYS_ASK
 import com.michaldrabik.ui_model.ProgressDateSelectionType.NOW
@@ -26,7 +25,6 @@ import com.michaldrabik.ui_model.ProgressNextEpisodeType
 import com.michaldrabik.ui_model.ProgressNextEpisodeType.LAST_WATCHED
 import com.michaldrabik.ui_model.ProgressNextEpisodeType.OLDEST
 import com.michaldrabik.ui_model.Settings
-import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_ITEM
 import com.michaldrabik.ui_settings.R
 import com.michaldrabik.ui_settings.databinding.FragmentSettingsGeneralBinding
 import com.michaldrabik.ui_settings.helpers.AppLanguage
@@ -80,11 +78,7 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
         renderProgressUpcoming(progressUpcomingDays)
         renderDateFormat(dateFormat, language)
         renderTabletColumns(tabletColumns)
-
-        settingsTheme.alpha = if (isPremium) 1F else 0.5F
-        if (isPremium) {
-          settingsThemeTitle.setCompoundDrawables(null, null, null, null)
-        }
+        renderAudienceRatingService(audienceRatingService)
 
         if (restartApp) restartApp()
       }
@@ -134,6 +128,30 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
         showTabletColumnsDialog(columns)
       }
     }
+  }
+
+  private fun renderAudienceRatingService(service: AudienceRatingService) {
+    with(binding) {
+      settingsAudienceRatingValue.text = service.label
+      settingsAudienceRating.onClick {
+        showAudienceRatingDialog(service)
+      }
+    }
+  }
+
+  private fun showAudienceRatingDialog(service: AudienceRatingService) {
+    val options = AudienceRatingService.entries
+    val selected = options.indexOf(service)
+    MaterialAlertDialogBuilder(requireContext(), R.style.AlertDialog)
+      .setTitle(R.string.textSettingsAudienceRatingTitle)
+      .setIcon(com.michaldrabik.ui_base.R.drawable.ic_popcorn_gray)
+      .setBackground(ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog))
+      .setSingleChoiceItems(options.map { it.label }.toTypedArray(), selected) { dialog, index ->
+        if (index != selected) {
+          viewModel.setAudienceRatingService(options[index])
+        }
+        dialog.dismiss()
+      }.show()
   }
 
   private fun renderCountry(country: AppCountry?) {
@@ -191,17 +209,6 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
         .format(nowUtc().toLocalZone())
       settingsDateFormat.onClick { showDateFormatDialog(format, language) }
     }
-  }
-
-  private fun onPremiumAction(tag: Any?) {
-    val args = bundleOf()
-    if (tag != null) {
-      val feature = PremiumFeature.fromTag(requireContext(), tag.toString())
-      feature?.let {
-        args.putSerializable(ARG_ITEM, feature)
-      }
-    }
-    navigateTo(R.id.actionSettingsFragmentToPremium, args)
   }
 
   private fun showLanguageDialog(language: AppLanguage) {

@@ -246,7 +246,7 @@
       android:layout_height="wrap_content"
       android:layout_marginTop="6dp"
       android:gravity="center"
-      android:text="Tonight only shows released streaming/VOD films from your watchlist (never in-theaters-only). Add movies or tap Sync."
+      android:text="Random only shows released streaming/VOD films from your watchlist (never in-theaters-only). Add movies or tap Sync."
       android:textColor="?android:attr/textColorSecondary"
       android:textSize="13sp"
       />

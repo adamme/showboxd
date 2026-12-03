@@ -148,7 +148,14 @@ class CollectionMovieView : MovieView<CollectionListItem.MovieItem> {
 
   private fun bindRating(item: CollectionListItem.MovieItem) {
     with(binding) {
-      var rating = String.format(ENGLISH, "%.1f", item.movie.rating)
+      var rating = item.audienceRating?.takeIf { it.isNotBlank() }
+      if (rating == null) {
+        collectionMovieStarIcon.gone()
+        collectionMovieRating.gone()
+        return
+      }
+      collectionMovieStarIcon.visible()
+      collectionMovieRating.visible()
 
       if (item.spoilers.isSpoilerRatingsHidden) {
         collectionMovieRating.tag = rating

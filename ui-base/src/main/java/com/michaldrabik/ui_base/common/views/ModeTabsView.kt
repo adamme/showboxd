@@ -33,13 +33,11 @@ class ModeTabsView : LinearLayout {
       viewMovies.onClick { onModeSelected?.invoke(MOVIES) }
       viewShows.onClick { onModeSelected?.invoke(SHOWS) }
       viewDiary.onClick { onDiarySelected?.invoke() ?: findModeHost()?.openDiary() }
-      viewLists.onClick { onListsSelected?.invoke() }
     }
   }
 
   var onModeSelected: ((Mode) -> Unit)? = null
   var onDiarySelected: (() -> Unit)? = null
-  var onListsSelected: (() -> Unit)? = null
 
   private fun findModeHost(): ModeHost? {
     var cur: Context? = context
@@ -55,7 +53,6 @@ class ModeTabsView : LinearLayout {
       viewShows.setTextColor(context.colorFromAttr(R.attr.textColorTabSelected))
       viewMovies.setTextColor(context.colorFromAttr(R.attr.textColorTab))
       viewDiary.setTextColor(context.colorFromAttr(R.attr.textColorTab))
-      viewLists.setTextColor(context.colorFromAttr(R.attr.textColorTab))
     }
   }
 
@@ -64,7 +61,6 @@ class ModeTabsView : LinearLayout {
       viewShows.setTextColor(context.colorFromAttr(R.attr.textColorTab))
       viewMovies.setTextColor(context.colorFromAttr(R.attr.textColorTabSelected))
       viewDiary.setTextColor(context.colorFromAttr(R.attr.textColorTab))
-      viewLists.setTextColor(context.colorFromAttr(R.attr.textColorTab))
     }
   }
 
@@ -73,37 +69,16 @@ class ModeTabsView : LinearLayout {
       viewShows.setTextColor(context.colorFromAttr(R.attr.textColorTab))
       viewMovies.setTextColor(context.colorFromAttr(R.attr.textColorTab))
       viewDiary.setTextColor(context.colorFromAttr(R.attr.textColorTabSelected))
-      viewLists.setTextColor(context.colorFromAttr(R.attr.textColorTab))
-    }
-  }
-
-  fun selectLists() {
-    with(binding) {
-      viewShows.setTextColor(context.colorFromAttr(R.attr.textColorTab))
-      viewMovies.setTextColor(context.colorFromAttr(R.attr.textColorTab))
-      viewDiary.setTextColor(context.colorFromAttr(R.attr.textColorTab))
-      viewLists.setTextColor(context.colorFromAttr(R.attr.textColorTabSelected))
     }
   }
 
   fun showMovies(show: Boolean) = binding.viewMovies.visibleIf(show)
-
-  fun showLists(
-    show: Boolean,
-    anchorEnd: Boolean = true,
-  ) {
-    with(binding) {
-      viewLists.visibleIf(show)
-      viewSpacer.visibleIf(anchorEnd)
-    }
-  }
 
   override fun setEnabled(enabled: Boolean) {
     with(binding) {
       viewShows.isEnabled = enabled
       viewMovies.isEnabled = enabled
       viewDiary.isEnabled = enabled
-      viewLists.isEnabled = enabled
     }
   }
 }

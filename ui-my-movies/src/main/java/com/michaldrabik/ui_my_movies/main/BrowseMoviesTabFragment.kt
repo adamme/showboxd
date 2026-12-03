@@ -1,0 +1,231 @@
+package com.michaldrabik.ui_my_movies.main
+
+import android.os.Bundle
+import android.view.View
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
+import com.michaldrabik.data_remote.scrob.model.LifecycleStage
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
+import com.michaldrabik.repository.scrob.WatchlistMovieEntry
+import com.michaldrabik.ui_base.common.OnScrollResetListener
+import com.michaldrabik.ui_base.events.EventsManager
+import com.michaldrabik.ui_base.events.ReloadData
+import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
+import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
+import com.michaldrabik.ui_base.utilities.extensions.onClick
+import com.michaldrabik.ui_base.utilities.extensions.visibleIf
+import com.michaldrabik.ui_my_movies.R
+import com.michaldrabik.ui_progress_movies.databinding.ViewMoviesBrowsePageBinding
+import com.michaldrabik.ui_progress_movies.main.BrowseFilterMode
+import com.michaldrabik.ui_progress_movies.main.BrowseMoviesAdapter
+import com.michaldrabik.ui_progress_movies.main.ShowboxdMoviesHelper
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+import com.michaldrabik.ui_base.R as BaseR
+import com.michaldrabik.ui_progress_movies.R as ProgressMoviesR
+
+@AndroidEntryPoint
+class BrowseMoviesTabFragment :
+  Fragment(ProgressMoviesR.layout.view_movies_browse_page),
+  OnScrollResetListener {
+
+  private val parentViewModel by viewModels<FollowedMoviesViewModel>({ requireParentFragment() })
+
+  @Inject lateinit var scrobSyncRepository: ScrobSyncRepository
+  @Inject lateinit var scrobConfig: ScrobConfigProvider
+  @Inject lateinit var eventsManager: EventsManager
+
+  private var _binding: ViewMoviesBrowsePageBinding? = null
+  private val binding get() = _binding!!
+
+  private var browseAdapter: BrowseMoviesAdapter? = null
+  private var allEntries: List<WatchlistMovieEntry> = emptyList()
+  private var localQuery: String = ""
+  private var parentQuery: String = ""
+  private var browseFilter: BrowseFilterMode = BrowseFilterMode.ALL
+  private var loadJob: Job? = null
+
+  override fun onViewCreated(
+    view: View,
+    savedInstanceState: Bundle?,
+  ) {
+    super.onViewCreated(view, savedInstanceState)
+    _binding = ViewMoviesBrowsePageBinding.bind(view)
+    setupInsets()
+    setupBrowsePage()
+
+    viewLifecycleOwner.lifecycleScope.launch {
+      viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        launch {
+          parentViewModel.uiState.collect { state ->
+            val q = state.searchQuery.orEmpty()
+            if (parentQuery != q) {
+              parentQuery = q
+              renderList()
+            }
+          }
+        }
+        launch {
+          eventsManager.events.collect { event ->
+            if (event is ReloadData) {
+              reloadData()
+            }
+          }
+        }
+      }
+    }
+    reloadData()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    reloadData()
+  }
+
+  override fun onDestroyView() {
+    loadJob?.cancel()
+    _binding = null
+    browseAdapter = null
+    super.onDestroyView()
+  }
+
+  private fun setupInsets() {
+    binding.root.doOnApplyWindowInsets { _, insets, _, _ ->
+      val isTablet = resources.configuration.smallestScreenWidthDp >= 600
+      val tabletOffset = if (isTablet) requireContext().dimenToPx(R.dimen.spaceMedium) else 0
+      val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+      binding.root.updatePadding(
+        top = sys.top + tabletOffset + requireContext().dimenToPx(R.dimen.myMoviesTabsViewPadding),
+      )
+      binding.browseRecycler.clipToPadding = false
+      binding.browseRecycler.updatePadding(
+        bottom = requireContext().dimenToPx(R.dimen.myMoviesBottomPadding) + sys.bottom,
+      )
+    }
+  }
+
+  private fun setupBrowsePage() {
+    browseAdapter = BrowseMoviesAdapter(
+      ratingServiceProvider = { scrobConfig.audienceRatingService },
+      onItemClick = { entry ->
+        val parent = parentFragment as? FollowedMoviesFragment
+        ShowboxdMoviesHelper.showBrowseMovieDetailDialog(
+          context = requireContext(),
+          entry = entry,
+          repository = scrobSyncRepository,
+          scope = viewLifecycleOwner.lifecycleScope,
+          ratingService = scrobConfig.audienceRatingService,
+          onPriorityApplied = { chosen, movie ->
+            if (chosen == MoviePriority.COMPLETED) {
+              parent?.openRateMovie(movie)
+            } else {
+              Toast.makeText(requireContext(), "Updated \"${movie.title}\" -> ${chosen.label}", Toast.LENGTH_SHORT).show()
+            }
+            parentViewModel.refreshData()
+          },
+          onPinToggled = { parentViewModel.refreshData() },
+          onOpenFullMoviePage = { movie -> parent?.openMovieDetails(movie) },
+          onMatchFixed = { parentViewModel.refreshData() },
+        )
+      },
+      onItemLongClick = { entry ->
+        val isPinned = entry.isPinnedTop5
+        MaterialAlertDialogBuilder(requireContext(), BaseR.style.AlertDialog)
+          .setBackground(ContextCompat.getDrawable(requireContext(), BaseR.drawable.bg_dialog))
+          .setTitle(if (isPinned) "Unpin Movie?" else "Pin Movie?")
+          .setMessage(
+            if (isPinned) {
+              "Unpin \"${entry.movie.title}\" from the top of Browse?"
+            } else {
+              "Pin \"${entry.movie.title}\" to the top of released movies in Browse?"
+            },
+          )
+          .setPositiveButton(if (isPinned) "Unpin" else "Pin") { _, _ ->
+            val nowPinned = scrobSyncRepository.toggleTop5Pin(entry.movie.ids.tmdb.id)
+            Toast.makeText(
+              requireContext(),
+              if (nowPinned) "Pinned \"${entry.movie.title}\" to top of released movies" else "Unpinned \"${entry.movie.title}\"",
+              Toast.LENGTH_SHORT,
+            ).show()
+            parentViewModel.refreshData()
+          }
+          .setNegativeButton(BaseR.string.textCancel, null)
+          .show()
+      },
+    )
+
+    with(binding) {
+      browseRecycler.layoutManager = LinearLayoutManager(requireContext())
+      browseRecycler.adapter = browseAdapter
+
+      browseSearchInput.doAfterTextChanged { editable ->
+        localQuery = editable?.toString().orEmpty()
+        browseSearchClearBtn.visibleIf(localQuery.isNotEmpty())
+        renderList()
+      }
+
+      browseSearchClearBtn.onClick {
+        browseSearchInput.setText("")
+      }
+
+      browseFilterChips.setOnCheckedStateChangeListener { _, checkedIds ->
+        browseFilter = when (checkedIds.firstOrNull()) {
+          ProgressMoviesR.id.chipBrowseHigh -> BrowseFilterMode.HIGH
+          ProgressMoviesR.id.chipBrowseWatchNow -> BrowseFilterMode.WATCH_NOW
+          ProgressMoviesR.id.chipBrowseHideUnreleased -> BrowseFilterMode.HIDE_UNRELEASED
+          else -> BrowseFilterMode.ALL
+        }
+        renderList()
+      }
+    }
+  }
+
+  private fun reloadData() {
+    if (view == null || !isAdded) return
+    loadJob?.cancel()
+    loadJob = viewLifecycleOwner.lifecycleScope.launch {
+      try {
+        allEntries = scrobSyncRepository.loadWatchlistMovieEntries(forceRefreshMetadata = false)
+        if (_binding != null && isAdded) {
+          renderList()
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Throwable) {
+        Timber.e(e, "Failed to load Browse entries")
+      }
+    }
+  }
+
+  private fun renderList() {
+    val b = _binding ?: return
+    val effectiveQuery = parentQuery.ifBlank { localQuery }
+    val filtered = ShowboxdMoviesHelper.filterAndSortBrowse(allEntries, effectiveQuery, browseFilter)
+    browseAdapter?.submitList(filtered)
+
+    val highCount = allEntries.count { it.priority == MoviePriority.HIGH }
+    val newCount = allEntries.count { it.enriched.stage == LifecycleStage.NEW_RELEASE }
+    b.browseSummaryText.text = "${filtered.size} shown · $highCount High · $newCount New releases"
+    b.browseEmptyText.visibleIf(filtered.isEmpty())
+  }
+
+  override fun onScrollReset() {
+    _binding?.browseRecycler?.smoothScrollToPosition(0)
+  }
+}

@@ -15,6 +15,7 @@ import com.michaldrabik.ui_model.TraktRating
 import com.michaldrabik.ui_model.Translation
 import com.michaldrabik.ui_my_movies.common.helpers.CollectionItemFilter
 import com.michaldrabik.ui_my_movies.common.helpers.CollectionItemSorter
+import com.michaldrabik.ui_my_movies.common.helpers.MovieAudienceRatingResolver
 import com.michaldrabik.ui_my_movies.common.recycler.CollectionListItem
 import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.CoroutineScope
@@ -35,11 +36,13 @@ class WatchlistLoadMoviesCase @Inject constructor(
   private val dateFormatProvider: DateFormatProvider,
   private val imagesProvider: MovieImagesProvider,
   private val settingsRepository: SettingsRepository,
+  private val audienceRatingResolver: MovieAudienceRatingResolver,
 ) {
 
   suspend fun loadMovies(searchQuery: String): List<CollectionListItem> =
     withContext(dispatchers.IO) {
       val ratings = ratingsCase.loadRatings()
+      val audienceCtx = audienceRatingResolver.loadContext()
       val dateFormat = dateFormatProvider.loadShortDayFormat()
       val fullDateFormat = dateFormatProvider.loadFullDayFormat()
       val language = translationsRepository.getLanguage()
@@ -64,6 +67,7 @@ class WatchlistLoadMoviesCase @Inject constructor(
             fullDateFormat = fullDateFormat,
             sortOrder = filtersItem.sortOrder,
             spoilers = spoilers,
+            audienceCtx = audienceCtx,
           )
         }.awaitAll()
         .filter {
@@ -110,7 +114,9 @@ class WatchlistLoadMoviesCase @Inject constructor(
     fullDateFormat: DateTimeFormatter,
     sortOrder: SortOrder,
     spoilers: SpoilersSettings,
+    audienceCtx: MovieAudienceRatingResolver.Context,
   ) = async {
+    val audienceRating = audienceRatingResolver.resolve(movie, audienceCtx)
     CollectionListItem.MovieItem(
       isLoading = false,
       movie = movie,
@@ -125,6 +131,7 @@ class WatchlistLoadMoviesCase @Inject constructor(
         isSpoilerRatingsHidden = spoilers.isWatchlistMoviesRatingsHidden,
         isSpoilerTapToReveal = spoilers.isTapToReveal,
       ),
+      audienceRating = audienceRating,
     )
   }
 }

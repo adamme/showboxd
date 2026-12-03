@@ -315,6 +315,7 @@ class ProgressMoviesMainFragment :
       context = requireContext(),
       pool = tonightTop5,
       initialIndex = initialIndex,
+      ratingService = scrobConfig.audienceRatingService,
       secondaryButtonText = { entry -> if (entry.isPinnedTop5) "Unpin from Browse" else "Pin to Browse" },
       onSecondaryClick = { entry, refreshModal ->
         val nowPinned = scrobSyncRepository.toggleTop5Pin(entry.movie.ids.tmdb.id)
@@ -352,6 +353,7 @@ class ProgressMoviesMainFragment :
       context = requireContext(),
       pool = currentRef,
       initialIndex = 0,
+      ratingService = scrobConfig.audienceRatingService,
       secondaryButtonText = { "🎲 Roll Again" },
       onSecondaryClick = { _, refreshModal ->
         val next = scrobSyncRepository.pickRandomTonightMovie(
@@ -370,12 +372,14 @@ class ProgressMoviesMainFragment :
 
   private fun setupBrowsePage() {
     browseAdapter = BrowseMoviesAdapter(
+      ratingServiceProvider = { scrobConfig.audienceRatingService },
       onItemClick = { entry ->
         ShowboxdMoviesHelper.showBrowseMovieDetailDialog(
           context = requireContext(),
           entry = entry,
           repository = scrobSyncRepository,
           scope = viewLifecycleOwner.lifecycleScope,
+          ratingService = scrobConfig.audienceRatingService,
           onPriorityApplied = { chosen, movie ->
             if (chosen == MoviePriority.COMPLETED) {
               openRateMovie(movie)
@@ -527,7 +531,7 @@ class ProgressMoviesMainFragment :
 
     with(binding.pageTonight) {
       tonightTitle.text = ShowboxdMoviesHelper.titleWithYear(entry)
-      val score = entry.enriched.rtAudienceScore.trim()
+      val score = ShowboxdMoviesHelper.resolveAudienceScore(scrobConfig.audienceRatingService, entry)
       val hasScore = score.isNotEmpty()
       val hasNetflix = entry.enriched.isNetflix
       tonightMetaRow.visibleIf(hasScore || hasNetflix)

@@ -594,10 +594,33 @@ class ScrobApiClient @Inject constructor(
 
   suspend fun deleteHistoryItem(tmdbId: Long, mediaType: String) {
     if (!config.isScrobConfigured || tmdbId <= 0) return
-    deleteJson(
-      "/history/item",
-      mapOf("tmdb_id" to tmdbId.toString(), "media_type" to mediaType),
-    )
+    val normalizedType = if (mediaType == "show") "series" else mediaType
+    val scrobId = runCatching {
+      when (normalizedType) {
+        "movie" -> fetchMovieDetail(tmdbId)?.id
+        "series" -> fetchShowDetail(tmdbId)?.media?.id
+        else -> null
+      }
+    }.getOrNull() ?: 0
+    val params = buildMap {
+      if (scrobId > 0) put("id", scrobId.toString())
+      put("tmdb_id", tmdbId.toString())
+      put("media_type", normalizedType)
+    }
+    runCatching { deleteJson("/history/item", params) }
+
+    // Also delete any remaining history events for this TMDB ID (e.g. Plex-imported or duplicate events)
+    for (page in 1..3) {
+      val events = runCatching { fetchHistory(page = page, pageSize = 100, type = normalizedType) }
+        .getOrDefault(emptyList())
+      if (events.isEmpty()) break
+      for (ev in events) {
+        if (ev.id > 0 && ev.media.tmdbId == tmdbId) {
+          runCatching { deleteJson("/history/event/${ev.id}") }
+        }
+      }
+      if (events.size < 100) break
+    }
   }
 
   suspend fun deleteEpisodeWatched(

@@ -7,7 +7,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentStatePagerAdapter
 import com.michaldrabik.ui_my_movies.R
-import com.michaldrabik.ui_my_movies.hidden.HiddenFragment
 import com.michaldrabik.ui_my_movies.mymovies.MyMoviesFragment
 import com.michaldrabik.ui_my_movies.watchlist.WatchlistFragment
 
@@ -17,24 +16,26 @@ class FollowedPagesAdapter(
 ) : FragmentStatePagerAdapter(fragManager, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {
 
   companion object {
-    const val PAGES_COUNT = 3
+    const val PAGES_COUNT = 4
   }
 
   override fun getCount() = PAGES_COUNT
 
   override fun getItem(position: Int): Fragment =
     when (position) {
-      0 -> MyMoviesFragment()
-      1 -> WatchlistFragment()
-      2 -> HiddenFragment()
+      0 -> BrowseMoviesTabFragment()
+      1 -> RandomMoviesTabFragment()
+      2 -> MyMoviesFragment()
+      3 -> WatchlistFragment()
       else -> throw IllegalStateException("Unknown position")
     }
 
   override fun getPageTitle(position: Int) =
     when (position) {
-      0 -> context.getString(R.string.menuMyMovies)
-      1 -> context.getString(R.string.menuWatchlistMovies)
-      2 -> context.getString(R.string.menuHidden)
+      0 -> "Browse"
+      1 -> "Random"
+      2 -> context.getString(R.string.menuMyMovies)
+      3 -> context.getString(R.string.menuWatchlistMovies)
       else -> throw IllegalStateException()
     }
 }

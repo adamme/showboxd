@@ -6,6 +6,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.michaldrabik.common.Config
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.ui_base.common.AppCountry
 import com.michaldrabik.ui_base.dates.AppDateFormat
 import com.michaldrabik.ui_base.utilities.extensions.SUBSCRIBE_STOP_TIMEOUT
@@ -44,6 +45,7 @@ class SettingsGeneralViewModel @Inject constructor(
   private val progressDateSelectionState = MutableStateFlow<ProgressDateSelectionType?>(null)
   private val progressUpcomingDaysState = MutableStateFlow<Long?>(null)
   private val tabletsColumnsState = MutableStateFlow(Config.DEFAULT_LISTS_GRID_SPAN)
+  private val audienceRatingServiceState = MutableStateFlow(AudienceRatingService.ROTTEN_TOMATOES)
 
   fun loadSettings() {
     viewModelScope.launch {
@@ -63,6 +65,7 @@ class SettingsGeneralViewModel @Inject constructor(
     progressDateSelectionState.value = mainCase.getDateSelectionType()
     progressUpcomingDaysState.value = mainCase.getProgressUpcomingDays()
     tabletsColumnsState.value = mainCase.getTabletsColumns()
+    audienceRatingServiceState.value = mainCase.getAudienceRatingService()
     restartAppState.value = restartApp
   }
 
@@ -157,6 +160,13 @@ class SettingsGeneralViewModel @Inject constructor(
     }
   }
 
+  fun setAudienceRatingService(service: AudienceRatingService) {
+    viewModelScope.launch {
+      mainCase.setAudienceRatingService(service)
+      refreshSettings()
+    }
+  }
+
   val uiState = combine(
     settingsState,
     premiumState,
@@ -171,7 +181,8 @@ class SettingsGeneralViewModel @Inject constructor(
     progressUpcomingDaysState,
     tabletsColumnsState,
     progressDateSelectionState,
-  ) { s1, s2, s3, sTheme, s4, s5, s6, s7, s8, s9, s10, s11, s12 ->
+    audienceRatingServiceState,
+  ) { s1, s2, s3, sTheme, s4, s5, s6, s7, s8, s9, s10, s11, s12, sAudience ->
     SettingsGeneralUiState(
       settings = s1,
       isPremium = s2,
@@ -186,6 +197,7 @@ class SettingsGeneralViewModel @Inject constructor(
       progressUpcomingDays = s10,
       tabletColumns = s11,
       progressDateSelectionType = s12,
+      audienceRatingService = sAudience,
     )
   }.stateIn(
     scope = viewModelScope,

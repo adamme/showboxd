@@ -110,7 +110,6 @@ dependencies {
   implementation project(':ui-discover-movies')
   implementation project(':ui-episodes')
   implementation project(':ui-comments')
-  implementation project(':ui-lists')
   implementation project(':ui-show')
   implementation project(':ui-movie')
   implementation project(':ui-gallery')
@@ -122,7 +121,6 @@ dependencies {
   implementation project(':ui-settings')
   implementation project(':ui-progress')
   implementation project(':ui-progress-movies')
-  implementation project(':ui-premium')
   implementation project(':ui-widgets')
 
   implementation libs.hilt.android

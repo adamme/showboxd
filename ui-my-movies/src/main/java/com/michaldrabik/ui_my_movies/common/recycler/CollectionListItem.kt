@@ -27,6 +27,7 @@ sealed class CollectionListItem(
     val userRating: Int? = null,
     val sortOrder: SortOrder? = null,
     val spoilers: Spoilers,
+    val audienceRating: String? = null,
   ) : CollectionListItem(
       movie = movie,
       image = image,

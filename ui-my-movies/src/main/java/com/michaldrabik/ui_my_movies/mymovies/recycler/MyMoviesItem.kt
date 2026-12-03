@@ -23,6 +23,7 @@ data class MyMoviesItem(
   val userRating: Int? = null,
   val dateFormat: DateTimeFormatter? = null,
   val sortOrder: SortOrder? = null,
+  val audienceRating: String? = null,
 ) : MovieListItem {
 
   enum class Type {

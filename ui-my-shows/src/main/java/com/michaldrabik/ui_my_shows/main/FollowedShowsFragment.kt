@@ -32,11 +32,9 @@ import com.michaldrabik.ui_base.utilities.extensions.showKeyboard
 import com.michaldrabik.ui_base.utilities.extensions.updateTopMargin
 import com.michaldrabik.ui_base.utilities.extensions.visible
 import com.michaldrabik.ui_base.utilities.viewBinding
-import com.michaldrabik.ui_model.PremiumFeature
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_my_shows.R
 import com.michaldrabik.ui_my_shows.databinding.FragmentFollowedShowsBinding
-import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_ITEM
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_SHOW_ID
 import com.michaldrabik.ui_navigation.java.NavigationArgs.REQUEST_ITEM_MENU
 import dagger.hilt.android.AndroidEntryPoint
@@ -117,19 +115,16 @@ class FollowedShowsFragment :
     with(binding) {
       followedShowsSearchView.run {
         hint = getString(R.string.textSearchFor)
-        statsIconVisible = true
+        statsIconVisible = false
         onClick { openMainSearch() }
         onSettingsClickListener = { openSettings() }
-        onStatsClickListener = { openStatistics() }
       }
       with(followedShowsSearchLocalView) {
         onCloseClickListener = { exitSearch() }
       }
       followedShowsModeTabs.run {
         onModeSelected = { mode = it }
-        onListsSelected = { navigateTo(R.id.actionNavigateListsFragment) }
         showMovies(moviesEnabled)
-        showLists(true, anchorEnd = moviesEnabled)
         selectShows()
       }
       followedShowsSearchIcon.onClick {
@@ -247,23 +242,10 @@ class FollowedShowsFragment :
     navigateToSafe(R.id.actionFollowedShowsFragmentToItemMenu, bundle)
   }
 
-  fun openPremium() {
-    hideNavigation()
-    exitSearch()
-    val args = bundleOf(ARG_ITEM to PremiumFeature.VIEW_TYPES)
-    navigateToSafe(R.id.actionFollowedShowsFragmentToPremium, args)
-  }
-
   private fun openSettings() {
     hideNavigation()
     exitSearch()
     navigateToSafe(R.id.actionFollowedShowsFragmentToSettingsFragment)
-  }
-
-  private fun openStatistics() {
-    hideNavigation()
-    exitSearch()
-    navigateToSafe(R.id.actionFollowedShowsFragmentToStatisticsFragment)
   }
 
   override fun onTabReselected() {

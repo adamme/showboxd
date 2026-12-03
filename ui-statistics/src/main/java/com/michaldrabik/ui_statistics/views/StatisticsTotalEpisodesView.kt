@@ -35,6 +35,7 @@ class StatisticsTotalEpisodesView : MaterialCardView {
   ) {
     val formatter = NumberFormat.getNumberInstance(Locale.ENGLISH)
     with(binding) {
+      viewTotalEpisodesTitle.setText(R.string.textStatisticsTotalEpisodes)
       viewTotalEpisodesValue.text = context.getString(
         R.string.textStatisticsTotalEpisodesCount,
         formatter.format(episodesCount),
@@ -43,6 +44,18 @@ class StatisticsTotalEpisodesView : MaterialCardView {
         R.string.textStatisticsTotalEpisodesShowsCount,
         formatter.format(episodesShowsCount),
       )
+    }
+  }
+
+  fun bindSummary(
+    titleText: String,
+    primaryText: String,
+    secondaryText: String,
+  ) {
+    with(binding) {
+      viewTotalEpisodesTitle.text = titleText
+      viewTotalEpisodesValue.text = primaryText
+      viewTotalEpisodesSubValue.text = secondaryText
     }
   }
 }

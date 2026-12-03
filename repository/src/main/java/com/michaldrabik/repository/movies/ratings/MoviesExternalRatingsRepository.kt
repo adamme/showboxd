@@ -21,7 +21,7 @@ class MoviesExternalRatingsRepository @Inject constructor(
   suspend fun loadRatings(movie: Movie): Ratings {
     val localRatings = localSource.movieRatings.getById(movie.traktId)
     localRatings?.let {
-      val hasAnyExternal = !it.imdb.isNullOrBlank() || !it.metascore.isNullOrBlank() || !it.rottenTomatoes.isNullOrBlank()
+      val hasAnyExternal = !it.imdb.isNullOrBlank() && (!it.metascore.isNullOrBlank() || !it.rottenTomatoes.isNullOrBlank())
       if (hasAnyExternal && nowUtcMillis() - it.updatedAt < ConfigVariant.RATINGS_CACHE_DURATION) {
         return mappers.ratings.fromDatabase(it)
       }

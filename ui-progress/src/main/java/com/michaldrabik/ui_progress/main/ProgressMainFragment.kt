@@ -150,8 +150,8 @@ class ProgressMainFragment :
       progressMainSearchLocalView.onCloseClickListener = { exitSearch() }
 
       with(progressMainPagerModeTabs) {
-        visibleIf(moviesEnabled)
-        onModeSelected = { mode = it }
+        visible()
+        showMovies(false)
         selectShows()
       }
 

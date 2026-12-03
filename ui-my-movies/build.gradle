@@ -41,10 +41,13 @@ android {
 
 dependencies {
   implementation project(':common')
+  implementation project(':data-local')
+  implementation project(':data-remote')
   implementation project(':ui-base')
   implementation project(':repository')
   implementation project(':ui-model')
   implementation project(':ui-navigation')
+  implementation project(':ui-progress-movies')
 
   implementation libs.hilt.android
   ksp libs.hilt.compiler

@@ -2,6 +2,7 @@ package com.michaldrabik.data_remote.scrob
 
 import android.content.SharedPreferences
 import com.michaldrabik.data_remote.Config
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,6 +43,7 @@ class ScrobConfigProvider @Inject constructor(
     private const val KEY_NOTIFY_MOVIE_VOD = "SHOWBOXD_NOTIFY_MOVIE_VOD"
     private const val KEY_NOTIFY_MOVIE_HOUR = "SHOWBOXD_NOTIFY_MOVIE_HOUR"
     private const val KEY_NOTIFY_MOVIE_MINUTE = "SHOWBOXD_NOTIFY_MOVIE_MINUTE"
+    private const val KEY_AUDIENCE_RATING_SERVICE = "SHOWBOXD_AUDIENCE_RATING_SERVICE"
     private const val KEY_LIST_FAVORITES_ID = "SHOWBOXD_LIST_FAVORITES_ID"
     private const val KEY_LIST_HIGH_ID = "SHOWBOXD_LIST_HIGH_ID"
     private const val KEY_LIST_MEDIUM_ID = "SHOWBOXD_LIST_MEDIUM_ID"
@@ -488,5 +490,11 @@ class ScrobConfigProvider @Inject constructor(
     get() = prefs.getInt(KEY_NOTIFY_MOVIE_MINUTE, 0).coerceIn(0, 59)
     set(value) {
       prefs.edit().putInt(KEY_NOTIFY_MOVIE_MINUTE, value.coerceIn(0, 59)).apply()
+    }
+
+  var audienceRatingService: AudienceRatingService
+    get() = AudienceRatingService.fromKey(prefs.getString(KEY_AUDIENCE_RATING_SERVICE, null))
+    set(value) {
+      prefs.edit().putString(KEY_AUDIENCE_RATING_SERVICE, value.key).apply()
     }
 }

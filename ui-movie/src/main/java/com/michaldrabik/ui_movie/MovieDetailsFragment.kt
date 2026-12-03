@@ -434,15 +434,6 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
     navigateToSafe(R.id.actionMovieDetailsFragmentToRating, bundle)
   }
 
-  private fun openListsDialog() {
-    setFragmentResultListener(REQUEST_MANAGE_LISTS) { _, _ -> viewModel.loadListsCount() }
-    val bundle = bundleOf(
-      ARG_ID to movieId.id,
-      ARG_TYPE to Mode.MOVIES.type,
-    )
-    navigateToSafe(R.id.actionMovieDetailsFragmentToManageLists, bundle)
-  }
-
   fun showCollectionsView(animate: Boolean) {
     with(binding) {
       if (!animate) {

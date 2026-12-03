@@ -67,14 +67,6 @@
     />
 
   <action
-    android:id="@+id/actionNavigateListsFragment"
-    app:destination="@id/listsFragment"
-    app:launchSingleTop="true"
-    app:popUpTo="@id/navigationGraph"
-    app:popUpToInclusive="true"
-    />
-
-  <action
     android:id="@+id/actionNavigateDiaryMainFragment"
     app:destination="@id/diaryMainFragment"
     app:launchSingleTop="true"
@@ -131,13 +123,6 @@
       app:destination="@id/discoverFiltersFeedDialog"
       app:launchSingleTop="true"
       />
-    <action
-      android:id="@+id/actionDiscoverFragmentToPremium"
-      app:destination="@id/premiumFragment"
-      app:enterAnim="@anim/anim_fade_in"
-      app:launchSingleTop="true"
-      app:popExitAnim="@anim/anim_fade_out"
-      />
   </fragment>
 
   <fragment
@@ -183,13 +168,6 @@
       android:id="@+id/actionDiscoverMoviesFragmentToFiltersGenres"
       app:destination="@id/discoverMoviesFiltersGenresDialog"
       app:launchSingleTop="true"
-      />
-    <action
-      android:id="@+id/actionDiscoverMoviesFragmentToPremium"
-      app:destination="@id/premiumFragment"
-      app:enterAnim="@anim/anim_fade_in"
-      app:launchSingleTop="true"
-      app:popExitAnim="@anim/anim_fade_out"
       />
   </fragment>
 
@@ -343,6 +321,13 @@
       app:popExitAnim="@anim/anim_fade_out"
       />
     <action
+      android:id="@+id/actionDiaryMainFragmentToStatisticsFragment"
+      app:destination="@id/statisticsFragment"
+      app:enterAnim="@anim/anim_fade_in"
+      app:launchSingleTop="true"
+      app:popExitAnim="@anim/anim_fade_out"
+      />
+    <action
       android:id="@+id/actionDiaryMainFragmentToSettingsFragment"
       app:destination="@id/settingsFragment"
       app:enterAnim="@anim/anim_fade_in"
@@ -382,11 +367,6 @@
       app:exitAnim="@anim/anim_fade_out"
       app:launchSingleTop="true"
       app:popExitAnim="@anim/anim_fade_out"
-      />
-    <action
-      android:id="@+id/actionShowDetailsFragmentToManageLists"
-      app:destination="@id/manageListsDialog"
-      app:launchSingleTop="true"
       />
     <action
       android:id="@+id/actionShowDetailsFragmentToPostComment"
@@ -514,11 +494,6 @@
       app:exitAnim="@anim/anim_fade_out"
       app:launchSingleTop="true"
       app:popExitAnim="@anim/anim_fade_out"
-      />
-    <action
-      android:id="@+id/actionMovieDetailsFragmentToManageLists"
-      app:destination="@id/manageListsDialog"
-      app:launchSingleTop="true"
       />
     <action
       android:id="@+id/actionMovieDetailsFragmentToPostComment"
@@ -654,11 +629,6 @@
       app:destination="@id/myShowsFiltersDialog"
       app:launchSingleTop="true"
       />
-    <action
-      android:id="@+id/actionFollowedShowsFragmentToPremium"
-      app:destination="@id/premiumFragment"
-      app:launchSingleTop="true"
-      />
   </fragment>
 
   <fragment
@@ -681,13 +651,6 @@
       app:popExitAnim="@anim/anim_fade_out"
       />
     <action
-      android:id="@+id/actionFollowedMoviesFragmentToStatisticsFragment"
-      app:destination="@id/statisticsMoviesFragment"
-      app:enterAnim="@anim/anim_fade_in"
-      app:launchSingleTop="true"
-      app:popExitAnim="@anim/anim_fade_out"
-      />
-    <action
       android:id="@+id/actionFollowedMoviesFragmentToSortOrder"
       app:destination="@id/sortOrderDialog"
       app:launchSingleTop="true"
@@ -703,88 +666,14 @@
       app:launchSingleTop="true"
       />
     <action
-      android:id="@+id/actionFollowedMoviesFragmentToPremium"
-      app:destination="@id/premiumFragment"
-      app:launchSingleTop="true"
-      />
-    <action
       android:id="@+id/actionFollowedMoviesFragmentToGenres"
       app:destination="@id/collectionMoviesFiltersGenreDialog"
       app:launchSingleTop="true"
       />
-  </fragment>
-
-  <fragment
-    android:id="@+id/listsFragment"
-    android:name="com.michaldrabik.ui_lists.lists.ListsFragment"
-    android:label="fragmentLists"
-    >
     <action
-      android:id="@+id/actionListsFragmentToDetailsFragment"
-      app:destination="@id/listDetailsFragment"
-      app:enterAnim="@anim/anim_fade_in"
+      android:id="@+id/actionFollowedMoviesFragmentToRating"
+      app:destination="@id/ratingDialog"
       app:launchSingleTop="true"
-      app:popExitAnim="@anim/anim_fade_out"
-      />
-    <action
-      android:id="@+id/actionListsFragmentToSettingsFragment"
-      app:destination="@id/settingsFragment"
-      app:enterAnim="@anim/anim_fade_in"
-      app:launchSingleTop="true"
-      app:popExitAnim="@anim/anim_fade_out"
-      />
-    <action
-      android:id="@+id/actionListsFragmentToCreateListDialog"
-      app:destination="@id/createListDialog"
-      app:launchSingleTop="true"
-      />
-    <action
-      android:id="@+id/actionListsFragmentToSortOrder"
-      app:destination="@id/sortOrderDialog"
-      app:launchSingleTop="true"
-      />
-    <action
-      android:id="@+id/actionListsFragmentToSearch"
-      app:destination="@id/searchFragment"
-      app:launchSingleTop="true"
-      />
-  </fragment>
-
-  <fragment
-    android:id="@+id/listDetailsFragment"
-    android:name="com.michaldrabik.ui_lists.details.ListDetailsFragment"
-    android:label="fragmentListDetails"
-    >
-    <action
-      android:id="@+id/actionListDetailsFragmentToEditListDialog"
-      app:destination="@id/createListDialog"
-      app:launchSingleTop="true"
-      />
-    <action
-      android:id="@+id/actionListDetailsFragmentToShowDetailsFragment"
-      app:destination="@id/showDetailsFragment"
-      app:enterAnim="@anim/anim_fade_in"
-      app:launchSingleTop="true"
-      app:popExitAnim="@anim/anim_fade_out"
-      />
-    <action
-      android:id="@+id/actionListDetailsFragmentToMovieDetailsFragment"
-      app:destination="@id/movieDetailsFragment"
-      app:enterAnim="@anim/anim_fade_in"
-      app:launchSingleTop="true"
-      app:popExitAnim="@anim/anim_fade_out"
-      />
-    <action
-      android:id="@+id/actionListDetailsFragmentToSortOrder"
-      app:destination="@id/sortOrderDialog"
-      app:launchSingleTop="true"
-      />
-    <action
-      android:id="@+id/actionListDetailsFragmentToPremium"
-      app:destination="@id/premiumFragment"
-      app:enterAnim="@anim/anim_fade_in"
-      app:launchSingleTop="true"
-      app:popExitAnim="@anim/anim_fade_out"
       />
   </fragment>
 
@@ -837,13 +726,6 @@
       app:popExitAnim="@anim/anim_fade_out"
       />
     <action
-      android:id="@+id/actionSettingsFragmentToPremium"
-      app:destination="@id/premiumFragment"
-      app:enterAnim="@anim/anim_fade_in"
-      app:launchSingleTop="true"
-      app:popExitAnim="@anim/anim_fade_out"
-      />
-    <action
       android:id="@+id/actionSettingsFragmentToSpoilersShows"
       app:destination="@id/settingsSpoilersShowsDialog"
       app:launchSingleTop="true"
@@ -886,6 +768,13 @@
       app:launchSingleTop="true"
       app:popExitAnim="@anim/anim_fade_out"
       />
+    <action
+      android:id="@+id/actionStatisticsFragmentToMovieDetailsFragment"
+      app:destination="@id/movieDetailsFragment"
+      app:enterAnim="@anim/anim_fade_in"
+      app:launchSingleTop="true"
+      app:popExitAnim="@anim/anim_fade_out"
+      />
   </fragment>
 
   <fragment
@@ -918,12 +807,6 @@
     android:id="@+id/traktSyncFragment"
     android:name="com.michaldrabik.ui_trakt_sync.TraktSyncFragment"
     android:label="fragmentTraktSync"
-    />
-
-  <fragment
-    android:id="@+id/premiumFragment"
-    android:name="com.michaldrabik.ui_premium.PremiumFragment"
-    android:label="fragmentPremium"
     />
 
   <fragment
@@ -1010,24 +893,6 @@
     android:name="com.michaldrabik.ui_comments.post.PostCommentBottomSheet"
     android:label="dialogPostComment"
     />
-
-  <dialog
-    android:id="@+id/createListDialog"
-    android:name="com.michaldrabik.ui_lists.create.CreateListBottomSheet"
-    android:label="dialogCreateList"
-    />
-
-  <dialog
-    android:id="@+id/manageListsDialog"
-    android:name="com.michaldrabik.ui_lists.manage.ManageListsBottomSheet"
-    android:label="dialogManageLists"
-    >
-    <action
-      android:id="@+id/actionManageListsDialogToCreateListDialog"
-      app:destination="@id/createListDialog"
-      app:launchSingleTop="true"
-      />
-  </dialog>
 
   <dialog
     android:id="@+id/removeTraktHiddenDialog"

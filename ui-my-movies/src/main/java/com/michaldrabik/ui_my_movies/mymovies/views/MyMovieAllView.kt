@@ -124,9 +124,17 @@ class MyMovieAllView : MovieView<MyMoviesItem> {
   }
 
   private fun bindRating(item: MyMoviesItem) {
-    var rating = String.format(ENGLISH, "%.1f", item.movie.rating)
+    var rating = item.audienceRating?.takeIf { it.isNotBlank() }
 
     with(binding) {
+      if (rating == null) {
+        collectionMovieStarIcon.gone()
+        collectionMovieRating.gone()
+        return
+      }
+      collectionMovieStarIcon.visible()
+      collectionMovieRating.visible()
+
       if (item.spoilers.isSpoilerRatingsHidden) {
         collectionMovieRating.tag = rating
         rating = SPOILERS_RATINGS_HIDE_SYMBOL

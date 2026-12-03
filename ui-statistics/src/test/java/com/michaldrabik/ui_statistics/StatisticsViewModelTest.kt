@@ -174,20 +174,20 @@ class StatisticsViewModelTest : BaseMockTest() {
       assertThat(totalThisYear.totalCompletedSeasons).isEqualTo(1)
       assertThat(totalThisYear.totalCompletedSeries).isEqualTo(1)
       assertThat(totalThisYear.yoyDeltaMinutes).isEqualTo(30)
-      assertThat(totalThisYear.yoyComparisonText).isEqualTo("+30 min vs ${lastYear.year}")
+      assertThat(totalThisYear.yoyComparisonText).isEqualTo("${lastYear.year}: 3 hours (~0 days) · 30 min more")
       assertThat(totalThisYear.topGenres).containsAtLeast(Genre.DRAMA, Genre.ACTION)
 
       SUT.selectTab(StatisticsTab.MOVIES)
       val moviesOnly = stateResult.last()
       assertThat(moviesOnly.totalTimeSpentMinutes).isEqualTo(120)
       assertThat(moviesOnly.yoyDeltaMinutes).isEqualTo(60)
-      assertThat(moviesOnly.yoyComparisonText).isEqualTo("+1 hr vs ${lastYear.year}")
+      assertThat(moviesOnly.yoyComparisonText).isEqualTo("${lastYear.year}: 1 hour (~0 days) · 1 hour more")
 
       SUT.selectTab(StatisticsTab.SHOWS)
       val showsOnly = stateResult.last()
       assertThat(showsOnly.totalTimeSpentMinutes).isEqualTo(90)
       assertThat(showsOnly.yoyDeltaMinutes).isEqualTo(-30)
-      assertThat(showsOnly.yoyComparisonText).isEqualTo("-30 min vs ${lastYear.year}")
+      assertThat(showsOnly.yoyComparisonText).isEqualTo("${lastYear.year}: 2 hours (~0 days) · 30 min less")
 
       SUT.selectYear(lastYear.year)
       SUT.selectTab(StatisticsTab.TOTAL)

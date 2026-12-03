@@ -11,6 +11,7 @@ import androidx.fragment.app.setFragmentResultListener
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager.widget.ViewPager
+import com.google.android.material.tabs.TabLayout
 import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.scrob.UnprioritizedShowEntry
 import com.michaldrabik.ui_base.BaseFragment
@@ -64,6 +65,8 @@ import com.michaldrabik.ui_progress.main.adapters.ProgressMainAdapter
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.ZonedDateTime
 import javax.inject.Inject
+import com.michaldrabik.ui_base.R as BaseR
+import com.michaldrabik.ui_my_shows.R as MyShowsR
 
 @AndroidEntryPoint
 class ProgressMainFragment :
@@ -88,7 +91,9 @@ class ProgressMainFragment :
 
   private var adapter: ProgressMainAdapter? = null
 
-  private var currentPage = 0
+  private var currentPage = ProgressMainAdapter.PAGE_PROGRESS
+  private var lastShowsSubPage = ProgressMainAdapter.PAGE_PROGRESS
+  private var isSyncingTabs = false
   private var isSearching = false
   private var unprioBannerDismissed = false
   private var unprioritizedShows: List<UnprioritizedShowEntry> = emptyList()
@@ -101,7 +106,8 @@ class ProgressMainFragment :
       arguments?.remove(ShowboxdNotificationHelper.EXTRA_OPEN_SHOW_PRIORITIZER)
     }
     savedInstanceState?.let {
-      currentPage = it.getInt("ARG_PAGE")
+      currentPage = it.getInt("ARG_PAGE", ProgressMainAdapter.PAGE_PROGRESS)
+      lastShowsSubPage = it.getInt("ARG_LAST_SHOWS_SUB_PAGE", ProgressMainAdapter.PAGE_PROGRESS)
     }
   }
 
@@ -128,12 +134,12 @@ class ProgressMainFragment :
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     outState.putInt("ARG_PAGE", currentPage)
+    outState.putInt("ARG_LAST_SHOWS_SUB_PAGE", lastShowsSubPage)
   }
 
   override fun onResume() {
     super.onResume()
     showNavigation()
-    binding.progressMainPagerModeTabs.selectShows()
     viewModel.loadProgress()
   }
 
@@ -144,6 +150,8 @@ class ProgressMainFragment :
 
   override fun onDestroyView() {
     with(binding) {
+      progressMainTopTabs.clearOnTabSelectedListeners()
+      progressMainTabs.clearOnTabSelectedListeners()
       progressMainPager.removeOnPageChangeListener(pageChangeListener)
       progressMainPager.adapter = null
     }
@@ -160,12 +168,6 @@ class ProgressMainFragment :
       progressMainSettingsBtn.onClick { openSettings() }
 
       progressMainSearchLocalView.onCloseClickListener = { exitSearch() }
-
-      with(progressMainPagerModeTabs) {
-        visible()
-        showMovies(false)
-        selectShows()
-      }
 
       progressMainUnprioActionBtn.onClick {
         openShowPrioritizer()
@@ -192,12 +194,81 @@ class ProgressMainFragment :
   private fun setupPager() {
     adapter = ProgressMainAdapter(childFragmentManager, requireContext())
     with(binding) {
+      progressMainTopTabs.removeAllTabs()
+      progressMainTopTabs.addTab(progressMainTopTabs.newTab().setText(getString(BaseR.string.textShows)))
+      progressMainTopTabs.addTab(progressMainTopTabs.newTab().setText(getString(R.string.tabCalendar)))
+      progressMainTopTabs.addTab(progressMainTopTabs.newTab().setText(getString(MyShowsR.string.menuWatchlist)))
+
+      progressMainTabs.removeAllTabs()
+      progressMainTabs.addTab(progressMainTabs.newTab().setText(getString(R.string.tabProgress)))
+      progressMainTabs.addTab(progressMainTabs.newTab().setText(getString(MyShowsR.string.menuMyShows)))
+      progressMainTabs.addTab(progressMainTabs.newTab().setText(getString(MyShowsR.string.menuHidden)))
+
       progressMainPager.run {
         adapter = this@ProgressMainFragment.adapter
         offscreenPageLimit = ProgressMainAdapter.PAGES_COUNT
+        setCurrentItem(currentPage, false)
         addOnPageChangeListener(pageChangeListener)
       }
-      progressMainTabs.setupWithViewPager(progressMainPager)
+
+      progressMainTopTabs.addOnTabSelectedListener(
+        object : TabLayout.OnTabSelectedListener {
+          override fun onTabSelected(tab: TabLayout.Tab?) {
+            if (isSyncingTabs || tab == null) return
+            when (tab.position) {
+              0 -> progressMainPager.setCurrentItem(lastShowsSubPage, true)
+              1 -> progressMainPager.setCurrentItem(ProgressMainAdapter.PAGE_CALENDAR, true)
+              2 -> progressMainPager.setCurrentItem(ProgressMainAdapter.PAGE_WATCHLIST, true)
+            }
+          }
+
+          override fun onTabUnselected(tab: TabLayout.Tab?) = Unit
+
+          override fun onTabReselected(tab: TabLayout.Tab?) = Unit
+        },
+      )
+
+      progressMainTabs.addOnTabSelectedListener(
+        object : TabLayout.OnTabSelectedListener {
+          override fun onTabSelected(tab: TabLayout.Tab?) {
+            if (isSyncingTabs || tab == null) return
+            lastShowsSubPage = tab.position
+            progressMainPager.setCurrentItem(tab.position, true)
+          }
+
+          override fun onTabUnselected(tab: TabLayout.Tab?) = Unit
+
+          override fun onTabReselected(tab: TabLayout.Tab?) = Unit
+        },
+      )
+
+      syncTabSelection(currentPage)
+    }
+  }
+
+  private fun syncTabSelection(position: Int) {
+    isSyncingTabs = true
+    try {
+      with(binding) {
+        when {
+          position <= ProgressMainAdapter.PAGE_DROPPED -> {
+            lastShowsSubPage = position
+            progressMainTopTabs.getTabAt(0)?.select()
+            progressMainSubBar.visible()
+            progressMainTabs.getTabAt(position)?.select()
+          }
+          position == ProgressMainAdapter.PAGE_CALENDAR -> {
+            progressMainTopTabs.getTabAt(1)?.select()
+            progressMainSubBar.gone()
+          }
+          else -> {
+            progressMainTopTabs.getTabAt(2)?.select()
+            progressMainSubBar.gone()
+          }
+        }
+      }
+    } finally {
+      isSyncingTabs = false
     }
   }
 
@@ -411,8 +482,10 @@ class ProgressMainFragment :
 
   private val pageChangeListener = object : ViewPager.OnPageChangeListener {
     override fun onPageSelected(position: Int) {
-      if (currentPage == position) return
-      currentPage = position
+      if (currentPage != position) {
+        currentPage = position
+      }
+      syncTabSelection(position)
     }
 
     override fun onPageScrolled(

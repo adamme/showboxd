@@ -20,16 +20,21 @@ class ProgressMainAdapter(
 ) : FragmentPagerAdapter(fragManager, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {
 
   companion object {
+    const val PAGE_PROGRESS = 0
+    const val PAGE_MY_SHOWS = 1
+    const val PAGE_DROPPED = 2
+    const val PAGE_CALENDAR = 3
+    const val PAGE_WATCHLIST = 4
     const val PAGES_COUNT = 5
   }
 
   override fun getItem(position: Int): Fragment =
     when (position) {
-      0 -> ProgressFragment()
-      1 -> CalendarFragment()
-      2 -> MyShowsFragment()
-      3 -> WatchlistFragment()
-      4 -> HiddenFragment()
+      PAGE_PROGRESS -> ProgressFragment()
+      PAGE_MY_SHOWS -> MyShowsFragment()
+      PAGE_DROPPED -> HiddenFragment()
+      PAGE_CALENDAR -> CalendarFragment()
+      PAGE_WATCHLIST -> WatchlistFragment()
       else -> throw IllegalStateException("Unknown position")
     }
 
@@ -37,11 +42,11 @@ class ProgressMainAdapter(
 
   override fun getPageTitle(position: Int) =
     when (position) {
-      0 -> context.getString(R.string.tabProgress)
-      1 -> context.getString(R.string.tabCalendar)
-      2 -> context.getString(MyShowsR.string.menuMyShows)
-      3 -> context.getString(MyShowsR.string.menuWatchlist)
-      4 -> context.getString(MyShowsR.string.menuHidden)
+      PAGE_PROGRESS -> context.getString(R.string.tabProgress)
+      PAGE_MY_SHOWS -> context.getString(MyShowsR.string.menuMyShows)
+      PAGE_DROPPED -> context.getString(MyShowsR.string.menuHidden)
+      PAGE_CALENDAR -> context.getString(R.string.tabCalendar)
+      PAGE_WATCHLIST -> context.getString(MyShowsR.string.menuWatchlist)
       else -> throw IllegalStateException()
     }
 }

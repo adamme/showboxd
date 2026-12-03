@@ -37,6 +37,7 @@ class SettingsFiltersRepository @Inject constructor(
     private const val WATCHLIST_MOVIES_UPCOMING = "WATCHLIST_MOVIES_UPCOMING_2"
     private const val WATCHLIST_MOVIES_GENRES = "WATCHLIST_MOVIES_GENRES"
     private const val HIDDEN_MOVIES_GENRES = "HIDDEN_MOVIES_GENRES"
+    private const val PINNED_MOVIE_GENRES = "PINNED_MOVIE_GENRES"
 
     private const val DISCOVER_SHOWS_FEED = "DISCOVER_SHOWS_FEED"
     private const val DISCOVER_MOVIES_FEED = "DISCOVER_MOVIES_FEED"
@@ -158,6 +159,15 @@ class SettingsFiltersRepository @Inject constructor(
     }
     set(value) {
       preferences.edit { putStringSet(HIDDEN_MOVIES_GENRES, value.map { it.name }.toSet()) }
+    }
+
+  var pinnedMovieGenres: Set<Genre>
+    get() {
+      val raw = preferences.getStringSet(PINNED_MOVIE_GENRES, emptySet()) ?: emptySet()
+      return raw.mapNotNull { runCatching { Genre.valueOf(it) }.getOrNull() }.toSet()
+    }
+    set(value) {
+      preferences.edit { putStringSet(PINNED_MOVIE_GENRES, value.map { it.name }.toSet()) }
     }
 
   var discoverMoviesFeed: DiscoverFeed

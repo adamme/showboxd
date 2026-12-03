@@ -1,0 +1,74 @@
+package com.michaldrabik.ui_my_shows.watchlist.helpers
+
+import com.google.common.truth.Truth.assertThat
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
+import com.michaldrabik.ui_model.Image
+import com.michaldrabik.ui_model.ImageType
+import com.michaldrabik.ui_model.Show
+import com.michaldrabik.ui_model.SortOrder
+import com.michaldrabik.ui_model.SortType
+import com.michaldrabik.ui_my_shows.common.recycler.CollectionListItem
+import org.junit.Test
+import java.time.format.DateTimeFormatter
+
+class WatchlistItemSorterTest {
+
+  private val sorter = WatchlistItemSorter()
+
+  private fun item(
+    title: String,
+    priority: MoviePriority,
+  ) = CollectionListItem.ShowItem(
+    show = Show.EMPTY.copy(title = title),
+    image = Image.createUnknown(ImageType.POSTER),
+    dateFormat = DateTimeFormatter.ISO_LOCAL_DATE,
+    spoilers = CollectionListItem.ShowItem.Spoilers(
+      isSpoilerHidden = false,
+      isSpoilerRatingsHidden = false,
+      isSpoilerTapToReveal = false,
+    ),
+    priority = priority,
+  )
+
+  @Test
+  fun `sort PRIORITY descending orders high, medium, low, unprioritized alphabetically within ties`() {
+    val items = listOf(
+      item("Zebra", MoviePriority.UNPRIORITIZED),
+      item("Charlie", MoviePriority.LOW),
+      item("Bravo", MoviePriority.HIGH),
+      item("Alpha", MoviePriority.HIGH),
+      item("Delta", MoviePriority.MEDIUM),
+    )
+
+    val sorted = items.sortedWith(sorter.sort(SortOrder.PRIORITY, SortType.DESCENDING))
+
+    assertThat(sorted.map { it.show.title }).containsExactly(
+      "Alpha",
+      "Bravo",
+      "Delta",
+      "Charlie",
+      "Zebra",
+    ).inOrder()
+  }
+
+  @Test
+  fun `sort PRIORITY ascending orders low, medium, high, unprioritized alphabetically within ties`() {
+    val items = listOf(
+      item("Zebra", MoviePriority.UNPRIORITIZED),
+      item("Charlie", MoviePriority.LOW),
+      item("Bravo", MoviePriority.HIGH),
+      item("Alpha", MoviePriority.HIGH),
+      item("Delta", MoviePriority.MEDIUM),
+    )
+
+    val sorted = items.sortedWith(sorter.sort(SortOrder.PRIORITY, SortType.ASCENDING))
+
+    assertThat(sorted.map { it.show.title }).containsExactly(
+      "Charlie",
+      "Delta",
+      "Alpha",
+      "Bravo",
+      "Zebra",
+    ).inOrder()
+  }
+}

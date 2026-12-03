@@ -5,6 +5,7 @@ enum class SortOrder(
   val displayString: Int,
 ) {
   RANK("rank", R.string.textSortRank),
+  PRIORITY("priority", R.string.textSortPriority),
   NAME("title", R.string.textSortName),
   NEWEST("released", R.string.textSortNewest),
   RUNTIME("runtime", R.string.textSortRuntime),

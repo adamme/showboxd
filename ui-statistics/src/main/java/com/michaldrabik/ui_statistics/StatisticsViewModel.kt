@@ -27,9 +27,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -239,19 +241,33 @@ class StatisticsViewModel @Inject constructor(
     }
 
     val (yoyText, yoyDelta) = if (prevYear != null) {
+      val formatter = NumberFormat.getNumberInstance(Locale.ENGLISH)
+      val prevHours = (prevMinutes.coerceAtLeast(0) / 60.0).roundToInt()
+      val prevDays = (prevHours / 24.0).roundToInt()
+      val prevHourUnit = if (prevHours == 1) "hour" else "hours"
+      val prevDayUnit = if (prevDays == 1) "day" else "days"
+      val prevSummary =
+        "$prevYear: ${formatter.format(prevHours)} $prevHourUnit (~${formatter.format(prevDays)} $prevDayUnit)"
+
       val delta = activeMinutes - prevMinutes
       val absMin = abs(delta)
       val formatted = when {
-        delta == 0 -> "Same as $prevYear"
+        delta == 0 -> "$prevSummary · Same"
         absMin >= 60 -> {
-          val hrs = (absMin / 60.0).roundToInt()
-          val unit = if (hrs == 1) "hr" else "hrs"
-          val sign = if (delta > 0) "+" else "-"
-          "$sign$hrs $unit vs $prevYear"
+          val diffHours = (absMin / 60.0).roundToInt()
+          val diffDays = (diffHours / 24.0).roundToInt()
+          val diffHourUnit = if (diffHours == 1) "hour" else "hours"
+          val diffDayUnit = if (diffDays == 1) "day" else "days"
+          val dir = if (delta > 0) "more" else "less"
+          if (diffDays >= 1) {
+            "$prevSummary · ${formatter.format(diffHours)} $diffHourUnit (~${formatter.format(diffDays)} $diffDayUnit) $dir"
+          } else {
+            "$prevSummary · ${formatter.format(diffHours)} $diffHourUnit $dir"
+          }
         }
         else -> {
-          val sign = if (delta > 0) "+" else "-"
-          "$sign$absMin min vs $prevYear"
+          val dir = if (delta > 0) "more" else "less"
+          "$prevSummary · $absMin min $dir"
         }
       }
       formatted to delta

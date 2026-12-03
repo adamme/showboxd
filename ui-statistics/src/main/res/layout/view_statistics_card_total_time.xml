@@ -76,7 +76,7 @@
       android:textSize="13sp"
       android:textStyle="bold"
       android:visibility="gone"
-      tools:text="+12 hrs vs 2025"
+      tools:text="2025: 342 hours (~14 days) · 178 hours (~7 days) less"
       tools:visibility="visible"
       />
 

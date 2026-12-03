@@ -17,45 +17,82 @@
     android:layout_weight="1"
     >
 
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <LinearLayout
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:clipToPadding="false"
+      android:orientation="vertical"
       android:paddingStart="@dimen/spaceNormal"
       android:paddingTop="@dimen/spaceNormal"
       android:paddingEnd="@dimen/spaceNormal"
-      tools:parentTag="androidx.constraintlayout.widget.ConstraintLayout"
       >
 
       <TextView
         android:id="@+id/genresTitle"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/textGenres"
         android:textAllCaps="true"
         android:textColor="?android:attr/textColorPrimary"
         android:textSize="18sp"
         android:textStyle="bold"
-        app:layout_constraintBottom_toTopOf="@id/genresChipGroup"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
+        />
+
+      <TextView
+        android:id="@+id/genresHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Tap to filter · Tap ★ or long-press to pin to top"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="12sp"
+        />
+
+      <TextView
+        android:id="@+id/genresPinnedHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Pinned"
+        android:textAllCaps="true"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        />
+
+      <com.google.android.material.chip.ChipGroup
+        android:id="@+id/genresPinnedChipGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"
+        app:lineSpacing="10dp"
+        />
+
+      <TextView
+        android:id="@+id/genresAllHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="All Genres"
+        android:textAllCaps="true"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone"
         />
 
       <com.google.android.material.chip.ChipGroup
         android:id="@+id/genresChipGroup"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/spaceNormal"
+        android:layout_marginTop="8dp"
         android:layout_marginBottom="@dimen/spaceTiny"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/genresTitle"
         app:lineSpacing="10dp"
         />
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
 
   </androidx.core.widget.NestedScrollView>
 

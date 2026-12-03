@@ -1,9 +1,11 @@
 package com.michaldrabik.ui_my_shows.watchlist.helpers
 
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.ui_model.SortOrder
 import com.michaldrabik.ui_model.SortOrder.DATE_ADDED
 import com.michaldrabik.ui_model.SortOrder.NAME
 import com.michaldrabik.ui_model.SortOrder.NEWEST
+import com.michaldrabik.ui_model.SortOrder.PRIORITY
 import com.michaldrabik.ui_model.SortOrder.RANDOM
 import com.michaldrabik.ui_model.SortOrder.RATING
 import com.michaldrabik.ui_model.SortOrder.USER_RATING
@@ -28,6 +30,10 @@ class WatchlistItemSorter @Inject constructor() {
 
   private fun sortAscending(sortOrder: SortOrder) =
     when (sortOrder) {
+      PRIORITY -> {
+        compareBy<CollectionListItem.ShowItem> { priorityRankAscending(it.priority) }
+          .thenBy { getTitle(it) }
+      }
       NAME -> {
         compareBy { getTitle(it) }
       }
@@ -55,6 +61,10 @@ class WatchlistItemSorter @Inject constructor() {
 
   private fun sortDescending(sortOrder: SortOrder) =
     when (sortOrder) {
+      PRIORITY -> {
+        compareBy<CollectionListItem.ShowItem> { priorityRankDescending(it.priority) }
+          .thenBy { getTitle(it) }
+      }
       NAME -> {
         compareByDescending { getTitle(it) }
       }
@@ -80,6 +90,22 @@ class WatchlistItemSorter @Inject constructor() {
       else -> {
         throw IllegalStateException("Invalid sort order")
       }
+    }
+
+  private fun priorityRankDescending(priority: MoviePriority): Int =
+    when (priority) {
+      MoviePriority.HIGH -> 0
+      MoviePriority.MEDIUM -> 1
+      MoviePriority.LOW -> 2
+      else -> 3
+    }
+
+  private fun priorityRankAscending(priority: MoviePriority): Int =
+    when (priority) {
+      MoviePriority.LOW -> 0
+      MoviePriority.MEDIUM -> 1
+      MoviePriority.HIGH -> 2
+      else -> 3
     }
 
   private fun getTitle(item: CollectionListItem.ShowItem): String {

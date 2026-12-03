@@ -28,22 +28,39 @@ internal class CollectionFiltersGenreViewModel @Inject constructor(
   ChannelsDelegate by DefaultChannelsDelegate() {
 
   private val genresState = MutableStateFlow<List<Genre>?>(null)
+  private val pinnedGenresState = MutableStateFlow<Set<Genre>>(emptySet())
   private val loadingState = MutableStateFlow(false)
 
   private lateinit var origin: CollectionFiltersOrigin
+  private var initialGenres: List<Genre> = emptyList()
 
   fun loadData(origin: CollectionFiltersOrigin) {
     this.origin = origin
-    genresState.value = when (origin) {
+    val current = when (origin) {
       MY_MOVIES -> settingsRepository.filters.myMoviesGenres
       WATCHLIST_MOVIES -> settingsRepository.filters.watchlistMoviesGenres
       HIDDEN_MOVIES -> settingsRepository.filters.hiddenMoviesGenres
     }.toList()
+    initialGenres = current
+    genresState.value = current
+    pinnedGenresState.value = settingsRepository.filters.pinnedMovieGenres
+  }
+
+  fun togglePinGenre(
+    genre: Genre,
+    currentSelected: List<Genre>,
+  ) {
+    genresState.value = currentSelected
+    val updated = pinnedGenresState.value.toMutableSet().apply {
+      if (!add(genre)) remove(genre)
+    }
+    pinnedGenresState.value = updated
+    settingsRepository.filters.pinnedMovieGenres = updated
   }
 
   fun saveGenres(genres: List<Genre>) {
     viewModelScope.launch {
-      if (genres == genresState.value) {
+      if (genres == initialGenres) {
         eventChannel.send(CloseFilters)
         return@launch
       }
@@ -58,11 +75,13 @@ internal class CollectionFiltersGenreViewModel @Inject constructor(
 
   val uiState = combine(
     genresState,
+    pinnedGenresState,
     loadingState,
-  ) { s1, s2 ->
+  ) { s1, s2, s3 ->
     CollectionFiltersGenreUiState(
       genres = s1,
-      isLoading = s2,
+      pinnedGenres = s2,
+      isLoading = s3,
     )
   }.stateIn(
     scope = viewModelScope,

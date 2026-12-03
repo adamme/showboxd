@@ -22,16 +22,18 @@
     android:paddingBottom="4dp"
     >
 
-    <com.michaldrabik.ui_base.common.views.ModeTabsView
-      android:id="@+id/progressMainPagerModeTabs"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      />
-
-    <Space
+    <com.google.android.material.tabs.TabLayout
+      android:id="@+id/progressMainTopTabs"
+      style="@style/ScrollableTabsStyle"
       android:layout_width="0dp"
-      android:layout_height="1dp"
+      android:layout_height="40dp"
       android:layout_weight="1"
+      android:background="@android:color/transparent"
+      app:tabMinWidth="0dp"
+      app:tabMode="scrollable"
+      app:tabPaddingEnd="6dp"
+      app:tabPaddingStart="6dp"
+      app:tabTextAppearance="@style/MoviesTopTabTextStyle"
       />
 
     <ProgressBar
@@ -41,6 +43,17 @@
       android:layout_height="20dp"
       android:layout_marginEnd="6dp"
       android:visibility="gone"
+      />
+
+    <ImageButton
+      android:id="@+id/progressMainSearchIcon"
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:background="?attr/selectableItemBackgroundBorderless"
+      android:contentDescription="Search"
+      android:padding="7dp"
+      android:src="@drawable/ic_search"
+      app:tint="?android:attr/textColorPrimary"
       />
 
     <ImageButton
@@ -68,32 +81,13 @@
     <com.google.android.material.tabs.TabLayout
       android:id="@+id/progressMainTabs"
       style="@style/ScrollableTabsStyle"
-      android:layout_width="0dp"
+      android:layout_width="match_parent"
       android:layout_height="36dp"
-      android:layout_weight="1"
       android:background="@android:color/transparent"
       app:tabMinWidth="0dp"
       app:tabMode="scrollable"
       app:tabTextAppearance="@style/ScrollableTabTextStyle"
       />
-
-    <FrameLayout
-      android:id="@+id/progressMainSideIcons"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      >
-
-      <ImageView
-        android:id="@+id/progressMainSearchIcon"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:paddingStart="14dp"
-        android:visibility="visible"
-        app:srcCompat="@drawable/ic_search"
-        app:tint="?android:attr/textColorPrimary"
-        />
-
-    </FrameLayout>
 
   </LinearLayout>
 

@@ -61,6 +61,8 @@ class StatisticsViewModelTest : BaseMockTest() {
 
     coEvery { translationsRepository.getLanguage() } returns "en"
     coEvery { moviesRepository.myMovies.loadAll() } returns emptyList()
+    coEvery { ratingsCase.loadRecentlyWatchedShows(any(), any()) } returns emptyList()
+    coEvery { database.episodes.getAllByShowsIds(any()) } returns emptyList()
     coEvery { imagesProvider.findCachedImage(any(), any()) } returns Image.createAvailable(
       Ids.EMPTY,
       ImageType.POSTER,
@@ -132,9 +134,10 @@ class StatisticsViewModelTest : BaseMockTest() {
       coEvery { showsRepository.watchlistShows.loadAll() } returns emptyList()
       coEvery { showsRepository.hiddenShows.loadAll() } returns emptyList()
 
-      coEvery { database.episodes.getAllWatchedForShows(any()) } returns listOf(
-        TestData.createEpisode().copy(idShowTrakt = 1, runtime = 60, lastWatchedAt = thisYear),
-        TestData.createEpisode().copy(idShowTrakt = 2, runtime = 120, lastWatchedAt = lastYear),
+      coEvery { database.episodes.getAllByShowsIds(any()) } returns listOf(
+        TestData.createEpisode().copy(idShowTrakt = 1, seasonNumber = 1, episodeNumber = 1, runtime = 0, isWatched = true, lastWatchedAt = thisYear),
+        TestData.createEpisode().copy(idShowTrakt = 1, seasonNumber = 1, episodeNumber = 2, runtime = 60, isWatched = true, lastWatchedAt = thisYear),
+        TestData.createEpisode().copy(idShowTrakt = 2, seasonNumber = 1, episodeNumber = 1, runtime = 120, isWatched = true, lastWatchedAt = lastYear),
       )
 
       val thisYearMs = thisYear.toInstant().toEpochMilli()
@@ -164,11 +167,14 @@ class StatisticsViewModelTest : BaseMockTest() {
       assertThat(totalThisYear.selectedTab).isEqualTo(StatisticsTab.TOTAL)
       assertThat(totalThisYear.selectedYear).isEqualTo(thisYear.year)
       assertThat(totalThisYear.availableYears).containsExactly(thisYear.year, lastYear.year).inOrder()
-      assertThat(totalThisYear.totalTimeSpentMinutes).isEqualTo(180)
+      // Show 1 ep1 falls back to show.runtime (30m) + ep2 (60m) = 90m, plus 120m movie = 210m
+      assertThat(totalThisYear.totalTimeSpentMinutes).isEqualTo(210)
       assertThat(totalThisYear.totalWatchedMovies).isEqualTo(1)
-      assertThat(totalThisYear.totalWatchedEpisodes).isEqualTo(1)
-      assertThat(totalThisYear.yoyDeltaMinutes).isEqualTo(0)
-      assertThat(totalThisYear.yoyComparisonText).isEqualTo("Same as ${lastYear.year}")
+      assertThat(totalThisYear.totalWatchedEpisodes).isEqualTo(2)
+      assertThat(totalThisYear.totalCompletedSeasons).isEqualTo(1)
+      assertThat(totalThisYear.totalCompletedSeries).isEqualTo(1)
+      assertThat(totalThisYear.yoyDeltaMinutes).isEqualTo(30)
+      assertThat(totalThisYear.yoyComparisonText).isEqualTo("+30 min vs ${lastYear.year}")
       assertThat(totalThisYear.topGenres).containsAtLeast(Genre.DRAMA, Genre.ACTION)
 
       SUT.selectTab(StatisticsTab.MOVIES)
@@ -179,9 +185,9 @@ class StatisticsViewModelTest : BaseMockTest() {
 
       SUT.selectTab(StatisticsTab.SHOWS)
       val showsOnly = stateResult.last()
-      assertThat(showsOnly.totalTimeSpentMinutes).isEqualTo(60)
-      assertThat(showsOnly.yoyDeltaMinutes).isEqualTo(-60)
-      assertThat(showsOnly.yoyComparisonText).isEqualTo("-1 hr vs ${lastYear.year}")
+      assertThat(showsOnly.totalTimeSpentMinutes).isEqualTo(90)
+      assertThat(showsOnly.yoyDeltaMinutes).isEqualTo(-30)
+      assertThat(showsOnly.yoyComparisonText).isEqualTo("-30 min vs ${lastYear.year}")
 
       SUT.selectYear(lastYear.year)
       SUT.selectTab(StatisticsTab.TOTAL)
@@ -192,7 +198,9 @@ class StatisticsViewModelTest : BaseMockTest() {
       SUT.selectYear(null)
       val allTime = stateResult.last()
       assertThat(allTime.selectedYear).isNull()
-      assertThat(allTime.totalTimeSpentMinutes).isEqualTo(360)
+      assertThat(allTime.totalTimeSpentMinutes).isEqualTo(390)
+      assertThat(allTime.totalCompletedSeasons).isEqualTo(2)
+      assertThat(allTime.totalCompletedSeries).isEqualTo(2)
       assertThat(allTime.yoyComparisonText).isNull()
 
       job.cancel()

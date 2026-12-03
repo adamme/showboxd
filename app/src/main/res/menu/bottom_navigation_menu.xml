@@ -9,7 +9,7 @@
     android:id="@+id/menuProgress"
     android:enabled="true"
     android:icon="@drawable/ic_check_menu"
-    android:title="@string/menuProgress"
+    android:title="Shows"
     app:showAsAction="always"
     tools:ignore="AlwaysShowAction"
     />
@@ -18,7 +18,7 @@
     android:id="@+id/menuCollection"
     android:enabled="true"
     android:icon="@drawable/ic_bookmark"
-    android:title="@string/menuCollection"
+    android:title="Movies"
     app:showAsAction="always"
     tools:ignore="AlwaysShowAction"
     />

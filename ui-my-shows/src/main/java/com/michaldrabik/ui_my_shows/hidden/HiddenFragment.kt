@@ -25,6 +25,8 @@ import com.michaldrabik.ui_base.utilities.extensions.launchAndRepeatStarted
 import com.michaldrabik.ui_base.utilities.extensions.navigateToSafe
 import com.michaldrabik.ui_base.utilities.extensions.withSpanSizeLookup
 import com.michaldrabik.ui_base.utilities.viewBinding
+import com.michaldrabik.ui_my_shows.main.FollowedShowsUiState
+import com.michaldrabik.ui_my_shows.main.ShowsCollectionHost
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.SortOrder
 import com.michaldrabik.ui_model.SortOrder.DATE_ADDED
@@ -64,7 +66,8 @@ class HiddenFragment :
   override val navigationId = R.id.followedShowsFragment
   private val binding by viewBinding(FragmentHiddenBinding::bind)
 
-  private val parentViewModel by viewModels<FollowedShowsViewModel>({ requireParentFragment() })
+  private val showsHost: ShowsCollectionHost?
+    get() = parentFragment as? ShowsCollectionHost
   override val viewModel by viewModels<HiddenViewModel>()
 
   private var adapter: CollectionAdapter? = null
@@ -81,7 +84,7 @@ class HiddenFragment :
     setupRecycler()
 
     launchAndRepeatStarted(
-      { parentViewModel.uiState.collect { viewModel.onParentState(it) } },
+      { showsHost?.collectionSearchQuery?.collect { viewModel.onParentState(FollowedShowsUiState(searchQuery = it)) } },
       { viewModel.uiState.collect { render(it) } },
       doAfterLaunch = { viewModel.loadShows() },
     )
@@ -102,7 +105,7 @@ class HiddenFragment :
       upcomingChipClickListener = {},
       listChangeListener = {
         binding.hiddenRecycler.scrollToPosition(0)
-        (requireParentFragment() as FollowedShowsFragment).resetTranslations()
+        showsHost?.resetCollectionTranslations()
       },
       upcomingChipVisible = false,
     ).apply {
@@ -118,13 +121,16 @@ class HiddenFragment :
   }
 
   private fun setupInsets() {
+    val isInFollowedShows = parentFragment is FollowedShowsFragment
     with(binding) {
       root.doOnApplyWindowInsets { _, insets, padding, _ ->
         val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
         val systemInset = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-        hiddenContent.updatePadding(top = padding.top + systemInset.top + tabletOffset)
+        if (isInFollowedShows) {
+          hiddenContent.updatePadding(top = padding.top + systemInset.top + tabletOffset)
+        }
         hiddenRecycler.updatePadding(
-          top = dimenToPx(R.dimen.archiveTabsViewPadding),
+          top = if (isInFollowedShows) dimenToPx(R.dimen.archiveTabsViewPadding) else dimenToPx(R.dimen.spaceSmall),
           bottom = dimenToPx(R.dimen.myShowsBottomPadding) + systemInset.bottom,
         )
       }
@@ -173,11 +179,11 @@ class HiddenFragment :
   }
 
   private fun openShowDetails(show: Show) {
-    (requireParentFragment() as? FollowedShowsFragment)?.openShowDetails(show)
+    showsHost?.openShowDetails(show)
   }
 
   private fun openShowMenu(show: Show) {
-    (requireParentFragment() as? FollowedShowsFragment)?.openShowMenu(show)
+    showsHost?.openShowMenu(show)
   }
 
   private fun openSortOrderDialog(
@@ -193,7 +199,7 @@ class HiddenFragment :
       viewModel.setSortOrder(sortOrder, sortType)
     }
 
-    navigateTo(R.id.actionFollowedShowsFragmentToSortOrder, args)
+    showsHost?.openSortOrderDialog(args)
   }
 
   private fun openNetworksDialog() {
@@ -202,7 +208,7 @@ class HiddenFragment :
     }
 
     val bundle = CollectionFiltersNetworkBottomSheet.createBundle(HIDDEN_SHOWS)
-    navigateToSafe(R.id.actionFollowedShowsFragmentToNetworks, bundle)
+    showsHost?.openNetworksDialog(bundle)
   }
 
   private fun openGenresDialog() {
@@ -211,13 +217,15 @@ class HiddenFragment :
     }
 
     val bundle = CollectionFiltersGenreBottomSheet.createBundle(HIDDEN_SHOWS)
-    navigateToSafe(R.id.actionFollowedShowsFragmentToGenres, bundle)
+    showsHost?.openGenresDialog(bundle)
   }
 
   override fun onEnterSearch() {
     isSearching = true
     with(binding) {
-      hiddenRecycler.translationY = dimenToPx(R.dimen.myShowsSearchLocalOffset).toFloat()
+      if (parentFragment is FollowedShowsFragment) {
+        hiddenRecycler.translationY = dimenToPx(R.dimen.myShowsSearchLocalOffset).toFloat()
+      }
       hiddenRecycler.smoothScrollToPosition(0)
     }
   }

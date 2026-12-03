@@ -1,12 +1,14 @@
 package com.michaldrabik.ui_statistics.cases
 
 import com.michaldrabik.data_local.LocalDataSource
+import com.michaldrabik.data_local.database.model.Episode
 import com.michaldrabik.repository.RatingsRepository
 import com.michaldrabik.repository.images.ShowImagesProvider
 import com.michaldrabik.repository.mappers.Mappers
 import com.michaldrabik.repository.shows.ShowsRepository
 import com.michaldrabik.ui_model.IdTrakt
 import com.michaldrabik.ui_model.ImageType
+import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.TraktRating
 import com.michaldrabik.ui_statistics.views.ratings.recycler.StatisticsRatingItem
 import dagger.hilt.android.scopes.ViewModelScoped
@@ -38,17 +40,32 @@ class StatisticsLoadRatingsCase @Inject constructor(
 
     val watchedEpisodes = showsById.keys.chunked(500).flatMap { batch ->
       localSource.episodes.getAllWatchedForShows(batch)
-    }
-    val watchedThisYearShowIds = watchedEpisodes
-      .filter { it.lastWatchedAt?.withZoneSameInstant(localZone)?.year == currentYear }
-      .map { it.idShowTrakt }
-      .toSet()
+    }.filter { it.lastWatchedAt?.withZoneSameInstant(localZone)?.year == currentYear }
 
-    val showRatings = ratingsRepository.shows.loadShowsRatings()
-      .filter { rating ->
-        rating.idTrakt.id in showsById &&
-          (rating.ratedAt.withZoneSameInstant(localZone).year == currentYear || rating.idTrakt.id in watchedThisYearShowIds)
+    return loadRecentlyWatchedShows(showsById, watchedEpisodes)
+  }
+
+  suspend fun loadRecentlyWatchedShows(
+    showsById: Map<Long, Show>,
+    watchedEpisodesInYear: List<Episode>,
+  ): List<StatisticsRatingItem> {
+    if (showsById.isEmpty() || watchedEpisodesInYear.isEmpty()) return emptyList()
+
+    val latestWatchByShow = watchedEpisodesInYear
+      .mapNotNull { ep ->
+        val showId = ep.idShowTrakt
+        val watchedAt = ep.lastWatchedAt ?: return@mapNotNull null
+        if (showId !in showsById) return@mapNotNull null
+        showId to watchedAt
       }
+      .groupBy { it.first }
+      .mapValues { (_, pairs) -> pairs.maxOf { it.second } }
+
+    if (latestWatchByShow.isEmpty()) return emptyList()
+
+    val showRatings = runCatching { ratingsRepository.shows.loadShowsRatings() }
+      .getOrDefault(emptyList())
+      .associateBy { it.idTrakt.id }
 
     val seasonRatingEntities = localSource.ratings.getAllByType("season")
     val seasonsById = if (seasonRatingEntities.isNotEmpty()) {
@@ -56,28 +73,25 @@ class StatisticsLoadRatingsCase @Inject constructor(
     } else {
       emptyMap()
     }
-    val seasonRatingsMappedToShow = seasonRatingEntities.mapNotNull { ratingDb ->
+    val seasonRatingByShowId = seasonRatingEntities.mapNotNull { ratingDb ->
       val season = seasonsById[ratingDb.idTrakt] ?: return@mapNotNull null
-      val showId = season.idShowTrakt
-      if (showId !in showsById) return@mapNotNull null
-      val ratedYear = ratingDb.ratedAt.withZoneSameInstant(localZone).year
-      if (ratedYear != currentYear && showId !in watchedThisYearShowIds) return@mapNotNull null
-      TraktRating(
-        idTrakt = IdTrakt(showId),
+      season.idShowTrakt to TraktRating(
+        idTrakt = IdTrakt(season.idShowTrakt),
         rating = ratingDb.rating,
         ratedAt = ratingDb.ratedAt,
       )
-    }
+    }.groupBy { it.first }
+      .mapValues { (_, items) -> items.maxByOrNull { it.second.ratedAt.toInstant().toEpochMilli() }?.second }
 
-    val bestRatingPerShow = (showRatings + seasonRatingsMappedToShow)
-      .groupBy { it.idTrakt.id }
-      .values
-      .mapNotNull { group -> group.maxByOrNull { it.ratedAt.toInstant().toEpochMilli() } }
-      .sortedByDescending { it.ratedAt }
+    val recentShows = latestWatchByShow.entries
+      .sortedByDescending { it.value.toInstant().toEpochMilli() }
       .take(LIMIT)
 
-    return bestRatingPerShow.mapNotNull { rating ->
-      val show = showsById[rating.idTrakt.id] ?: return@mapNotNull null
+    return recentShows.mapNotNull { (showId, watchedAt) ->
+      val show = showsById[showId] ?: return@mapNotNull null
+      val rating = showRatings[showId]
+        ?: seasonRatingByShowId[showId]
+        ?: TraktRating(idTrakt = show.ids.trakt, rating = 0, ratedAt = watchedAt)
       StatisticsRatingItem(
         isLoading = false,
         show = show,

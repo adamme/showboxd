@@ -542,12 +542,7 @@ class MainActivity :
       .show()
   }
 
-  private fun getMenuCollectionAction() =
-    when (viewModel.getMode()) {
-      SHOWS -> R.id.actionNavigateFollowedShowsFragment
-      MOVIES -> R.id.actionNavigateFollowedMoviesFragment
-      else -> throw IllegalStateException()
-    }
+  private fun getMenuCollectionAction() = R.id.actionNavigateFollowedMoviesFragment
 
   private fun getMenuProgressAction() = R.id.actionNavigateProgressFragment
 

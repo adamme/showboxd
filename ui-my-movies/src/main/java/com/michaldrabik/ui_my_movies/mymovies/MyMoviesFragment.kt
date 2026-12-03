@@ -116,11 +116,9 @@ class MyMoviesFragment :
   private fun setupInsets() {
     with(binding) {
       root.doOnApplyWindowInsets { _, insets, _, _ ->
-        val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
         val systemInset = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-        myMoviesRoot.updatePadding(top = systemInset.top + tabletOffset)
         myMoviesRecycler.updatePadding(
-          top = dimenToPx(R.dimen.myMoviesTabsViewPadding),
+          top = dimenToPx(R.dimen.spaceSmall),
           bottom = dimenToPx(R.dimen.myMoviesBottomPadding) + systemInset.bottom,
         )
       }

@@ -115,12 +115,10 @@ class WatchlistFragment :
 
   private fun setupInsets() {
     with(binding) {
-      root.doOnApplyWindowInsets { _, insets, padding, _ ->
-        val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
+      root.doOnApplyWindowInsets { _, insets, _, _ ->
         val systemInset = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-        watchlistMoviesContent.updatePadding(top = padding.top + systemInset.top + tabletOffset)
         watchlistMoviesRecycler.updatePadding(
-          top = dimenToPx(R.dimen.collectionTabsViewPadding),
+          top = dimenToPx(R.dimen.spaceSmall),
           bottom = dimenToPx(R.dimen.myMoviesBottomPadding) + systemInset.bottom,
         )
       }

@@ -30,8 +30,9 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.util.Locale
 import javax.inject.Inject
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.combine as stdCombine
 
 @HiltViewModel
@@ -58,12 +59,15 @@ class StatisticsViewModel @Inject constructor(
   private val totalWatchedMoviesState = MutableStateFlow(0)
   private val totalWatchedEpisodesState = MutableStateFlow<Int?>(null)
   private val totalWatchedEpisodesShowsState = MutableStateFlow<Int?>(null)
+  private val totalCompletedSeasonsState = MutableStateFlow(0)
+  private val totalCompletedSeriesState = MutableStateFlow(0)
   private val topGenresState = MutableStateFlow<List<Genre>?>(null)
   private val ratingsState = MutableStateFlow<List<StatisticsRatingItem>?>(null)
 
   private var takeLimit = 5
   private var userSelectedYear = false
   private var cachedShows: List<Show> = emptyList()
+  private var cachedAllEpisodes: List<Episode> = emptyList()
   private var cachedEpisodes: List<Episode> = emptyList()
   private var cachedMovies: List<Movie> = emptyList()
   private var cachedLanguage: String = Config.DEFAULT_LANGUAGE
@@ -84,7 +88,19 @@ class StatisticsViewModel @Inject constructor(
       cachedShows = (myShows + watchlistShows + hiddenShows).distinctBy { it.traktId }
       val showsIds = cachedShows.map { it.traktId }
 
-      cachedEpisodes = batchEpisodes(showsIds)
+      val loadedAll = if (showsIds.isNotEmpty()) {
+        localSource.episodes.getAllByShowsIds(showsIds)
+      } else {
+        emptyList()
+      }
+      if (loadedAll.isNotEmpty()) {
+        cachedAllEpisodes = loadedAll
+        cachedEpisodes = loadedAll.filter { it.isWatched }
+      } else {
+        val watchedOnly = batchEpisodes(showsIds)
+        cachedAllEpisodes = watchedOnly
+        cachedEpisodes = watchedOnly
+      }
       cachedMovies = moviesRepository.myMovies.loadAll()
 
       val years = buildSet {
@@ -135,6 +151,7 @@ class StatisticsViewModel @Inject constructor(
     val tab = selectedTabState.value
     val year = selectedYearState.value
     val prevYear = year?.minus(1)
+    val showsById = cachedShows.associateBy { it.traktId }
 
     val episodesInYear = cachedEpisodes.filter { ep ->
       year == null || ep.lastWatchedAt?.withZoneSameInstant(localZone)?.year == year
@@ -157,10 +174,15 @@ class StatisticsViewModel @Inject constructor(
     val watchedShowIdsInYear = episodesInYear.map { it.idShowTrakt }.toSet()
     val showsInYear = cachedShows.filter { it.traktId in watchedShowIdsInYear }
 
-    val showMinutes = episodesInYear.sumOf { it.runtime.coerceAtLeast(0) }
+    fun epRuntime(ep: Episode): Int =
+      effectiveEpisodeRuntime(ep.runtime, showsById[ep.idShowTrakt]?.runtime ?: 0)
+
+    val showMinutes = episodesInYear.sumOf(::epRuntime)
     val movieMinutes = moviesInYear.sumOf { it.runtime.coerceAtLeast(0) }
-    val prevShowMinutes = prevEpisodes.sumOf { it.runtime.coerceAtLeast(0) }
+    val prevShowMinutes = prevEpisodes.sumOf(::epRuntime)
     val prevMovieMinutes = prevMovies.sumOf { it.runtime.coerceAtLeast(0) }
+
+    val (completedSeasons, completedSeries) = computeCompletedCounts(year, localZone)
 
     val activeMinutes: Int
     val prevMinutes: Int
@@ -170,6 +192,8 @@ class StatisticsViewModel @Inject constructor(
     val epCount: Int
     val epShowsCount: Int
     val mvCount: Int
+    val seasonDoneCount: Int
+    val seriesDoneCount: Int
     val tabEmpty: Boolean
 
     when (tab) {
@@ -182,6 +206,8 @@ class StatisticsViewModel @Inject constructor(
         epCount = episodesInYear.size
         epShowsCount = showsInYear.size
         mvCount = moviesInYear.size
+        seasonDoneCount = completedSeasons
+        seriesDoneCount = completedSeries
         tabEmpty = moviesInYear.isEmpty() && episodesInYear.isEmpty()
       }
       StatisticsTab.MOVIES -> {
@@ -193,6 +219,8 @@ class StatisticsViewModel @Inject constructor(
         epCount = 0
         epShowsCount = 0
         mvCount = moviesInYear.size
+        seasonDoneCount = 0
+        seriesDoneCount = 0
         tabEmpty = moviesInYear.isEmpty()
       }
       StatisticsTab.SHOWS -> {
@@ -204,17 +232,19 @@ class StatisticsViewModel @Inject constructor(
         epCount = episodesInYear.size
         epShowsCount = showsInYear.size
         mvCount = 0
+        seasonDoneCount = completedSeasons
+        seriesDoneCount = completedSeries
         tabEmpty = episodesInYear.isEmpty()
       }
     }
 
     val (yoyText, yoyDelta) = if (prevYear != null) {
       val delta = activeMinutes - prevMinutes
-      val absMin = kotlin.math.abs(delta)
+      val absMin = abs(delta)
       val formatted = when {
         delta == 0 -> "Same as $prevYear"
         absMin >= 60 -> {
-          val hrs = kotlin.math.round(absMin / 60.0).toInt()
+          val hrs = (absMin / 60.0).roundToInt()
           val unit = if (hrs == 1) "hr" else "hrs"
           val sign = if (delta > 0) "+" else "-"
           "$sign$hrs $unit vs $prevYear"
@@ -229,6 +259,12 @@ class StatisticsViewModel @Inject constructor(
       null to null
     }
 
+    val recentlyWatched = if (tab != StatisticsTab.MOVIES) {
+      ratingsCase.loadRecentlyWatchedShows(showsById, episodesInYear)
+    } else {
+      emptyList()
+    }
+
     mostWatchedShowsState.value = showListItems
     mostWatchedTotalCountState.value = showTotalCount
     totalTimeSpentMinutesState.value = activeMinutes
@@ -237,10 +273,55 @@ class StatisticsViewModel @Inject constructor(
     totalWatchedMoviesState.value = mvCount
     totalWatchedEpisodesState.value = epCount
     totalWatchedEpisodesShowsState.value = epShowsCount
+    totalCompletedSeasonsState.value = seasonDoneCount
+    totalCompletedSeriesState.value = seriesDoneCount
     topGenresState.value = activeGenres
+    ratingsState.value = recentlyWatched
     isEmptyState.value = tabEmpty
     isLoadedState.value = true
   }
+
+  private fun computeCompletedCounts(
+    year: Int?,
+    localZone: ZoneId,
+  ): Pair<Int, Int> {
+    val nonSpecialByShow = cachedAllEpisodes
+      .filter { it.seasonNumber > 0 }
+      .groupBy { it.idShowTrakt }
+
+    var completedSeasons = 0
+    var completedSeries = 0
+
+    for ((_, showEps) in nonSpecialByShow) {
+      val bySeason = showEps.groupBy { it.seasonNumber }
+      for ((_, seasonEps) in bySeason) {
+        if (seasonEps.isNotEmpty() && seasonEps.all { it.isWatched }) {
+          val latestYear = seasonEps
+            .mapNotNull { it.lastWatchedAt?.withZoneSameInstant(localZone)?.year }
+            .maxOrNull()
+          if (year == null || latestYear == year) {
+            completedSeasons++
+          }
+        }
+      }
+
+      if (showEps.isNotEmpty() && showEps.all { it.isWatched }) {
+        val latestSeriesYear = showEps
+          .mapNotNull { it.lastWatchedAt?.withZoneSameInstant(localZone)?.year }
+          .maxOrNull()
+        if (year == null || latestSeriesYear == year) {
+          completedSeries++
+        }
+      }
+    }
+
+    return completedSeasons to completedSeries
+  }
+
+  private fun effectiveEpisodeRuntime(
+    epRuntime: Int,
+    showRuntime: Int,
+  ): Int = epRuntime.takeIf { it > 0 } ?: showRuntime.takeIf { it > 0 } ?: 0
 
   private suspend fun buildMostWatchedShows(
     shows: List<Show>,
@@ -248,12 +329,17 @@ class StatisticsViewModel @Inject constructor(
   ): List<StatisticsMostWatchedItem> =
     shows
       .map { show ->
-        val showEpisodes = episodes.filter { it.idShowTrakt == show.traktId }
+        val showEpisodes = episodes
+          .filter { it.idShowTrakt == show.traktId }
+          .map { ep ->
+            val mapped = mappers.episode.fromDatabase(ep)
+            mapped.copy(runtime = effectiveEpisodeRuntime(ep.runtime, show.runtime))
+          }
         val translation = loadTranslation(cachedLanguage, show)
         StatisticsMostWatchedItem(
           show = show,
-          seasonsCount = showEpisodes.map { it.seasonNumber }.distinct().count().toLong(),
-          episodes = showEpisodes.map { mappers.episode.fromDatabase(it) },
+          seasonsCount = showEpisodes.map { it.season }.distinct().count().toLong(),
+          episodes = showEpisodes,
           image = Image.createUnknown(POSTER),
           translation = translation,
         )
@@ -337,6 +423,16 @@ class StatisticsViewModel @Inject constructor(
     HeaderData(tab, year, years, loaded, empty)
   }
 
+  private val watchedCountsState = stdCombine(
+    totalWatchedMoviesState,
+    totalWatchedEpisodesState,
+    totalWatchedEpisodesShowsState,
+    totalCompletedSeasonsState,
+    totalCompletedSeriesState,
+  ) { moviesCount, episodes, episodesShows, seasonsCount, seriesCount ->
+    WatchedCountsData(moviesCount, episodes, episodesShows, seasonsCount, seriesCount)
+  }
+
   private data class HeaderData(
     val tab: StatisticsTab,
     val year: Int?,
@@ -345,19 +441,25 @@ class StatisticsViewModel @Inject constructor(
     val isEmpty: Boolean,
   )
 
+  private data class WatchedCountsData(
+    val moviesCount: Int,
+    val episodes: Int?,
+    val episodesShows: Int?,
+    val completedSeasons: Int,
+    val completedSeries: Int,
+  )
+
   val uiState = combine(
     headerState,
+    watchedCountsState,
     mostWatchedShowsState,
     mostWatchedTotalCountState,
     totalTimeSpentMinutesState,
     yoyTextState,
     yoyDeltaMinutesState,
-    totalWatchedMoviesState,
-    totalWatchedEpisodesState,
-    totalWatchedEpisodesShowsState,
     topGenresState,
     ratingsState,
-  ) { header, shows, showsTotal, minutes, yoyText, yoyDelta, moviesCount, episodes, episodesShows, genres, ratings ->
+  ) { header, counts, shows, showsTotal, minutes, yoyText, yoyDelta, genres, ratings ->
     StatisticsUiState(
       selectedTab = header.tab,
       selectedYear = header.year,
@@ -369,9 +471,11 @@ class StatisticsViewModel @Inject constructor(
       totalTimeSpentMinutes = minutes,
       yoyComparisonText = yoyText,
       yoyDeltaMinutes = yoyDelta,
-      totalWatchedMovies = moviesCount,
-      totalWatchedEpisodes = episodes,
-      totalWatchedEpisodesShows = episodesShows,
+      totalWatchedMovies = counts.moviesCount,
+      totalWatchedEpisodes = counts.episodes,
+      totalWatchedEpisodesShows = counts.episodesShows,
+      totalCompletedSeasons = counts.completedSeasons,
+      totalCompletedSeries = counts.completedSeries,
       topGenres = genres,
       ratings = ratings,
     )

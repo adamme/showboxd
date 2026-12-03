@@ -68,18 +68,13 @@
     <com.google.android.material.tabs.TabLayout
       android:id="@+id/progressMainTabs"
       style="@style/ScrollableTabsStyle"
-      android:layout_width="wrap_content"
-      android:layout_height="36dp"
-      android:background="@android:color/transparent"
-      android:translationX="@dimen/progressTabsViewTranslation"
-      app:tabTextAppearance="@style/ScrollableTabTextStyle"
-      tools:layout_width="220dp"
-      />
-
-    <Space
       android:layout_width="0dp"
-      android:layout_height="1dp"
+      android:layout_height="36dp"
       android:layout_weight="1"
+      android:background="@android:color/transparent"
+      app:tabMinWidth="0dp"
+      app:tabMode="scrollable"
+      app:tabTextAppearance="@style/ScrollableTabTextStyle"
       />
 
     <FrameLayout

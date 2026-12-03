@@ -38,11 +38,14 @@ import com.michaldrabik.ui_my_shows.databinding.FragmentFollowedShowsBinding
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_SHOW_ID
 import com.michaldrabik.ui_navigation.java.NavigationArgs.REQUEST_ITEM_MENU
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 @AndroidEntryPoint
 class FollowedShowsFragment :
   BaseFragment<FollowedShowsViewModel>(R.layout.fragment_followed_shows),
-  OnTabReselectedListener {
+  OnTabReselectedListener,
+  ShowsCollectionHost {
 
   companion object {
     const val REQUEST_MY_SHOWS_FILTERS = "REQUEST_MY_SHOWS_FILTERS"
@@ -53,6 +56,9 @@ class FollowedShowsFragment :
 
   override val viewModel by viewModels<FollowedShowsViewModel>()
   private val binding by viewBinding(FragmentFollowedShowsBinding::bind)
+
+  private val _collectionSearchQuery = MutableStateFlow<String?>(null)
+  override val collectionSearchQuery: StateFlow<String?> = _collectionSearchQuery
 
   private var searchViewTranslation = 0F
   private var tabsViewTranslation = 0F
@@ -220,7 +226,7 @@ class FollowedShowsFragment :
     }
   }
 
-  fun openShowDetails(show: Show) {
+  override fun openShowDetails(show: Show) {
     disableUi()
     hideNavigation()
     binding.followedShowsRoot
@@ -231,7 +237,7 @@ class FollowedShowsFragment :
       }.add(animations)
   }
 
-  fun openShowMenu(show: Show) {
+  override fun openShowMenu(show: Show) {
     setFragmentResultListener(REQUEST_ITEM_MENU) { requestKey, _ ->
       if (requestKey == REQUEST_ITEM_MENU) {
         viewModel.refreshData()
@@ -240,6 +246,26 @@ class FollowedShowsFragment :
     }
     val bundle = ContextMenuBottomSheet.createBundle(show.ids.trakt)
     navigateToSafe(R.id.actionFollowedShowsFragmentToItemMenu, bundle)
+  }
+
+  override fun resetCollectionTranslations() {
+    resetTranslations()
+  }
+
+  override fun openSortOrderDialog(args: Bundle) {
+    navigateTo(R.id.actionFollowedShowsFragmentToSortOrder, args)
+  }
+
+  override fun openNetworksDialog(args: Bundle) {
+    navigateToSafe(R.id.actionFollowedShowsFragmentToNetworks, args)
+  }
+
+  override fun openGenresDialog(args: Bundle) {
+    navigateToSafe(R.id.actionFollowedShowsFragmentToGenres, args)
+  }
+
+  override fun openMyShowsFilters() {
+    navigateToSafe(R.id.actionFollowedShowsFragmentToMyShowsFilters)
   }
 
   private fun openSettings() {
@@ -278,6 +304,7 @@ class FollowedShowsFragment :
   }
 
   private fun render(uiState: FollowedShowsUiState) {
+    _collectionSearchQuery.value = uiState.searchQuery
     uiState.isSyncing?.let {
       binding.followedShowsSearchView.setTraktProgress(it, syncLabel = uiState.syncLabel)
       binding.followedShowsSearchView.isEnabled = !it

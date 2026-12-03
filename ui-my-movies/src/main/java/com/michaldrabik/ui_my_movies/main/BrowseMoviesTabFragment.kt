@@ -107,11 +107,9 @@ class BrowseMoviesTabFragment :
 
   private fun setupInsets() {
     binding.root.doOnApplyWindowInsets { _, insets, _, _ ->
-      val isTablet = resources.configuration.smallestScreenWidthDp >= 600
-      val tabletOffset = if (isTablet) requireContext().dimenToPx(R.dimen.spaceMedium) else 0
       val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
       binding.root.updatePadding(
-        top = sys.top + tabletOffset + requireContext().dimenToPx(R.dimen.myMoviesTabsViewPadding),
+        top = requireContext().dimenToPx(R.dimen.spaceSmall),
       )
       binding.browseRecycler.clipToPadding = false
       binding.browseRecycler.updatePadding(
@@ -171,6 +169,7 @@ class BrowseMoviesTabFragment :
     )
 
     with(binding) {
+      (browseSearchInput.parent?.parent as? View)?.visibility = View.GONE
       browseRecycler.layoutManager = LinearLayoutManager(requireContext())
       browseRecycler.adapter = browseAdapter
 

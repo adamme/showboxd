@@ -49,6 +49,10 @@ import com.michaldrabik.ui_model.Episode
 import com.michaldrabik.ui_model.EpisodeBundle
 import com.michaldrabik.ui_model.Season
 import com.michaldrabik.ui_model.Show
+import com.michaldrabik.ui_my_shows.main.FollowedShowsFragment.Companion.REQUEST_MY_SHOWS_FILTERS
+import com.michaldrabik.ui_my_shows.main.ShowsCollectionHost
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import com.michaldrabik.ui_navigation.java.NavigationArgs
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ACTION_EPISODE_TAB_SELECTED
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_SHOW_ID
@@ -65,7 +69,11 @@ import javax.inject.Inject
 class ProgressMainFragment :
   BaseFragment<ProgressMainViewModel>(R.layout.fragment_progress_main),
   OnShowsMoviesSyncedListener,
-  OnTabReselectedListener {
+  OnTabReselectedListener,
+  ShowsCollectionHost {
+
+  private val _collectionSearchQuery = MutableStateFlow<String?>(null)
+  override val collectionSearchQuery: StateFlow<String?> = _collectionSearchQuery
 
   companion object {
     private const val TRANSLATION_DURATION = 225L
@@ -111,6 +119,10 @@ class ProgressMainFragment :
       { viewModel.messageFlow.collect { showSnack(it) } },
       { viewModel.eventFlow.collect { handleEvent(it) } },
     )
+
+    setFragmentResultListener(REQUEST_MY_SHOWS_FILTERS) { _, _ ->
+      viewModel.loadProgress()
+    }
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
@@ -215,7 +227,7 @@ class ProgressMainFragment :
     navigateToSafe(R.id.actionProgressFragmentToTraktSyncFragment)
   }
 
-  fun openShowDetails(show: Show) {
+  override fun openShowDetails(show: Show) {
     with(binding) {
       hideNavigation()
       progressMainRoot
@@ -232,7 +244,7 @@ class ProgressMainFragment :
     }
   }
 
-  fun openShowMenu(show: Show) {
+  override fun openShowMenu(show: Show) {
     setFragmentResultListener(REQUEST_ITEM_MENU) { requestKey, _ ->
       if (requestKey == REQUEST_ITEM_MENU) {
         viewModel.loadProgress()
@@ -241,6 +253,24 @@ class ProgressMainFragment :
     }
     val bundle = ContextMenuBottomSheet.createBundle(show.ids.trakt, showPinButtons = true)
     navigateToSafe(R.id.actionProgressFragmentToItemMenu, bundle)
+  }
+
+  override fun resetCollectionTranslations() = resetTranslations()
+
+  override fun openSortOrderDialog(args: Bundle) {
+    navigateToSafe(R.id.actionProgressFragmentToSortOrder, args)
+  }
+
+  override fun openNetworksDialog(args: Bundle) {
+    navigateToSafe(R.id.actionProgressFragmentToNetworks, args)
+  }
+
+  override fun openGenresDialog(args: Bundle) {
+    navigateToSafe(R.id.actionProgressFragmentToGenres, args)
+  }
+
+  override fun openMyShowsFilters() {
+    navigateToSafe(R.id.actionProgressFragmentToMyShowsFilters)
   }
 
   fun openEpisodeDetails(
@@ -286,7 +316,11 @@ class ProgressMainFragment :
       progressMainSearchLocalView.fadeIn(150)
       with(progressMainSearchLocalView.binding.searchViewLocalInput) {
         setText("")
-        doAfterTextChanged { viewModel.onSearchQuery(it?.toString()) }
+        doAfterTextChanged {
+          val query = it?.toString()
+          viewModel.onSearchQuery(query)
+          _collectionSearchQuery.value = query
+        }
         visible()
         showKeyboard()
         requestFocus()
@@ -303,6 +337,7 @@ class ProgressMainFragment :
       progressMainSearchLocalView.gone()
       with(progressMainSearchLocalView.binding.searchViewLocalInput) {
         setText("")
+        _collectionSearchQuery.value = null
         gone()
         hideKeyboard()
         clearFocus()

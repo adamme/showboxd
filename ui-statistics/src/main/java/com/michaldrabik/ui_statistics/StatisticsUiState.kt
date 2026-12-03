@@ -24,6 +24,8 @@ data class StatisticsUiState(
   val totalWatchedMovies: Int = 0,
   val totalWatchedEpisodes: Int? = null,
   val totalWatchedEpisodesShows: Int? = null,
+  val totalCompletedSeasons: Int = 0,
+  val totalCompletedSeries: Int = 0,
   val topGenres: List<Genre>? = null,
   val ratings: List<StatisticsRatingItem>? = null,
 )

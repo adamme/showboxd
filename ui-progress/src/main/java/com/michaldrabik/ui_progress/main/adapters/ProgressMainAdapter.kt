@@ -6,9 +6,13 @@ import android.content.Context
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentPagerAdapter
+import com.michaldrabik.ui_my_shows.hidden.HiddenFragment
+import com.michaldrabik.ui_my_shows.myshows.MyShowsFragment
+import com.michaldrabik.ui_my_shows.watchlist.WatchlistFragment
 import com.michaldrabik.ui_progress.R
 import com.michaldrabik.ui_progress.calendar.CalendarFragment
 import com.michaldrabik.ui_progress.progress.ProgressFragment
+import com.michaldrabik.ui_my_shows.R as MyShowsR
 
 class ProgressMainAdapter(
   fragManager: FragmentManager,
@@ -16,13 +20,16 @@ class ProgressMainAdapter(
 ) : FragmentPagerAdapter(fragManager, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {
 
   companion object {
-    const val PAGES_COUNT = 2
+    const val PAGES_COUNT = 5
   }
 
   override fun getItem(position: Int): Fragment =
     when (position) {
       0 -> ProgressFragment()
       1 -> CalendarFragment()
+      2 -> MyShowsFragment()
+      3 -> WatchlistFragment()
+      4 -> HiddenFragment()
       else -> throw IllegalStateException("Unknown position")
     }
 
@@ -32,6 +39,9 @@ class ProgressMainAdapter(
     when (position) {
       0 -> context.getString(R.string.tabProgress)
       1 -> context.getString(R.string.tabCalendar)
+      2 -> context.getString(MyShowsR.string.menuMyShows)
+      3 -> context.getString(MyShowsR.string.menuWatchlist)
+      4 -> context.getString(MyShowsR.string.menuHidden)
       else -> throw IllegalStateException()
     }
 }

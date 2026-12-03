@@ -11,6 +11,7 @@ import com.bumptech.glide.Glide
 import com.michaldrabik.ui_base.common.views.ShowView
 import com.michaldrabik.ui_base.utilities.extensions.onClick
 import com.michaldrabik.ui_statistics.databinding.ViewStatisticsMostWatchedItemBinding
+import kotlin.math.roundToInt
 
 @SuppressLint("SetTextI18n")
 class StatisticsMostWatchedItemView : ShowView<StatisticsMostWatchedItem> {
@@ -42,7 +43,9 @@ class StatisticsMostWatchedItemView : ShowView<StatisticsMostWatchedItem> {
         } else {
           item.translation?.title
         }
-      viewMostWatchedItemHoursValue.text = "${item.episodes.sumOf { it.runtime } / 60}"
+      val totalMinutes = item.episodes.sumOf { it.runtime.coerceAtLeast(0) }
+      val roundedHours = (totalMinutes / 60.0).roundToInt()
+      viewMostWatchedItemHoursValue.text = "$roundedHours"
       viewMostWatchedItemEpisodesValue.text = "${item.episodes.size}"
       viewMostWatchedItemSeasonsValue.text = "${item.seasonsCount}"
     }

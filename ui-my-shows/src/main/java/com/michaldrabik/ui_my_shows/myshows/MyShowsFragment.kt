@@ -25,6 +25,8 @@ import com.michaldrabik.ui_base.utilities.extensions.launchAndRepeatStarted
 import com.michaldrabik.ui_base.utilities.extensions.navigateToSafe
 import com.michaldrabik.ui_base.utilities.extensions.withSpanSizeLookup
 import com.michaldrabik.ui_base.utilities.viewBinding
+import com.michaldrabik.ui_my_shows.main.FollowedShowsUiState
+import com.michaldrabik.ui_my_shows.main.ShowsCollectionHost
 import com.michaldrabik.ui_model.MyShowsSection
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.SortOrder
@@ -67,7 +69,8 @@ class MyShowsFragment :
   override val navigationId = R.id.followedShowsFragment
   private val binding by viewBinding(FragmentMyShowsBinding::bind)
 
-  private val parentViewModel by viewModels<FollowedShowsViewModel>({ requireParentFragment() })
+  private val showsHost: ShowsCollectionHost?
+    get() = parentFragment as? ShowsCollectionHost
   override val viewModel by viewModels<MyShowsViewModel>()
 
   private var adapter: MyShowsAdapter? = null
@@ -84,7 +87,7 @@ class MyShowsFragment :
     setupRecycler()
 
     launchAndRepeatStarted(
-      { parentViewModel.uiState.collect { viewModel.onParentState(it) } },
+      { showsHost?.collectionSearchQuery?.collect { viewModel.onParentState(FollowedShowsUiState(searchQuery = it)) } },
       { viewModel.uiState.collect { render(it) } },
       doAfterLaunch = { viewModel.loadShows() },
     )
@@ -96,7 +99,7 @@ class MyShowsFragment :
       itemClickListener = { openShowDetails(it.show) },
       itemLongClickListener = { item -> openShowMenu(item.show) },
       onSortOrderClickListener = { section, order, type -> openSortOrderDialog(section, order, type) },
-      onTypeClickListener = { navigateToSafe(R.id.actionFollowedShowsFragmentToMyShowsFilters) },
+      onTypeClickListener = { showsHost?.openMyShowsFilters() },
       onListViewModeClickListener = {},
       onNetworksClickListener = ::openNetworksDialog,
       onGenresClickListener = ::openGenresDialog,
@@ -104,7 +107,7 @@ class MyShowsFragment :
       missingTranslationListener = { viewModel.loadMissingTranslation(it as MyShowsItem) },
       listChangeListener = {
         layoutManager?.scrollToPosition(0)
-        (requireParentFragment() as FollowedShowsFragment).resetTranslations()
+        showsHost?.resetCollectionTranslations()
       },
     ).apply {
       stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
@@ -119,13 +122,16 @@ class MyShowsFragment :
   }
 
   private fun setupInsets() {
+    val isInFollowedShows = parentFragment is FollowedShowsFragment
     with(binding) {
       root.doOnApplyWindowInsets { view, insets, _, _ ->
         val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
         val systemInset = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-        myShowsRoot.updatePadding(top = systemInset.top + tabletOffset)
+        if (isInFollowedShows) {
+          myShowsRoot.updatePadding(top = systemInset.top + tabletOffset)
+        }
         myShowsRecycler.updatePadding(
-          top = dimenToPx(R.dimen.myShowsTabsViewPadding),
+          top = if (isInFollowedShows) dimenToPx(R.dimen.myShowsTabsViewPadding) else dimenToPx(R.dimen.spaceSmall),
           bottom = dimenToPx(R.dimen.myShowsBottomPadding) + systemInset.bottom,
         )
       }
@@ -173,11 +179,11 @@ class MyShowsFragment :
   }
 
   private fun openShowDetails(show: Show) {
-    (requireParentFragment() as? FollowedShowsFragment)?.openShowDetails(show)
+    showsHost?.openShowDetails(show)
   }
 
   private fun openShowMenu(show: Show) {
-    (requireParentFragment() as? FollowedShowsFragment)?.openShowMenu(show)
+    showsHost?.openShowMenu(show)
   }
 
   @Suppress("DEPRECATION")
@@ -199,7 +205,7 @@ class MyShowsFragment :
         ?.let { viewModel.setSortOrder(sortOrder, sortType) }
     }
 
-    navigateTo(R.id.actionFollowedShowsFragmentToSortOrder, args)
+    showsHost?.openSortOrderDialog(args)
   }
 
   private fun openNetworksDialog() {
@@ -208,7 +214,7 @@ class MyShowsFragment :
     }
 
     val bundle = CollectionFiltersNetworkBottomSheet.createBundle(MY_SHOWS)
-    navigateToSafe(R.id.actionFollowedShowsFragmentToNetworks, bundle)
+    showsHost?.openNetworksDialog(bundle)
   }
 
   private fun openGenresDialog() {
@@ -217,13 +223,15 @@ class MyShowsFragment :
     }
 
     val bundle = CollectionFiltersGenreBottomSheet.createBundle(MY_SHOWS)
-    navigateToSafe(R.id.actionFollowedShowsFragmentToGenres, bundle)
+    showsHost?.openGenresDialog(bundle)
   }
 
   override fun onEnterSearch() {
     isSearching = true
     with(binding) {
-      myShowsRecycler.translationY = dimenToPx(R.dimen.myShowsSearchLocalOffset).toFloat()
+      if (parentFragment is FollowedShowsFragment) {
+        myShowsRecycler.translationY = dimenToPx(R.dimen.myShowsSearchLocalOffset).toFloat()
+      }
       myShowsRecycler.smoothScrollToPosition(0)
     }
   }

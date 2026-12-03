@@ -14,7 +14,7 @@ import com.michaldrabik.ui_statistics.R
 import com.michaldrabik.ui_statistics.databinding.ViewStatisticsCardTotalTimeBinding
 import java.text.NumberFormat
 import java.util.Locale.ENGLISH
-import java.util.concurrent.TimeUnit
+import kotlin.math.roundToLong
 
 @SuppressLint("SetTextI18n")
 class StatisticsTotalTimeSpentView : MaterialCardView {
@@ -39,16 +39,14 @@ class StatisticsTotalTimeSpentView : MaterialCardView {
   ) {
     val formatter = NumberFormat.getNumberInstance(ENGLISH)
 
-    val hours = TimeUnit.MINUTES.toHours(timeMinutes.toLong())
-    val days = TimeUnit.HOURS.toDays(hours)
+    val hours = (timeMinutes.coerceAtLeast(0) / 60.0).roundToLong()
+    val days = (hours / 24.0).roundToLong()
+    val daysUnit = if (days == 1L) "day" else "days"
 
     with(binding) {
       viewTotalTimeSpentHoursValue.text =
         context.getString(R.string.textStatisticsTotalTimeSpentHours, formatter.format(hours))
-      viewTotalTimeSpentMinutesValue.text =
-        context.getString(R.string.textStatisticsTotalTimeSpentMinutes, formatter.format(timeMinutes))
-      viewTotalTimeSpentSubValue.text =
-        context.getString(R.string.textStatisticsTotalTimeSpentDays, formatter.format(days))
+      viewTotalTimeSpentSubValue.text = "(~${formatter.format(days)} $daysUnit)"
 
       if (!yoyText.isNullOrBlank()) {
         viewTotalTimeSpentYoY.visibility = View.VISIBLE

@@ -3302,9 +3302,29 @@ class ScrobSyncRepository @Inject constructor(
       }
     }
 
-    // Also include completed TV series that are 5.0★ AND ❤️
+    // Also include all completed TV seasons in totalWatched count, and 5.0★ + ❤️ completed series in Rewind cards
     val myShows = localSource.myShows.getAll().map { mappers.show.fromDatabase(it) }
     val showIds = myShows.map { it.traktId }
+    val allEps = if (showIds.isNotEmpty()) {
+      localSource.episodes.getAllByShowsIds(showIds)
+    } else {
+      emptyList()
+    }
+    val epsByShowId = allEps.groupBy { it.idShowTrakt }
+
+    for (show in myShows) {
+      val seasonGroups = epsByShowId[show.traktId].orEmpty()
+        .filter { it.seasonNumber > 0 }
+        .groupBy { it.seasonNumber }
+      for ((_, seasonEps) in seasonGroups) {
+        if (seasonEps.isNotEmpty() && seasonEps.all { it.isWatched }) {
+          val maxWatchMs = seasonEps.mapNotNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() }.maxOrNull() ?: continue
+          val sYear = ZonedDateTime.ofInstant(Instant.ofEpochMilli(maxWatchMs), localZone).year
+          watchedByYear[sYear] = (watchedByYear[sYear] ?: 0) + 1
+        }
+      }
+    }
+
     val summaries = loadShowSeasonRatingsSummary(showIds)
     val showRatings = localSource.ratings.getAllByType("show").associateBy { it.idTrakt }
 
@@ -3319,9 +3339,6 @@ class ScrobSyncRepository @Inject constructor(
 
     if (qualifyingShows.isNotEmpty()) {
       val showPosterByTmdb = localSource.showImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
-      val epsByShowId = localSource.episodes
-        .getAllByShowsIdsChunk(qualifyingShows.map { it.traktId })
-        .groupBy { it.idShowTrakt }
 
       for (show in qualifyingShows) {
         val showEps = epsByShowId[show.traktId].orEmpty()

@@ -38,45 +38,35 @@
       tools:drawableStart="@drawable/ic_clock"
       />
 
-    <TextView
-      android:id="@+id/viewTotalTimeSpentMinutesValue"
+    <LinearLayout
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
-      android:layout_marginBottom="@dimen/spaceTiny"
-      android:textColor="?attr/colorAccent"
-      android:textSize="24sp"
-      android:textStyle="bold"
-      tools:text="1000000 minutes"
-      />
+      android:baselineAligned="true"
+      android:gravity="bottom"
+      android:orientation="horizontal"
+      >
 
-    <TextView
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:layout_marginBottom="@dimen/spaceTiny"
-      android:text="@string/textStatisticsTotalTimeItIs"
-      android:textColor="?android:attr/textColorSecondary"
-      android:textSize="14sp"
-      />
+      <TextView
+        android:id="@+id/viewTotalTimeSpentHoursValue"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="?attr/colorAccent"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        tools:text="342 hours"
+        />
 
-    <TextView
-      android:id="@+id/viewTotalTimeSpentHoursValue"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:layout_marginBottom="@dimen/spaceTiny"
-      android:textColor="?attr/colorAccent"
-      android:textSize="24sp"
-      android:textStyle="bold"
-      tools:text="1 000 000 hours"
-      />
+      <TextView
+        android:id="@+id/viewTotalTimeSpentSubValue"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="15sp"
+        tools:text="(~14 days)"
+        />
 
-    <TextView
-      android:id="@+id/viewTotalTimeSpentSubValue"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:textColor="?android:attr/textColorSecondary"
-      android:textSize="14sp"
-      tools:text="which is about 342 days and 23 hours."
-      />
+    </LinearLayout>
 
     <TextView
       android:id="@+id/viewTotalTimeSpentYoY"
@@ -86,7 +76,7 @@
       android:textSize="13sp"
       android:textStyle="bold"
       android:visibility="gone"
-      tools:text="vs 2025: +12.5 hrs"
+      tools:text="+12 hrs vs 2025"
       tools:visibility="visible"
       />
 

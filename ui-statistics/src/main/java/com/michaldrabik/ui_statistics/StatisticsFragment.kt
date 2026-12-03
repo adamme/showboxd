@@ -133,11 +133,13 @@ class StatisticsFragment : BaseFragment<StatisticsViewModel>(R.layout.fragment_s
           StatisticsTab.TOTAL -> {
             val mvText = formatter.format(totalWatchedMovies)
             val epText = formatter.format(totalWatchedEpisodes ?: 0)
-            val shText = formatter.format(totalWatchedEpisodesShows ?: 0)
+            val seasonsLabel = if (totalCompletedSeasons == 1) "season" else "seasons"
+            val seasonsText = formatter.format(totalCompletedSeasons)
+            val seriesText = formatter.format(totalCompletedSeries)
             statisticsTotalEpisodes.bindSummary(
               titleText = "Total Watched",
               primaryText = "$mvText movies · $epText episodes",
-              secondaryText = "across $shText shows",
+              secondaryText = "$seasonsText $seasonsLabel · $seriesText series completed",
             )
           }
           StatisticsTab.MOVIES -> {
@@ -149,9 +151,14 @@ class StatisticsFragment : BaseFragment<StatisticsViewModel>(R.layout.fragment_s
             )
           }
           StatisticsTab.SHOWS -> {
-            statisticsTotalEpisodes.bind(
-              episodesCount = totalWatchedEpisodes ?: 0,
-              episodesShowsCount = totalWatchedEpisodesShows ?: 0,
+            val epText = formatter.format(totalWatchedEpisodes ?: 0)
+            val seasonsLabel = if (totalCompletedSeasons == 1) "season" else "seasons"
+            val seasonsText = formatter.format(totalCompletedSeasons)
+            val seriesText = formatter.format(totalCompletedSeries)
+            statisticsTotalEpisodes.bindSummary(
+              titleText = "Total Watched",
+              primaryText = "$epText episodes",
+              secondaryText = "$seasonsText $seasonsLabel · $seriesText series completed",
             )
           }
         }

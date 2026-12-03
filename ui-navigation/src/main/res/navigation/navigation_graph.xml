@@ -215,6 +215,21 @@
       app:launchSingleTop="true"
       />
     <action
+      android:id="@+id/actionProgressFragmentToNetworks"
+      app:destination="@id/collectionFiltersNetworkDialog"
+      app:launchSingleTop="true"
+      />
+    <action
+      android:id="@+id/actionProgressFragmentToGenres"
+      app:destination="@id/collectionFiltersGenreDialog"
+      app:launchSingleTop="true"
+      />
+    <action
+      android:id="@+id/actionProgressFragmentToMyShowsFilters"
+      app:destination="@id/myShowsFiltersDialog"
+      app:launchSingleTop="true"
+      />
+    <action
       android:id="@+id/actionProgressFragmentToDatesFilter"
       app:destination="@id/historyDatesDialog"
       app:launchSingleTop="true"

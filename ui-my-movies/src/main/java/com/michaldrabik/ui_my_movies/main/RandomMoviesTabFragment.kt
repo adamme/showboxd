@@ -103,12 +103,10 @@ class RandomMoviesTabFragment :
 
   private fun setupInsets() {
     binding.root.doOnApplyWindowInsets { _, insets, _, _ ->
-      val isTablet = resources.configuration.smallestScreenWidthDp >= 600
-      val tabletOffset = if (isTablet) requireContext().dimenToPx(R.dimen.spaceMedium) else 0
       val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
       val bottomPad = requireContext().dimenToPx(R.dimen.myMoviesBottomPadding) + sys.bottom
       binding.root.updatePadding(
-        top = sys.top + tabletOffset + requireContext().dimenToPx(R.dimen.myMoviesTabsViewPadding),
+        top = requireContext().dimenToPx(R.dimen.spaceSmall),
         bottom = bottomPad,
       )
     }

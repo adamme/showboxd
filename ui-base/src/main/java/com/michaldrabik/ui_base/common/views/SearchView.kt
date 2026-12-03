@@ -8,13 +8,18 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.widget.doAfterTextChanged
 import com.michaldrabik.ui_base.R
 import com.michaldrabik.ui_base.common.behaviour.SearchViewBehaviour
 import com.michaldrabik.ui_base.databinding.ViewSearchBinding
 import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
 import com.michaldrabik.ui_base.utilities.extensions.expandTouch
+import com.michaldrabik.ui_base.utilities.extensions.gone
+import com.michaldrabik.ui_base.utilities.extensions.hideKeyboard
 import com.michaldrabik.ui_base.utilities.extensions.onClick
+import com.michaldrabik.ui_base.utilities.extensions.showKeyboard
+import com.michaldrabik.ui_base.utilities.extensions.visible
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 
 class SearchView :
@@ -68,6 +73,36 @@ class SearchView :
     }
 
   var isSearching = false
+  private var isInlineLiveSearch = false
+
+  fun enableInlineLiveSearch(onQueryChanged: (String) -> Unit) {
+    isInlineLiveSearch = true
+    with(binding) {
+      searchViewText.gone()
+      searchViewInput.visible()
+      searchClearIcon.gone()
+      searchViewInput.doAfterTextChanged { editable ->
+        val query = editable?.toString().orEmpty()
+        searchClearIcon.visibleIf(query.isNotEmpty())
+        onQueryChanged(query)
+      }
+      searchClearIcon.onClick { clearInlineSearch() }
+      searchViewIcon.onClick {
+        searchViewInput.requestFocus()
+        searchViewInput.showKeyboard()
+      }
+    }
+  }
+
+  fun clearInlineSearch() {
+    with(binding.searchViewInput) {
+      setText("")
+      clearFocus()
+      hideKeyboard()
+    }
+  }
+
+  fun hasInlineQuery(): Boolean = !binding.searchViewInput.text.isNullOrEmpty()
 
   override fun onAttachedToWindow() {
     doOnApplyWindowInsets { _, insets, _, _ ->
@@ -97,7 +132,13 @@ class SearchView :
   ) {
     with(binding) {
       searchViewIcon.visibleIf(!isProgress)
-      searchViewText.visibleIf(!isProgress)
+      if (isInlineLiveSearch) {
+        searchViewText.gone()
+        searchViewInput.visibleIf(!isProgress)
+        searchClearIcon.visibleIf(!isProgress && hasInlineQuery())
+      } else {
+        searchViewText.visibleIf(!isProgress)
+      }
       searchTraktIcon.visibleIf(!isProgress && withIcon)
       searchViewTraktSync.visibleIf(isProgress)
       if (!syncLabel.isNullOrBlank()) {

@@ -48,6 +48,7 @@ dependencies {
   implementation project(':ui-model')
   implementation project(':ui-navigation')
   implementation project(':ui-episodes')
+  implementation project(':ui-my-shows')
 
   implementation libs.hilt.android
   ksp libs.hilt.compiler

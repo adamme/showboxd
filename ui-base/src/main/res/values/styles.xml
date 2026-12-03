@@ -168,6 +168,14 @@
     <item name="textAllCaps">false</item>
   </style>
 
+  <style name="MoviesTopTabTextStyle" parent="TextAppearance.Design.Tab">
+    <item name="android:textSize">22sp</item>
+    <item name="android:textStyle">bold</item>
+    <item name="android:textColor">?attr/textColorTab</item>
+    <item name="android:layout_gravity">start</item>
+    <item name="textAllCaps">false</item>
+  </style>
+
   <style name="ScrollableTabsEpisodesStyle" parent="Widget.Design.TabLayout">
     <item name="tabMode">scrollable</item>
     <item name="tabMinWidth">0dp</item>

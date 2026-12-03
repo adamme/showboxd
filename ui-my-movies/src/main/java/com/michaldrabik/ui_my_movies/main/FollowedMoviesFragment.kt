@@ -6,7 +6,7 @@ import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.doAfterTextChanged
+import androidx.core.view.updatePadding
 import androidx.fragment.app.clearFragmentResultListener
 import androidx.fragment.app.setFragmentResultListener
 import androidx.fragment.app.viewModels
@@ -16,7 +16,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.OnScrollResetListener
-import com.michaldrabik.ui_base.common.OnSearchClickListener
 import com.michaldrabik.ui_base.common.OnTabReselectedListener
 import com.michaldrabik.ui_base.common.sheets.context_menu.ContextMenuBottomSheet
 import com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
@@ -26,17 +25,12 @@ import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
 import com.michaldrabik.ui_base.utilities.extensions.disableUi
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
 import com.michaldrabik.ui_base.utilities.extensions.enableUi
-import com.michaldrabik.ui_base.utilities.extensions.fadeIn
 import com.michaldrabik.ui_base.utilities.extensions.fadeOut
-import com.michaldrabik.ui_base.utilities.extensions.gone
 import com.michaldrabik.ui_base.utilities.extensions.hideKeyboard
 import com.michaldrabik.ui_base.utilities.extensions.launchAndRepeatStarted
 import com.michaldrabik.ui_base.utilities.extensions.navigateToSafe
 import com.michaldrabik.ui_base.utilities.extensions.nextPage
 import com.michaldrabik.ui_base.utilities.extensions.onClick
-import com.michaldrabik.ui_base.utilities.extensions.showKeyboard
-import com.michaldrabik.ui_base.utilities.extensions.updateTopMargin
-import com.michaldrabik.ui_base.utilities.extensions.visible
 import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_model.Movie
 import com.michaldrabik.ui_my_movies.R
@@ -63,10 +57,7 @@ class FollowedMoviesFragment :
 
   @Inject lateinit var scrobSyncRepository: ScrobSyncRepository
 
-  private var searchViewTranslation = 0F
-  private var tabsViewTranslation = 0F
   private var currentPage = 0
-  private var isSearching = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -77,8 +68,6 @@ class FollowedMoviesFragment :
     }
 
     if (savedInstanceState != null) {
-      searchViewTranslation = savedInstanceState.getFloat("ARG_SEARCH_POSITION")
-      tabsViewTranslation = savedInstanceState.getFloat("ARG_TABS_POSITION")
       currentPage = savedInstanceState.getInt("ARG_PAGE")
     } else if (argTab != null) {
       currentPage = argTab.coerceIn(0, FollowedPagesAdapter.PAGES_COUNT - 1)
@@ -101,8 +90,6 @@ class FollowedMoviesFragment :
 
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
-    outState.putFloat("ARG_SEARCH_POSITION", searchViewTranslation)
-    outState.putFloat("ARG_TABS_POSITION", tabsViewTranslation)
     outState.putInt("ARG_PAGE", currentPage)
   }
 
@@ -113,8 +100,6 @@ class FollowedMoviesFragment :
 
   override fun onPause() {
     enableUi()
-    tabsViewTranslation = binding.followedMoviesTabs.translationY
-    searchViewTranslation = binding.followedMoviesSearchView.translationY
     super.onPause()
   }
 
@@ -126,27 +111,12 @@ class FollowedMoviesFragment :
   private fun setupView() {
     with(binding) {
       followedMoviesSearchView.run {
-        hint = getString(R.string.textSearchFor)
+        hint = "Search"
         statsIconVisible = false
-        onClick { openMainSearch() }
         onSettingsClickListener = { openSettings() }
-      }
-      with(followedMoviesSearchLocalView) {
-        onCloseClickListener = { exitSearch() }
-      }
-      followedMoviesModeTabs.run {
-        onModeSelected = { mode = it }
-        selectMovies()
+        enableInlineLiveSearch { query -> viewModel.onSearchQuery(query) }
       }
       followedMoviesAddBtn.onClick { openAddMovieDialog() }
-      followedMoviesSearchIcon.run {
-        onClick { if (!isSearching) enterSearch() else exitSearch() }
-      }
-
-      followedMoviesSearchView.translationY = searchViewTranslation
-      followedMoviesTabs.translationY = tabsViewTranslation
-      followedMoviesModeTabs.translationY = tabsViewTranslation
-      followedMoviesIcons.translationY = tabsViewTranslation
     }
   }
 
@@ -164,15 +134,10 @@ class FollowedMoviesFragment :
 
   private fun setupInsets() {
     with(binding) {
-      followedMoviesRoot.doOnApplyWindowInsets { _, insets, _, _ ->
+      followedMoviesRoot.doOnApplyWindowInsets { view, insets, _, _ ->
         val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
         val statusBarSize = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top + tabletOffset
-        followedMoviesSearchView.applyWindowInsetBehaviour(dimenToPx(R.dimen.spaceNormal) + statusBarSize)
-        followedMoviesSearchView.updateTopMargin(dimenToPx(R.dimen.spaceMedium) + statusBarSize)
-        followedMoviesTabs.updateTopMargin(dimenToPx(R.dimen.myMoviesSearchViewPadding) + statusBarSize)
-        followedMoviesModeTabs.updateTopMargin(dimenToPx(R.dimen.collectionTabsMargin) + statusBarSize)
-        followedMoviesIcons.updateTopMargin(dimenToPx(R.dimen.myMoviesSearchViewPadding) + statusBarSize)
-        followedMoviesSearchLocalView.updateTopMargin(dimenToPx(R.dimen.myMoviesSearchLocalViewPadding) + statusBarSize)
+        view.updatePadding(top = statusBarSize)
       }
     }
   }
@@ -180,8 +145,8 @@ class FollowedMoviesFragment :
   override fun setupBackPressed() {
     val dispatcher = requireActivity().onBackPressedDispatcher
     dispatcher.addCallback(viewLifecycleOwner) {
-      if (isSearching) {
-        exitSearch()
+      if (binding.followedMoviesSearchView.hasInlineQuery()) {
+        binding.followedMoviesSearchView.clearInlineSearch()
       } else {
         isEnabled = false
         activity?.onBackPressed()
@@ -189,55 +154,14 @@ class FollowedMoviesFragment :
     }
   }
 
-  private fun enterSearch() {
-    resetTranslations()
-    binding.followedMoviesSearchLocalView.fadeIn(150)
-    with(binding.followedMoviesSearchLocalView.binding.searchViewLocalInput) {
-      setText("")
-      doAfterTextChanged { viewModel.onSearchQuery(it?.toString()) }
-      visible()
-      showKeyboard()
-      requestFocus()
-    }
-    isSearching = true
-    childFragmentManager.fragments.forEach { (it as? OnSearchClickListener)?.onEnterSearch() }
-  }
-
-  private fun exitSearch() {
-    isSearching = false
-    childFragmentManager.fragments.forEach { (it as? OnSearchClickListener)?.onExitSearch() }
-    resetTranslations()
-    binding.followedMoviesSearchLocalView.gone()
-    with(binding.followedMoviesSearchLocalView.binding.searchViewLocalInput) {
-      setText("")
-      gone()
-      hideKeyboard()
-      clearFocus()
-    }
-  }
-
-  private fun openMainSearch() {
-    disableUi()
-    hideNavigation()
-    with(binding) {
-      followedMoviesModeTabs.fadeOut(duration = 200).add(animations)
-      followedMoviesTabs.fadeOut(duration = 200).add(animations)
-      followedMoviesIcons.fadeOut(duration = 200).add(animations)
-      followedMoviesPager
-        .fadeOut(duration = 200) {
-          super.navigateTo(R.id.actionFollowedMoviesFragmentToSearch, null)
-        }.add(animations)
-    }
-  }
-
   fun openMovieDetails(movie: Movie) {
     disableUi()
     hideNavigation()
+    binding.followedMoviesSearchView.hideKeyboard()
     binding.followedMoviesRoot
       .fadeOut(150) {
         val bundle = Bundle().apply { putLong(ARG_MOVIE_ID, movie.traktId) }
         navigateToSafe(R.id.actionFollowedMoviesFragmentToMovieDetailsFragment, bundle)
-        exitSearch()
       }.add(animations)
   }
 
@@ -289,38 +213,20 @@ class FollowedMoviesFragment :
 
   private fun openSettings() {
     hideNavigation()
-    exitSearch()
+    binding.followedMoviesSearchView.clearFocus()
+    binding.followedMoviesSearchView.hideKeyboard()
     navigateToSafe(R.id.actionFollowedMoviesFragmentToSettingsFragment)
   }
 
   override fun onTabReselected() {
     if (view == null) return
-    resetTranslations(duration = 0)
     binding.followedMoviesPager.nextPage()
     childFragmentManager.fragments.forEach {
       (it as? OnScrollResetListener)?.onScrollReset()
     }
   }
 
-  fun resetTranslations(duration: Long = TRANSLATION_DURATION) {
-    if (view == null) return
-    with(binding) {
-      arrayOf(
-        followedMoviesSearchView,
-        followedMoviesTabs,
-        followedMoviesModeTabs,
-        followedMoviesIcons,
-        followedMoviesSearchLocalView,
-      ).forEach {
-        it
-          .animate()
-          .translationY(0F)
-          .setDuration(duration)
-          .add(animations)
-          ?.start()
-      }
-    }
-  }
+  fun resetTranslations(duration: Long = TRANSLATION_DURATION) = Unit
 
   private fun render(uiState: FollowedMoviesUiState) {
     uiState.isSyncing?.let {
@@ -332,17 +238,6 @@ class FollowedMoviesFragment :
   private val pageChangeListener = object : ViewPager.OnPageChangeListener {
     override fun onPageSelected(position: Int) {
       if (currentPage == position) return
-
-      if (binding.followedMoviesTabs.translationY != 0F) {
-        resetTranslations()
-        requireView().postDelayed(
-          {
-            childFragmentManager.fragments.forEach { (it as? OnScrollResetListener)?.onScrollReset() }
-          },
-          225L,
-        )
-      }
-
       currentPage = position
     }
 

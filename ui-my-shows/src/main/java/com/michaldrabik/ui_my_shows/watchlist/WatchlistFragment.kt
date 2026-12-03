@@ -32,6 +32,8 @@ import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_base.utilities.extensions.withSpanSizeLookup
 import kotlinx.coroutines.launch
 import com.michaldrabik.ui_base.utilities.viewBinding
+import com.michaldrabik.ui_my_shows.main.FollowedShowsUiState
+import com.michaldrabik.ui_my_shows.main.ShowsCollectionHost
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.SortOrder
 import com.michaldrabik.ui_model.SortOrder.DATE_ADDED
@@ -73,7 +75,8 @@ class WatchlistFragment :
   override val navigationId = R.id.followedShowsFragment
   private val binding by viewBinding(FragmentWatchlistBinding::bind)
 
-  private val parentViewModel by viewModels<FollowedShowsViewModel>({ requireParentFragment() })
+  private val showsHost: ShowsCollectionHost?
+    get() = parentFragment as? ShowsCollectionHost
   override val viewModel by viewModels<WatchlistViewModel>()
 
   private var adapter: CollectionAdapter? = null
@@ -105,7 +108,7 @@ class WatchlistFragment :
     }
 
     launchAndRepeatStarted(
-      { parentViewModel.uiState.collect { viewModel.onParentState(it) } },
+      { showsHost?.collectionSearchQuery?.collect { viewModel.onParentState(FollowedShowsUiState(searchQuery = it)) } },
       { viewModel.uiState.collect { render(it) } },
       doAfterLaunch = {
         viewModel.loadShows()
@@ -146,7 +149,7 @@ class WatchlistFragment :
       missingTranslationListener = viewModel::loadMissingTranslation,
       listChangeListener = {
         binding.watchlistRecycler.scrollToPosition(0)
-        (requireParentFragment() as FollowedShowsFragment).resetTranslations()
+        showsHost?.resetCollectionTranslations()
       },
     ).apply {
       stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
@@ -161,13 +164,16 @@ class WatchlistFragment :
   }
 
   private fun setupInsets() {
+    val isInFollowedShows = parentFragment is FollowedShowsFragment
     with(binding) {
       root.doOnApplyWindowInsets { _, insets, padding, _ ->
         val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
         val inset = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-        watchlistContent.updatePadding(top = padding.top + inset.top + tabletOffset)
+        if (isInFollowedShows) {
+          watchlistContent.updatePadding(top = padding.top + inset.top + tabletOffset)
+        }
         watchlistRecycler.updatePadding(
-          top = dimenToPx(R.dimen.collectionTabsViewPadding),
+          top = if (isInFollowedShows) dimenToPx(R.dimen.collectionTabsViewPadding) else dimenToPx(R.dimen.spaceSmall),
           bottom = dimenToPx(R.dimen.myShowsBottomPadding) + inset.bottom,
         )
         (watchlistUnprioBanner.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.bottomMargin =
@@ -216,11 +222,11 @@ class WatchlistFragment :
   }
 
   private fun openShowDetails(show: Show) {
-    (requireParentFragment() as? FollowedShowsFragment)?.openShowDetails(show)
+    showsHost?.openShowDetails(show)
   }
 
   private fun openShowMenu(show: Show) {
-    (requireParentFragment() as? FollowedShowsFragment)?.openShowMenu(show)
+    showsHost?.openShowMenu(show)
   }
 
   private fun openSortOrderDialog(
@@ -236,7 +242,7 @@ class WatchlistFragment :
       viewModel.setSortOrder(sortOrder, sortType)
     }
 
-    navigateTo(R.id.actionFollowedShowsFragmentToSortOrder, args)
+    showsHost?.openSortOrderDialog(args)
   }
 
   private fun openNetworksDialog() {
@@ -245,7 +251,7 @@ class WatchlistFragment :
     }
 
     val bundle = CollectionFiltersNetworkBottomSheet.createBundle(WATCHLIST_SHOWS)
-    navigateToSafe(R.id.actionFollowedShowsFragmentToNetworks, bundle)
+    showsHost?.openNetworksDialog(bundle)
   }
 
   private fun openGenresDialog() {
@@ -254,13 +260,15 @@ class WatchlistFragment :
     }
 
     val bundle = CollectionFiltersGenreBottomSheet.createBundle(WATCHLIST_SHOWS)
-    navigateToSafe(R.id.actionFollowedShowsFragmentToGenres, bundle)
+    showsHost?.openGenresDialog(bundle)
   }
 
   override fun onEnterSearch() {
     isSearching = true
     with(binding) {
-      watchlistRecycler.translationY = dimenToPx(R.dimen.myShowsSearchLocalOffset).toFloat()
+      if (parentFragment is FollowedShowsFragment) {
+        watchlistRecycler.translationY = dimenToPx(R.dimen.myShowsSearchLocalOffset).toFloat()
+      }
       watchlistRecycler.smoothScrollToPosition(0)
     }
   }

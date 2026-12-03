@@ -47,6 +47,16 @@
 
   </com.google.android.material.chip.ChipGroup>
 
+  <com.google.android.material.chip.Chip
+    android:id="@+id/chipRatingFilterHeart"
+    style="@style/Widget.Showboxd.Chip.Choice"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:checkable="true"
+    android:text="♥ Hearted only"
+    />
+
   <GridLayout
     android:id="@+id/ratingStarsGrid"
     android:layout_width="match_parent"
@@ -91,7 +101,7 @@
       android:layout_weight="1"
       android:insetTop="0dp"
       android:insetBottom="0dp"
-      android:text="Any Rating"
+      android:text="Clear Filters"
       android:textAllCaps="false"
       android:textColor="?android:attr/textColorPrimary"
       android:textSize="12.5sp"

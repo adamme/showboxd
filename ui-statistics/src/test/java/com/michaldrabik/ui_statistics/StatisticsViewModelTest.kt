@@ -168,18 +168,20 @@ class StatisticsViewModelTest : BaseMockTest() {
       assertThat(totalThisYear.totalWatchedMovies).isEqualTo(1)
       assertThat(totalThisYear.totalWatchedEpisodes).isEqualTo(1)
       assertThat(totalThisYear.yoyDeltaMinutes).isEqualTo(0)
+      assertThat(totalThisYear.yoyComparisonText).isEqualTo("Same as ${lastYear.year}")
       assertThat(totalThisYear.topGenres).containsAtLeast(Genre.DRAMA, Genre.ACTION)
 
       SUT.selectTab(StatisticsTab.MOVIES)
       val moviesOnly = stateResult.last()
       assertThat(moviesOnly.totalTimeSpentMinutes).isEqualTo(120)
       assertThat(moviesOnly.yoyDeltaMinutes).isEqualTo(60)
-      assertThat(moviesOnly.yoyComparisonText).contains("+1.0 hrs")
+      assertThat(moviesOnly.yoyComparisonText).isEqualTo("+1 hr vs ${lastYear.year}")
 
       SUT.selectTab(StatisticsTab.SHOWS)
       val showsOnly = stateResult.last()
       assertThat(showsOnly.totalTimeSpentMinutes).isEqualTo(60)
       assertThat(showsOnly.yoyDeltaMinutes).isEqualTo(-60)
+      assertThat(showsOnly.yoyComparisonText).isEqualTo("-1 hr vs ${lastYear.year}")
 
       SUT.selectYear(lastYear.year)
       SUT.selectTab(StatisticsTab.TOTAL)

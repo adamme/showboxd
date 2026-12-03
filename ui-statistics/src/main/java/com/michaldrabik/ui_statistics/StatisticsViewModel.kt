@@ -210,18 +210,21 @@ class StatisticsViewModel @Inject constructor(
 
     val (yoyText, yoyDelta) = if (prevYear != null) {
       val delta = activeMinutes - prevMinutes
-      val deltaHrs = delta / 60.0
-      val prevHrs = prevMinutes / 60.0
-      val sign = if (delta >= 0) "+" else ""
-      String.format(
-        Locale.ENGLISH,
-        "vs %d: %s%.1f hrs (%.1f hrs in %d)",
-        prevYear,
-        sign,
-        deltaHrs,
-        prevHrs,
-        prevYear,
-      ) to delta
+      val absMin = kotlin.math.abs(delta)
+      val formatted = when {
+        delta == 0 -> "Same as $prevYear"
+        absMin >= 60 -> {
+          val hrs = kotlin.math.round(absMin / 60.0).toInt()
+          val unit = if (hrs == 1) "hr" else "hrs"
+          val sign = if (delta > 0) "+" else "-"
+          "$sign$hrs $unit vs $prevYear"
+        }
+        else -> {
+          val sign = if (delta > 0) "+" else "-"
+          "$sign$absMin min vs $prevYear"
+        }
+      }
+      formatted to delta
     } else {
       null to null
     }

@@ -47,6 +47,26 @@
       android:visibility="gone"
       />
 
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/diaryLogWatchBtn"
+      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+      android:layout_width="wrap_content"
+      android:layout_height="30dp"
+      android:layout_marginEnd="6dp"
+      android:insetTop="0dp"
+      android:insetBottom="0dp"
+      android:minWidth="0dp"
+      android:minHeight="30dp"
+      android:paddingHorizontal="10dp"
+      android:text="+ Log Watch"
+      android:textAllCaps="false"
+      android:textColor="?android:attr/textColorPrimary"
+      android:textSize="11.5sp"
+      app:cornerRadius="15dp"
+      app:strokeColor="?attr/colorChipButtonStroke"
+      app:strokeWidth="1dp"
+      />
+
     <ImageButton
       android:id="@+id/diaryStatsBtn"
       android:layout_width="36dp"
@@ -71,60 +91,93 @@
 
   </LinearLayout>
 
-  <FrameLayout
+  <HorizontalScrollView
     android:id="@+id/diarySubTabBar"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:clipToPadding="false"
+    android:overScrollMode="never"
     android:paddingHorizontal="@dimen/screenMarginHorizontal"
     android:paddingBottom="6dp"
+    android:scrollbars="none"
     >
 
-    <com.google.android.material.chip.ChipGroup
-      android:id="@+id/diaryMainTabChips"
-      android:layout_width="match_parent"
+    <LinearLayout
+      android:layout_width="wrap_content"
       android:layout_height="wrap_content"
-      app:chipSpacingHorizontal="5dp"
-      app:selectionRequired="true"
-      app:singleLine="true"
-      app:singleSelection="true"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
       >
 
+      <com.google.android.material.chip.ChipGroup
+        android:id="@+id/diaryMainTabChips"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:chipSpacingHorizontal="5dp"
+        app:selectionRequired="true"
+        app:singleLine="true"
+        app:singleSelection="true"
+        >
+
+        <com.google.android.material.chip.Chip
+          android:id="@+id/chipDiaryTabAll"
+          style="@style/Widget.Showboxd.Chip.Choice"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:checked="true"
+          android:text="All"
+          />
+
+        <com.google.android.material.chip.Chip
+          android:id="@+id/chipDiaryTabMovies"
+          style="@style/Widget.Showboxd.Chip.Choice"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="Movies"
+          />
+
+        <com.google.android.material.chip.Chip
+          android:id="@+id/chipDiaryTabShows"
+          style="@style/Widget.Showboxd.Chip.Choice"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="TV Shows"
+          />
+
+        <com.google.android.material.chip.Chip
+          android:id="@+id/chipDiaryTabRewind"
+          style="@style/Widget.Showboxd.Chip.Choice"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="The Rewind"
+          />
+
+      </com.google.android.material.chip.ChipGroup>
+
       <com.google.android.material.chip.Chip
-        android:id="@+id/chipDiaryTabAll"
+        android:id="@+id/chipDiaryMainRatingFilter"
         style="@style/Widget.Showboxd.Chip.Choice"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:checked="true"
-        android:text="All"
+        android:layout_marginStart="5dp"
+        android:checkable="false"
+        android:text="★ Rating ▾"
         />
 
       <com.google.android.material.chip.Chip
-        android:id="@+id/chipDiaryTabMovies"
+        android:id="@+id/chipDiaryMainResetFilter"
         style="@style/Widget.Showboxd.Chip.Choice"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Movies"
+        android:layout_marginStart="5dp"
+        android:checkable="false"
+        android:text="Reset"
+        android:visibility="gone"
         />
 
-      <com.google.android.material.chip.Chip
-        android:id="@+id/chipDiaryTabShows"
-        style="@style/Widget.Showboxd.Chip.Choice"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="TV Shows"
-        />
+    </LinearLayout>
 
-      <com.google.android.material.chip.Chip
-        android:id="@+id/chipDiaryTabRewind"
-        style="@style/Widget.Showboxd.Chip.Choice"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="The Rewind"
-        />
-
-    </com.google.android.material.chip.ChipGroup>
-
-  </FrameLayout>
+  </HorizontalScrollView>
 
   <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
     android:id="@+id/diarySwipeRefresh"

@@ -3,6 +3,7 @@ package com.michaldrabik.ui_progress_movies.diary
 import android.os.Bundle
 import android.view.View
 import androidx.activity.addCallback
+import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -71,6 +72,7 @@ class DiaryMainFragment :
 
   private var currentTab = TAB_ALL
   private var diaryFilter = DiaryFilter.ALL
+  private var isRatingFilterActive = false
   private var cachedEntries: List<DiaryEntry> = emptyList()
   private var rewindAdapter: RewindCardsAdapter? = null
   private var loadJob: Job? = null
@@ -135,6 +137,14 @@ class DiaryMainFragment :
 
   private fun setupHeader() {
     with(binding) {
+      diaryLogWatchBtn.onClick {
+        diaryMasterView.showQuickLogDialog(
+          repository = scrobSyncRepository,
+          scope = viewLifecycleOwner.lifecycleScope,
+          onRateMovie = { movie -> openRateNewMovie(movie) },
+          onOpenShow = { show -> openShowDetails(show) },
+        )
+      }
       diaryStatsBtn.onClick {
         hideNavigation()
         navigateToSafe(R.id.actionDiaryMainFragmentToStatisticsFragment)
@@ -154,14 +164,18 @@ class DiaryMainFragment :
   }
 
   private fun setupTabs() {
-    binding.diaryMainTabChips.setOnCheckedStateChangeListener { _, checkedIds ->
-      val next = when (checkedIds.firstOrNull()) {
-        R.id.chipDiaryTabMovies -> TAB_MOVIES
-        R.id.chipDiaryTabShows -> TAB_SHOWS
-        R.id.chipDiaryTabRewind -> TAB_REWIND
-        else -> TAB_ALL
+    with(binding) {
+      diaryMainTabChips.setOnCheckedStateChangeListener { _, checkedIds ->
+        val next = when (checkedIds.firstOrNull()) {
+          R.id.chipDiaryTabMovies -> TAB_MOVIES
+          R.id.chipDiaryTabShows -> TAB_SHOWS
+          R.id.chipDiaryTabRewind -> TAB_REWIND
+          else -> TAB_ALL
+        }
+        selectTab(next)
       }
-      selectTab(next)
+      chipDiaryMainRatingFilter.onClick { diaryMasterView.openRatingFilterDialog() }
+      chipDiaryMainResetFilter.onClick { diaryMasterView.resetRatingAndHeartFilters() }
     }
   }
 
@@ -178,6 +192,9 @@ class DiaryMainFragment :
       val isRewind = tabIndex == TAB_REWIND
       diaryMasterView.visibleIf(!isRewind)
       pageDiaryRewind.root.visibleIf(isRewind)
+      diaryLogWatchBtn.visibleIf(!isRewind)
+      chipDiaryMainRatingFilter.visibleIf(!isRewind)
+      chipDiaryMainResetFilter.visibleIf(!isRewind && isRatingFilterActive)
 
       if (!isRewind) {
         val nextFilter = when (tabIndex) {
@@ -195,6 +212,25 @@ class DiaryMainFragment :
 
   private fun setupDiaryView() {
     binding.diaryMasterView.setExternalFilterBarEnabled(true)
+    binding.diaryMasterView.onRatingFilterUiChanged = { label, active ->
+      isRatingFilterActive = active
+      with(binding) {
+        chipDiaryMainRatingFilter.text = label
+        chipDiaryMainRatingFilter.setChipBackgroundColorResource(
+          if (active) BaseR.color.showboxd_chip_checked_bg else BaseR.color.showboxd_chip_unchecked_bg,
+        )
+        chipDiaryMainRatingFilter.setChipStrokeColorResource(
+          if (active) BaseR.color.showboxd_chip_checked_stroke else BaseR.color.showboxd_chip_unchecked_stroke,
+        )
+        chipDiaryMainRatingFilter.setTextColor(
+          ContextCompat.getColor(
+            requireContext(),
+            if (active) BaseR.color.showboxd_chip_checked_text else BaseR.color.showboxd_chip_unchecked_text,
+          ),
+        )
+        chipDiaryMainResetFilter.visibleIf(active && currentTab != TAB_REWIND)
+      }
+    }
     binding.diaryMasterView.configure(
       onFilterChanged = { filter ->
         diaryFilter = filter

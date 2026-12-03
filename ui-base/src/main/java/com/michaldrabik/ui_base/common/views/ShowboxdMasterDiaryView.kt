@@ -63,6 +63,7 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
   private var onEntryDetailsClick: ((DiaryEntry) -> Unit)? = null
   private var onHeartToggle: ((DiaryEntry) -> Unit)? = null
   private var onLogWatchClick: (() -> Unit)? = null
+  var onRatingFilterUiChanged: ((label: String, isActive: Boolean) -> Unit)? = null
 
   private val adapter = DiaryAdapter(
     onRateClick = { entry -> onEntryRateClick?.invoke(entry) },
@@ -90,31 +91,25 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
     binding.diaryLogWatchButton.setOnClickListener {
       onLogWatchClick?.invoke()
     }
-    binding.diarySummaryLogWatchButton.setOnClickListener {
-      onLogWatchClick?.invoke()
-    }
-
-    binding.chipDiaryHeartFilter.setOnCheckedChangeListener { _, isChecked ->
-      if (heartedOnly != isChecked) {
-        heartedOnly = isChecked
-        applyDisplay()
-      }
-    }
     binding.chipDiaryRatingFilter.setOnClickListener {
       showRatingFilterDialog()
     }
     binding.chipDiaryResetFilter.setOnClickListener {
-      heartedOnly = false
-      ratingFilterMode = RatingFilterMode.ANY
-      ratingFilterHalfSteps = 0
-      binding.chipDiaryHeartFilter.isChecked = false
-      applyDisplay()
+      resetRatingAndHeartFilters()
     }
+  }
+
+  fun openRatingFilterDialog() = showRatingFilterDialog()
+
+  fun resetRatingAndHeartFilters() {
+    heartedOnly = false
+    ratingFilterMode = RatingFilterMode.ANY
+    ratingFilterHalfSteps = 0
+    applyDisplay()
   }
 
   fun setExternalFilterBarEnabled(enabled: Boolean) {
     binding.diaryFilterBarRow.visibility = if (enabled) View.GONE else View.VISIBLE
-    binding.diarySummaryLogWatchButton.visibility = if (enabled) View.VISIBLE else View.GONE
   }
 
   fun configure(
@@ -238,9 +233,18 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
       }
     }
 
+    db.chipRatingFilterHeart.isChecked = heartedOnly
+    db.chipRatingFilterHeart.setOnCheckedChangeListener { _, isChecked ->
+      if (heartedOnly != isChecked) {
+        heartedOnly = isChecked
+        applyDisplay()
+      }
+    }
+
     val dialog = MaterialAlertDialogBuilder(context, R.style.AlertDialog)
       .setBackground(ContextCompat.getDrawable(context, R.drawable.bg_dialog))
       .setView(db.root)
+      .setPositiveButton("Done", null)
       .setNegativeButton(R.string.textCancel, null)
       .create()
 
@@ -318,6 +322,7 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
     db.ratingFilterAnyBtn.setOnClickListener {
       ratingFilterMode = RatingFilterMode.ANY
       ratingFilterHalfSteps = 0
+      heartedOnly = false
       dialog.dismiss()
       applyDisplay()
     }
@@ -326,14 +331,21 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
   }
 
   private fun syncRatingFilterChips() {
-    val active = ratingFilterMode != RatingFilterMode.ANY
+    val active = heartedOnly || ratingFilterMode != RatingFilterMode.ANY
     val starsText = DiaryAdapter.formatCompactStars(ratingFilterHalfSteps / 2f)
-    binding.chipDiaryRatingFilter.text = when (ratingFilterMode) {
-      RatingFilterMode.ANY -> "★ Rating ▾"
-      RatingFilterMode.EXACT -> "$starsText ▾"
-      RatingFilterMode.AT_LEAST -> "≥ $starsText ▾"
-      RatingFilterMode.UNRATED -> "Unrated ▾"
+    val ratingPart = when (ratingFilterMode) {
+      RatingFilterMode.ANY -> null
+      RatingFilterMode.EXACT -> starsText
+      RatingFilterMode.AT_LEAST -> "≥ $starsText"
+      RatingFilterMode.UNRATED -> "Unrated"
     }
+    val label = when {
+      heartedOnly && ratingPart != null -> "♥ $ratingPart ▾"
+      heartedOnly -> "♥ ▾"
+      ratingPart != null -> "$ratingPart ▾"
+      else -> "★ Rating ▾"
+    }
+    binding.chipDiaryRatingFilter.text = label
     binding.chipDiaryRatingFilter.setChipBackgroundColorResource(
       if (active) R.color.showboxd_chip_checked_bg else R.color.showboxd_chip_unchecked_bg,
     )
@@ -347,8 +359,8 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
       ),
     )
 
-    val hasAnyFilter = heartedOnly || ratingFilterMode != RatingFilterMode.ANY
-    binding.chipDiaryResetFilter.visibility = if (hasAnyFilter) View.VISIBLE else View.GONE
+    binding.chipDiaryResetFilter.visibility = if (active) View.VISIBLE else View.GONE
+    onRatingFilterUiChanged?.invoke(label, active)
   }
 
   private fun applyDisplay() {

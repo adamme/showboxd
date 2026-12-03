@@ -1,6 +1,7 @@
 package com.michaldrabik.ui_my_shows.common.recycler
 
 import com.michaldrabik.common.extensions.toZonedDateTime
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.ui_base.common.ListItem
 import com.michaldrabik.ui_model.Genre
 import com.michaldrabik.ui_model.Image
@@ -31,6 +32,8 @@ sealed class CollectionListItem(
     val userRating: Int? = null,
     val sortOrder: SortOrder? = null,
     val spoilers: Spoilers,
+    val priority: MoviePriority = MoviePriority.UNPRIORITIZED,
+    val isPinned: Boolean = false,
   ) : CollectionListItem(
       show = show,
       image = image,

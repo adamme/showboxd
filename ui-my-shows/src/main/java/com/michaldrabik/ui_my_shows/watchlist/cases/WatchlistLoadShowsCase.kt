@@ -2,8 +2,10 @@ package com.michaldrabik.ui_my_shows.watchlist.cases
 
 import com.michaldrabik.common.Config
 import com.michaldrabik.common.dispatchers.CoroutineDispatchers
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.TranslationsRepository
 import com.michaldrabik.repository.images.ShowImagesProvider
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.repository.shows.ShowsRepository
 import com.michaldrabik.ui_base.dates.DateFormatProvider
@@ -35,13 +37,18 @@ class WatchlistLoadShowsCase @Inject constructor(
   private val settingsRepository: SettingsRepository,
   private val imagesProvider: ShowImagesProvider,
   private val dateFormatProvider: DateFormatProvider,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
-  suspend fun loadShows(searchQuery: String): List<CollectionListItem> =
+  suspend fun loadShows(
+    searchQuery: String,
+    highPriorityOnly: Boolean = false,
+  ): List<CollectionListItem> =
     withContext(dispatchers.IO) {
       val language = translationsRepository.getLanguage()
       val ratings = ratingsCase.loadRatings()
       val dateFormat = dateFormatProvider.loadFullDayFormat()
+      val pinnedIds = scrobSyncRepository.getPinnedShowIds()
       val translations =
         if (language == Config.DEFAULT_LANGUAGE) {
           emptyMap()
@@ -55,8 +62,11 @@ class WatchlistLoadShowsCase @Inject constructor(
         .flatMap { network -> network.channels.map { it } }
       val filtersGenres = filtersItem.genres.map { it.slug.lowercase() }
 
-      val showsItems = showsRepository.watchlistShows
-        .loadAll()
+      val shows = showsRepository.watchlistShows.loadAll()
+      if (shows.any { it.ids.tmdb.id > 0L && (it.overview.isBlank() || it.genres.isEmpty()) }) {
+        scrobSyncRepository.triggerWatchlistShowsDetailHydrationIfNeeded()
+      }
+      val showsItems = shows
         .map {
           toListItemAsync(
             show = it,
@@ -65,14 +75,20 @@ class WatchlistLoadShowsCase @Inject constructor(
             dateFormat = dateFormat,
             sortOrder = filtersItem.sortOrder,
             spoilers = spoilers,
+            priority = scrobSyncRepository.getShowPriorityForTmdb(it.ids.tmdb.id),
+            isPinned = pinnedIds.contains(it.ids.tmdb.id),
           )
         }.awaitAll()
         .filter { item ->
-          filters.filterByQuery(item, searchQuery) &&
+          (!highPriorityOnly || item.priority == MoviePriority.HIGH) &&
+            filters.filterByQuery(item, searchQuery) &&
             filters.filterUpcoming(item, filtersItem.upcoming) &&
             filters.filterNetworks(item, filtersNetworks) &&
             filters.filterGenres(item, filtersGenres)
-        }.sortedWith(sorter.sort(filtersItem.sortOrder, filtersItem.sortType))
+        }.sortedWith(
+          compareByDescending<CollectionListItem.ShowItem> { it.isPinned }
+            .then(sorter.sort(filtersItem.sortOrder, filtersItem.sortType)),
+        )
 
       filtersItem = filtersItem.copy(count = showsItems.size)
 
@@ -100,6 +116,8 @@ class WatchlistLoadShowsCase @Inject constructor(
     dateFormat: DateTimeFormatter,
     sortOrder: SortOrder,
     spoilers: SpoilersSettings,
+    priority: MoviePriority,
+    isPinned: Boolean,
   ) = async {
     val image = imagesProvider.findCachedImage(show, ImageType.POSTER)
     CollectionListItem.ShowItem(
@@ -115,6 +133,8 @@ class WatchlistLoadShowsCase @Inject constructor(
         isSpoilerRatingsHidden = spoilers.isWatchlistShowsRatingsHidden,
         isSpoilerTapToReveal = spoilers.isTapToReveal,
       ),
+      priority = priority,
+      isPinned = isPinned,
     )
   }
 }

@@ -61,12 +61,7 @@ class CollectionShowFiltersView : FrameLayout {
       followedShowsSortingChip.closeIcon = ContextCompat.getDrawable(context, sortIcon)
       followedShowsSortingChip.text = context.getText(item.sortOrder.displayString)
 
-      followedShowsNetworksChip.isSelected = item.networks.isNotEmpty()
-      followedShowsNetworksChip.text = when {
-        item.networks.isEmpty() -> context.getString(R.string.textNetworks).filter { it.isLetter() }
-        item.networks.size == 1 -> item.networks[0].channels.first()
-        else -> throw IllegalStateException()
-      }
+      followedShowsNetworksChip.visibility = GONE
 
       followedShowsGenresChip.isSelected = item.genres.isNotEmpty()
       followedShowsGenresChip.text = when {
@@ -84,11 +79,7 @@ class CollectionShowFiltersView : FrameLayout {
         UpcomingFilter.UPCOMING -> context.getString(R.string.textWatchlistIncoming)
         UpcomingFilter.RELEASED -> context.getString(R.string.textMovieStatusReleased)
       }
-      followedShowsListViewChip.setChipIconResource(
-        when (viewMode) {
-          LIST_NORMAL -> R.drawable.ic_view_list
-        },
-      )
+      followedShowsListViewChip.visibility = GONE
 
       followedShowsSortingChip.onClick { onSortChipClicked?.invoke(item.sortOrder, item.sortType) }
       followedShowsUpcomingChip.onClick { onFilterUpcomingClicked?.invoke() }

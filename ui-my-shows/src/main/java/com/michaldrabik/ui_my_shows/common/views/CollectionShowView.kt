@@ -7,11 +7,13 @@ import android.view.LayoutInflater
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.ImageView
+import androidx.core.content.ContextCompat
 import com.bumptech.glide.Glide
 import com.michaldrabik.common.Config
 import com.michaldrabik.common.Config.SPOILERS_HIDE_SYMBOL
 import com.michaldrabik.common.Config.SPOILERS_REGEX
 import com.michaldrabik.common.extensions.nowUtc
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.ui_base.common.views.ShowView
 import com.michaldrabik.ui_base.utilities.extensions.capitalizeWords
 import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
@@ -21,10 +23,13 @@ import com.michaldrabik.ui_base.utilities.extensions.onLongClick
 import com.michaldrabik.ui_base.utilities.extensions.setOutboundRipple
 import com.michaldrabik.ui_base.utilities.extensions.visible
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
+import com.michaldrabik.ui_model.ShowStatus
 import com.michaldrabik.ui_my_shows.R
 import com.michaldrabik.ui_my_shows.common.recycler.CollectionListItem
 import com.michaldrabik.ui_my_shows.databinding.ViewCollectionShowBinding
+import java.time.LocalDate
 import java.util.Locale.ENGLISH
+import com.michaldrabik.ui_base.R as BaseR
 
 @SuppressLint("SetTextI18n")
 class CollectionShowView : ShowView<CollectionListItem.ShowItem> {
@@ -83,11 +88,45 @@ class CollectionShowView : ShowView<CollectionListItem.ShowItem> {
         }
 
       collectionShowNetwork.visibleIf(item.show.network.isNotBlank())
+      collectionShowPinBadge.visibleIf(item.isPinned)
+
+      val releaseDate = item.getReleaseDate()
+      val isComingSoon = (releaseDate != null && releaseDate.isAfter(nowUtc)) ||
+        item.show.status == ShowStatus.UPCOMING ||
+        item.show.status == ShowStatus.PLANNED ||
+        item.show.year > LocalDate.now().year
+      if (isComingSoon) {
+        collectionShowStatusPill.visible()
+        collectionShowStatusPill.setBackgroundResource(BaseR.drawable.bg_pill_gray)
+        collectionShowStatusPill.setTextColor(
+          ContextCompat.getColor(context, BaseR.color.showboxd_stage_coming_soon_text),
+        )
+      } else {
+        collectionShowStatusPill.gone()
+      }
+
+      val prioStyle = when (item.priority) {
+        MoviePriority.HIGH ->
+          BaseR.drawable.bg_prio_high to ContextCompat.getColor(context, BaseR.color.showboxd_prio_high_text_checked)
+        MoviePriority.MEDIUM ->
+          BaseR.drawable.bg_prio_medium to ContextCompat.getColor(context, BaseR.color.showboxd_prio_med_text_checked)
+        MoviePriority.LOW ->
+          BaseR.drawable.bg_prio_low to ContextCompat.getColor(context, BaseR.color.showboxd_prio_low_text_checked)
+        else -> null
+      }
+      if (prioStyle != null) {
+        collectionShowPriorityPill.visible()
+        collectionShowPriorityPill.text = item.priority.label
+        collectionShowPriorityPill.setBackgroundResource(prioStyle.first)
+        collectionShowPriorityPill.setTextColor(prioStyle.second)
+      } else {
+        collectionShowPriorityPill.gone()
+      }
+      collectionShowPillsRow.visibleIf(isComingSoon || prioStyle != null)
 
       with(collectionShowReleaseDate) {
-        val releaseDate = item.getReleaseDate()
-        if (releaseDate != null) {
-          visibleIf(releaseDate.isAfter(nowUtc))
+        if (releaseDate != null && releaseDate.isAfter(nowUtc)) {
+          visible()
           text = item.dateFormat.format(releaseDate).capitalizeWords()
         } else {
           gone()
@@ -163,6 +202,10 @@ class CollectionShowView : ShowView<CollectionListItem.ShowItem> {
       collectionShowNetwork.text = ""
       collectionShowRating.text = ""
       collectionShowPlaceholder.gone()
+      collectionShowPinBadge.gone()
+      collectionShowPillsRow.gone()
+      collectionShowStatusPill.gone()
+      collectionShowPriorityPill.gone()
       collectionShowUserRating.gone()
       collectionShowUserStarIcon.gone()
       Glide.with(this@CollectionShowView).clear(collectionShowImage)

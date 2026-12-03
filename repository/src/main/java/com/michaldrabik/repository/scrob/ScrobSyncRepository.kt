@@ -221,6 +221,7 @@ class ScrobSyncRepository @Inject constructor(
   private val backfillLock = Any()
   private var audienceBackfillJob: Job? = null
   private var audienceBackfillService: AudienceRatingService? = null
+  private var showOverviewHydrationJob: Job? = null
   private val attemptedAudienceBackfill = ConcurrentHashMap<Pair<Long, AudienceRatingService>, Long>()
 
   @Volatile private var priorityByTmdbId: Map<Long, MoviePriority> = remoteSource.scrobConfig.getPriorityMap()
@@ -639,16 +640,27 @@ class ScrobSyncRepository @Inject constructor(
       val localPinned = remoteSource.scrobConfig.getPinnedTop5Ids()
       if (remotePinned.isEmpty() && !remoteSource.scrobConfig.hasSyncedPinnedList && localPinned.isNotEmpty()) {
         for (pinId in localPinned) {
-          runCatching { scrob.setPinned(pinId, true) }
+          runCatching { scrob.setPinned(pinId, true, mediaType = "movie") }
         }
-        remoteSource.scrobConfig.hasSyncedPinnedList = true
-      } else {
-        if (remotePinned != localPinned) {
-          remoteSource.scrobConfig.setPinnedTop5Ids(remotePinned)
-          localChanged.set(true)
-        }
-        remoteSource.scrobConfig.hasSyncedPinnedList = true
+      } else if (remotePinned != localPinned) {
+        remoteSource.scrobConfig.setPinnedTop5Ids(remotePinned)
+        localChanged.set(true)
       }
+
+      val remotePinnedShows = lists.pinnedDetail.items
+        .filter { it.media.type == "series" && it.media.tmdbId > 0L }
+        .map { it.media.tmdbId }
+        .distinct()
+      val localPinnedShows = remoteSource.scrobConfig.getPinnedShowIds()
+      if (remotePinnedShows.isEmpty() && !remoteSource.scrobConfig.hasSyncedPinnedList && localPinnedShows.isNotEmpty()) {
+        for (pinId in localPinnedShows) {
+          runCatching { scrob.setPinned(pinId, true, mediaType = "series") }
+        }
+      } else if (remotePinnedShows != localPinnedShows) {
+        remoteSource.scrobConfig.setPinnedShowIds(remotePinnedShows)
+        localChanged.set(true)
+      }
+      remoteSource.scrobConfig.hasSyncedPinnedList = true
     }
 
     if (lists.watchlistDetail != null) {
@@ -1319,6 +1331,7 @@ class ScrobSyncRepository @Inject constructor(
         enrichWatchlistStep(watchlistMovies, newReleaseAlerts, newReleaseMovieTraktIds)
       }
       triggerAudienceScoreBackfill()
+      triggerWatchlistShowsDetailHydrationIfNeeded()
 
       val (newRewindYears, notifyDec31) = checkRewindNotificationsStep(quickMode, localChanged.get())
       val (unprioShowsCount, firstUnprioShow) = checkUnprioritizedWatchlistShowsStep()
@@ -2946,6 +2959,55 @@ class ScrobSyncRepository @Inject constructor(
       }
     }
     return nowPinned
+  }
+
+  fun getPinnedShowIds(): Set<Long> = remoteSource.scrobConfig.getPinnedShowIds().toSet()
+
+  fun togglePinnedShow(tmdbId: Long): Boolean {
+    val nowPinned = remoteSource.scrobConfig.togglePinnedShow(tmdbId)
+    bumpVersion()
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      bgScope.launch {
+        runCatching { remoteSource.scrob.setPinned(tmdbId, nowPinned, mediaType = "series") }
+          .onFailure { Timber.w(it, "Background Scrob show pin sync failed") }
+      }
+    }
+    return nowPinned
+  }
+
+  fun triggerWatchlistShowsDetailHydrationIfNeeded() {
+    if (!remoteSource.scrobConfig.isScrobConfigured) return
+    synchronized(backfillLock) {
+      if (showOverviewHydrationJob?.isActive == true) return
+      showOverviewHydrationJob = bgScope.launch {
+        runCatching { hydrateWatchlistShowsDetails() }
+          .onFailure { if (it !is kotlinx.coroutines.CancellationException) Timber.w(it, "Watchlist show hydration failed") }
+      }
+    }
+  }
+
+  private suspend fun hydrateWatchlistShowsDetails() {
+    val wlShows = localSource.watchlistShows.getAll()
+    val missing = wlShows.filter { it.idTmdb > 0L && (it.overview.isBlank() || it.genres.isBlank()) }
+    if (missing.isEmpty()) return
+    val sem = Semaphore(6)
+    for (chunk in missing.chunked(20)) {
+      var updated = 0
+      coroutineScope {
+        chunk.map { s ->
+          async {
+            sem.withPermit {
+              val detail = runCatching { remoteSource.scrob.fetchShowDetail(s.idTmdb) }.getOrNull() ?: return@withPermit
+              ensureLocalShow(detail.media)
+              if (detail.media.overview.isNotBlank() || detail.media.genres.isNotEmpty()) {
+                updated++
+              }
+            }
+          }
+        }.awaitAll()
+      }
+      if (updated > 0) bumpVersion()
+    }
   }
 
   fun buildTonightTop5(entries: List<WatchlistMovieEntry>): List<WatchlistMovieEntry> {

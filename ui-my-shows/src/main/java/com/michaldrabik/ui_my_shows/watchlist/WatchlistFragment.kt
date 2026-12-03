@@ -2,6 +2,9 @@ package com.michaldrabik.ui_my_shows.watchlist
 
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.postDelayed
 import androidx.core.view.updatePadding
@@ -12,7 +15,9 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView.Adapter.StateRestorationPolicy
 import androidx.recyclerview.widget.RecyclerView.LayoutManager
 import androidx.recyclerview.widget.SimpleItemAnimator
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.michaldrabik.common.Config.LISTS_GRID_SPAN
+import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.scrob.UnprioritizedShowEntry
 import com.michaldrabik.repository.settings.SettingsViewModeRepository
@@ -21,6 +26,7 @@ import com.michaldrabik.ui_base.common.ListViewMode.LIST_NORMAL
 import com.michaldrabik.ui_base.common.OnScrollResetListener
 import com.michaldrabik.ui_base.common.OnSearchClickListener
 import com.michaldrabik.ui_base.common.sheets.sort_order.SortOrderBottomSheet
+import com.michaldrabik.ui_base.common.views.ShowboxdSearchAddView
 import com.michaldrabik.ui_base.common.views.ShowboxdShowPrioritizerDialog
 import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
@@ -52,6 +58,7 @@ import com.michaldrabik.ui_my_shows.common.filters.network.CollectionFiltersNetw
 import com.michaldrabik.ui_my_shows.common.layout.CollectionShowLayoutManagerProvider
 import com.michaldrabik.ui_my_shows.common.layout.CollectionShowListItemDecoration
 import com.michaldrabik.ui_my_shows.common.recycler.CollectionAdapter
+import com.michaldrabik.ui_my_shows.common.recycler.CollectionListItem
 import com.michaldrabik.ui_my_shows.common.recycler.CollectionListItem.FiltersItem
 import com.michaldrabik.ui_my_shows.common.recycler.CollectionListItem.ShowItem
 import com.michaldrabik.ui_my_shows.databinding.FragmentWatchlistBinding
@@ -107,6 +114,11 @@ class WatchlistFragment :
       )
     }
 
+    binding.watchlistPriorityChips.setOnCheckedStateChangeListener { _, checkedIds ->
+      viewModel.setHighPriorityOnly(checkedIds.firstOrNull() == R.id.chipWatchlistHigh)
+    }
+    binding.watchlistAddShowBtn.onClick { openAddShowDialog() }
+
     launchAndRepeatStarted(
       { showsHost?.collectionSearchQuery?.collect { viewModel.onParentState(FollowedShowsUiState(searchQuery = it)) } },
       { viewModel.uiState.collect { render(it) } },
@@ -139,7 +151,7 @@ class WatchlistFragment :
       .provideLayoutManger(requireContext(), LIST_NORMAL, tabletGridSpanSize)
     adapter = CollectionAdapter(
       itemClickListener = { openShowDetails(it.show) },
-      itemLongClickListener = { item -> openShowMenu(item.show) },
+      itemLongClickListener = { item -> showWatchlistQuickActions(item) },
       sortChipClickListener = ::openSortOrderDialog,
       upcomingChipClickListener = viewModel::toggleUpcomingFilter,
       listViewChipClickListener = {},
@@ -170,10 +182,12 @@ class WatchlistFragment :
         val tabletOffset = if (isTablet) dimenToPx(R.dimen.spaceMedium) else 0
         val inset = insets.getInsets(WindowInsetsCompat.Type.systemBars())
         if (isInFollowedShows) {
-          watchlistContent.updatePadding(top = padding.top + inset.top + tabletOffset)
+          watchlistContent.updatePadding(
+            top = padding.top + inset.top + tabletOffset + dimenToPx(R.dimen.collectionTabsViewPadding),
+          )
         }
         watchlistRecycler.updatePadding(
-          top = if (isInFollowedShows) dimenToPx(R.dimen.collectionTabsViewPadding) else dimenToPx(R.dimen.spaceSmall),
+          top = dimenToPx(R.dimen.spaceSmall),
           bottom = dimenToPx(R.dimen.myShowsBottomPadding) + inset.bottom,
         )
         (watchlistUnprioBanner.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.bottomMargin =
@@ -227,6 +241,80 @@ class WatchlistFragment :
 
   private fun openShowMenu(show: Show) {
     showsHost?.openShowMenu(show)
+  }
+
+  private fun showWatchlistQuickActions(item: CollectionListItem) {
+    val showItem = item as? ShowItem ?: return
+    val show = showItem.show
+    val pinLabel = if (showItem.isPinned) "Unpin from Top" else "Pin to Top"
+    val actions = arrayOf(
+      pinLabel,
+      "Set Priority: High",
+      "Set Priority: Medium",
+      "Set Priority: Low",
+      "More Options…",
+    )
+    MaterialAlertDialogBuilder(requireContext(), com.michaldrabik.ui_base.R.style.AlertDialog)
+      .setBackground(ContextCompat.getDrawable(requireContext(), com.michaldrabik.ui_base.R.drawable.bg_dialog))
+      .setTitle(show.title)
+      .setItems(actions) { _, which ->
+        when (which) {
+          0 -> {
+            val nowPinned = scrobSyncRepository.togglePinnedShow(show.ids.tmdb.id)
+            Toast.makeText(
+              requireContext(),
+              if (nowPinned) "Pinned \"${show.title}\" to top of Watchlist" else "Unpinned \"${show.title}\"",
+              Toast.LENGTH_SHORT,
+            ).show()
+            viewModel.loadShows()
+          }
+          1, 2, 3 -> {
+            val newPrio = when (which) {
+              1 -> MoviePriority.HIGH
+              2 -> MoviePriority.MEDIUM
+              else -> MoviePriority.LOW
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+              runCatching { scrobSyncRepository.applyShowPriorityChange(show, newPrio) }
+              Toast.makeText(
+                requireContext(),
+                "Updated \"${show.title}\" -> ${newPrio.label}",
+                Toast.LENGTH_SHORT,
+              ).show()
+              viewModel.loadShows()
+              refreshUnprioritizedBanner()
+            }
+          }
+          4 -> openShowMenu(show)
+        }
+      }
+      .setNegativeButton(com.michaldrabik.ui_base.R.string.textCancel, null)
+      .show()
+  }
+
+  private fun openAddShowDialog() {
+    val addView = ShowboxdSearchAddView(requireContext())
+    var dialog: AlertDialog? = null
+    addView.configure(
+      repository = scrobSyncRepository,
+      coroutineScope = viewLifecycleOwner.lifecycleScope,
+      defaultMediaType = "series",
+      showsOnly = true,
+      onShowAdded = {
+        viewModel.loadShows()
+        refreshUnprioritizedBanner()
+      },
+      onOpenExistingShow = { show ->
+        dialog?.dismiss()
+        openShowDetails(show)
+      },
+    )
+    dialog = MaterialAlertDialogBuilder(requireContext(), com.michaldrabik.ui_base.R.style.AlertDialog)
+      .setBackground(ContextCompat.getDrawable(requireContext(), com.michaldrabik.ui_base.R.drawable.bg_dialog))
+      .setView(addView)
+      .setNegativeButton(com.michaldrabik.ui_base.R.string.textClose, null)
+      .create()
+    dialog.show()
   }
 
   private fun openSortOrderDialog(

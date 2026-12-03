@@ -67,4 +67,51 @@ class ShowboxdMoviesHelperTest {
     )
     assertEquals(3, allWhenEmpty.size)
   }
+
+  @Test
+  fun `filterAndSortBrowse matches time-travel genre via Wikidata flag or plot keywords`() {
+    val plotLoop = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(10L)),
+        title = "Edge of Tomorrow",
+        year = 2014,
+        genres = listOf("action", "science-fiction"),
+        overview = "A soldier reliving the same day fights an alien invasion.",
+      ),
+      priority = MoviePriority.HIGH,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "Edge of Tomorrow",
+        year = 2014,
+        stage = LifecycleStage.AVAILABLE,
+      ),
+    )
+    val wikidataTimeTravel = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(11L)),
+        title = "Looper",
+        year = 2012,
+        genres = listOf("action"),
+      ),
+      priority = MoviePriority.MEDIUM,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "Looper",
+        year = 2012,
+        isTimeTravel = true,
+        stage = LifecycleStage.AVAILABLE,
+      ),
+    )
+    val regularDrama = entry(12L, "Past Lives", movieGenres = listOf("drama"))
+
+    val timeTravelMatches = ShowboxdMoviesHelper.filterAndSortBrowse(
+      allEntries = listOf(plotLoop, wikidataTimeTravel, regularDrama),
+      query = "",
+      filterMode = BrowseFilterMode.ALL,
+      selectedGenreSlugs = setOf("time-travel"),
+    )
+    assertEquals(listOf("Edge of Tomorrow", "Looper"), timeTravelMatches.map { it.movie.title })
+  }
 }

@@ -1020,7 +1020,11 @@ class ScrobApiClient @Inject constructor(
     return detail.items.map { it.media.tmdbId to it.media.type }.toSet()
   }
 
-  suspend fun setPinned(tmdbId: Long, pinned: Boolean) {
+  suspend fun setPinned(
+    tmdbId: Long,
+    pinned: Boolean,
+    mediaType: String = "movie",
+  ) {
     if (!config.isScrobConfigured || tmdbId <= 0) return
     var bundle = ensureShowboxdLists(useCachedIfAvailable = true)
     var detail = fetchListDetail(bundle.pinned.id)
@@ -1029,11 +1033,11 @@ class ScrobApiClient @Inject constructor(
       detail = fetchListDetail(bundle.pinned.id)
     }
     val existing = detail?.items?.filter {
-      it.media.tmdbId == tmdbId && it.media.type == "movie"
+      it.media.tmdbId == tmdbId && it.media.type == mediaType
     }.orEmpty()
     if (pinned) {
       if (existing.isEmpty()) {
-        addListItem(bundle.pinned.id, tmdbId, "movie")
+        addListItem(bundle.pinned.id, tmdbId, mediaType)
       }
     } else {
       existing.forEach { removeListItem(bundle.pinned.id, it.itemId) }

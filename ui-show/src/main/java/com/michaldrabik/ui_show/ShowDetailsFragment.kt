@@ -10,6 +10,7 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.view.animation.DecelerateInterpolator
 import androidx.activity.addCallback
 import androidx.constraintlayout.widget.ConstraintSet
+import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateMargins
@@ -21,6 +22,7 @@ import androidx.transition.TransitionManager
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.CenterCrop
 import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.michaldrabik.common.Config.IMAGE_FADE_DURATION_MS
 import com.michaldrabik.common.Config.SPOILERS_HIDE_SYMBOL
@@ -146,7 +148,7 @@ class ShowDetailsFragment : BaseFragment<ShowDetailsViewModel>(R.layout.fragment
         isEnabled = false
         onAddMyShowsClickListener = { viewModel.addFollowedShow() }
         onAddWatchlistClickListener = { viewModel.addWatchlistShow() }
-        onRemoveClickListener = { viewModel.removeFromFollowed() }
+        onRemoveClickListener = { openStatusSwitcherDialog() }
       }
       showDetailsHideLabel.onClick { viewModel.addHiddenShow() }
       showDetailsTitle.onClick {
@@ -175,6 +177,34 @@ class ShowDetailsFragment : BaseFragment<ShowDetailsViewModel>(R.layout.fragment
         (showDetailsBackArrow.layoutParams as MarginLayoutParams).updateMargins(top = inset.top)
       }
     }
+  }
+
+  private fun openStatusSwitcherDialog() {
+    val currentState = binding.showDetailsAddButton.getState()
+    val choices = when (currentState) {
+      AddToShowsButton.State.IN_WATCHLIST -> listOf(
+        "Move to My Shows" to { viewModel.addFollowedShow() },
+        "Remove from Watchlist" to { viewModel.removeFromFollowed() },
+      )
+      AddToShowsButton.State.IN_MY_SHOWS -> listOf(
+        "Move to Watchlist" to { viewModel.addWatchlistShow() },
+        "Remove from My Shows" to { viewModel.removeFromFollowed() },
+      )
+      AddToShowsButton.State.IN_HIDDEN -> listOf(
+        "Move to My Shows" to { viewModel.addFollowedShow() },
+        "Move to Watchlist" to { viewModel.addWatchlistShow() },
+        "Remove from Dropped" to { viewModel.removeFromFollowed() },
+      )
+      AddToShowsButton.State.ADD -> return
+    }
+    MaterialAlertDialogBuilder(requireContext(), com.michaldrabik.ui_base.R.style.AlertDialog)
+      .setBackground(ContextCompat.getDrawable(requireContext(), com.michaldrabik.ui_base.R.drawable.bg_dialog))
+      .setTitle("Change Show Status")
+      .setItems(choices.map { it.first }.toTypedArray()) { _, index ->
+        choices.getOrNull(index)?.second?.invoke()
+      }
+      .setNegativeButton(com.michaldrabik.ui_base.R.string.textCancel, null)
+      .show()
   }
 
   private fun handleEvent(event: Event<*>) {

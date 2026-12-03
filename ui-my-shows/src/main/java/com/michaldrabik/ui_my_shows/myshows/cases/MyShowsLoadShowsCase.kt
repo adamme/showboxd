@@ -4,6 +4,7 @@ import com.michaldrabik.common.dispatchers.CoroutineDispatchers
 import com.michaldrabik.common.extensions.nowUtc
 import com.michaldrabik.data_local.LocalDataSource
 import com.michaldrabik.data_local.database.model.Season
+import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.repository.shows.ShowsRepository
 import com.michaldrabik.ui_base.utilities.extensions.removeDiacritics
@@ -115,5 +116,10 @@ class MyShowsLoadShowsCase @Inject constructor(
     filter { networks.isEmpty() || it.show.network in networks }
 
   private fun List<MyShowsItem>.filterByGenre(genres: List<String>) =
-    filter { genres.isEmpty() || it.show.genres.any { genre -> genre.lowercase() in genres } }
+    filter { item ->
+      genres.isEmpty() ||
+        item.show.genres.any { genre -> genre.lowercase() in genres } ||
+        ("time-travel" in genres &&
+          MovieMetadataEnricher.isTimeTravelText(item.show.title, item.show.overview, item.show.genres))
+    }
 }

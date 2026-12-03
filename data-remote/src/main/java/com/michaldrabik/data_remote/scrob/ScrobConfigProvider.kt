@@ -30,6 +30,7 @@ class ScrobConfigProvider @Inject constructor(
     private const val KEY_SCROB_SYNC_SCHEDULE = "SHOWBOXD_SCROB_SYNC_SCHEDULE"
     private const val KEY_SCROB_LAST_SYNC = "SHOWBOXD_SCROB_LAST_SYNC"
     private const val KEY_PINNED_TOP5 = "SHOWBOXD_PINNED_TOP5_JSON"
+    private const val KEY_PINNED_SHOWS = "SHOWBOXD_PINNED_SHOWS_JSON"
     private const val KEY_TONIGHT_TOP5_IDS = "SHOWBOXD_TONIGHT_TOP5_IDS_JSON"
     private const val KEY_METADATA_CACHE = "SHOWBOXD_MOVIE_METADATA_CACHE_JSON"
     private const val KEY_NOTIFIED_NEW_RELEASES = "SHOWBOXD_NOTIFIED_NEW_RELEASES"
@@ -342,6 +343,40 @@ class ScrobConfigProvider @Inject constructor(
       true
     }
     setPinnedTop5Ids(current)
+    return pinned
+  }
+
+  fun getPinnedShowIds(): List<Long> {
+    val raw = prefs.getString(KEY_PINNED_SHOWS, null) ?: return emptyList()
+    return try {
+      val arr = JSONArray(raw)
+      buildList {
+        for (i in 0 until arr.length()) {
+          val id = arr.optLong(i, -1L)
+          if (id > 0) add(id)
+        }
+      }
+    } catch (_: Throwable) {
+      emptyList()
+    }
+  }
+
+  fun setPinnedShowIds(ids: List<Long>) {
+    val arr = JSONArray()
+    ids.distinct().forEach { arr.put(it) }
+    prefs.edit().putString(KEY_PINNED_SHOWS, arr.toString()).apply()
+  }
+
+  fun togglePinnedShow(tmdbId: Long): Boolean {
+    val current = getPinnedShowIds().toMutableList()
+    val pinned = if (current.contains(tmdbId)) {
+      current.remove(tmdbId)
+      false
+    } else {
+      current.add(tmdbId)
+      true
+    }
+    setPinnedShowIds(current)
     return pinned
   }
 

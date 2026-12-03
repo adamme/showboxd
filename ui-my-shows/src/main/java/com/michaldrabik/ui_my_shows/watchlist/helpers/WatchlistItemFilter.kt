@@ -1,6 +1,7 @@
 package com.michaldrabik.ui_my_shows.watchlist.helpers
 
 import com.michaldrabik.common.extensions.nowUtc
+import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.ui_base.utilities.extensions.removeDiacritics
 import com.michaldrabik.ui_model.UpcomingFilter
 import com.michaldrabik.ui_model.UpcomingFilter.OFF
@@ -40,6 +41,11 @@ class WatchlistItemFilter @Inject constructor() {
     genres: List<String>,
   ): Boolean {
     if (genres.isEmpty()) {
+      return true
+    }
+    if ("time-travel" in genres &&
+      MovieMetadataEnricher.isTimeTravelText(item.show.title, item.show.overview, item.show.genres)
+    ) {
       return true
     }
     return item.show.genres.any { genre -> genre.lowercase() in genres }

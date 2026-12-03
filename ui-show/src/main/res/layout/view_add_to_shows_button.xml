@@ -46,7 +46,8 @@
       android:textColor="?android:attr/textColorSecondary"
       android:textSize="@dimen/addToButtonTextSize"
       app:rippleColor="?android:attr/textColorSecondary"
-      app:strokeWidth="0dp"
+      app:strokeColor="?android:attr/textColorSecondary"
+      app:strokeWidth="1dp"
       />
 
   </LinearLayout>

@@ -149,7 +149,16 @@ object ShowboxdMoviesHelper {
         } else {
           val movieSlugs = entry.movie.genres.map { it.lowercase() }
           val enrichedGenre = entry.enriched.genre.trim().lowercase()
-          movieSlugs.any { it in selectedGenreSlugs } ||
+          val matchesTimeTravel = "time-travel" in selectedGenreSlugs && (
+            entry.enriched.isTimeTravel ||
+              MovieMetadataEnricher.isTimeTravelText(
+                entry.movie.title,
+                entry.enriched.plot.ifBlank { entry.movie.overview },
+                entry.movie.genres,
+              )
+            )
+          matchesTimeTravel ||
+            movieSlugs.any { it in selectedGenreSlugs } ||
             (enrichedGenre.isNotBlank() && selectedGenreSlugs.any { slug ->
               enrichedGenre == slug ||
                 enrichedGenre.replace(" ", "-") == slug ||

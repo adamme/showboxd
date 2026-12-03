@@ -63,6 +63,7 @@ class ShowboxdSearchAddView @JvmOverloads constructor(
 
   private var selectedType: String = "all" // "all" | "movie" | "series"
   private var lockMoviesOnly: Boolean = false
+  private var lockShowsOnly: Boolean = false
   private var searchJob: Job? = null
   private var fixMatchCurrentMovie: Movie? = null
   private var onFixMatchSelected: ((SearchCandidate) -> Unit)? = null
@@ -133,6 +134,7 @@ class ShowboxdSearchAddView @JvmOverloads constructor(
     coroutineScope: CoroutineScope,
     defaultMediaType: String = "all",
     moviesOnly: Boolean = false,
+    showsOnly: Boolean = false,
     onMovieAdded: ((Movie) -> Unit)? = null,
     onShowAdded: ((Show) -> Unit)? = null,
     onOpenExistingMovie: ((Movie) -> Unit)? = null,
@@ -143,6 +145,7 @@ class ShowboxdSearchAddView @JvmOverloads constructor(
     this.scope = coroutineScope
     this.selectedType = defaultMediaType
     this.lockMoviesOnly = moviesOnly
+    this.lockShowsOnly = showsOnly
     this.onMovieAdded = onMovieAdded
     this.onShowAdded = onShowAdded
     this.onOpenExistingMovie = onOpenExistingMovie
@@ -152,8 +155,15 @@ class ShowboxdSearchAddView @JvmOverloads constructor(
     if (moviesOnly) {
       binding.chipTypeAll.visibility = View.GONE
       binding.chipTypeShows.visibility = View.GONE
+      binding.chipTypeMovies.visibility = View.VISIBLE
       binding.chipTypeMovies.isChecked = true
       selectedType = "movie"
+    } else if (showsOnly) {
+      binding.chipTypeAll.visibility = View.GONE
+      binding.chipTypeMovies.visibility = View.GONE
+      binding.chipTypeShows.visibility = View.VISIBLE
+      binding.chipTypeShows.isChecked = true
+      selectedType = "series"
     } else {
       when (defaultMediaType) {
         "movie" -> binding.chipTypeMovies.isChecked = true

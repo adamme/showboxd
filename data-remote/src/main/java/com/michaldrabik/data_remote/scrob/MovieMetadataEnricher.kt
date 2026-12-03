@@ -107,6 +107,22 @@ class MovieMetadataEnricher @Inject constructor(
       return CHRISTMAS_KEYWORDS.any { haystack.contains(it) }
     }
 
+    private val TIME_TRAVEL_REGEX = Regex(
+      """\b(time[\s-]?travel\w*|time[\s-]?loop\w*|temporal[\s-]?loop\w*|time[\s-]?machine\w*|time[\s-]?warp\w*|time[\s-]?slip\w*|time[\s-]?jump\w*|back in time|through time|reliv(?:e|ing) the same day|stuck in a (?:time )?loop|trapped in a (?:time )?loop|alternate timeline|chrononaut|rewind(?:s|ing)? time|reverse(?:s|ing)? time|future self|younger self|past self)\b""",
+      RegexOption.IGNORE_CASE,
+    )
+
+    fun isTimeTravelText(
+      title: String,
+      plot: String,
+      genres: List<String> = emptyList(),
+    ): Boolean {
+      if (genres.any { it.equals("time-travel", true) || it.equals("time travel", true) }) {
+        return true
+      }
+      return TIME_TRAVEL_REGEX.containsMatchIn("$title $plot")
+    }
+
     private val BARE_ROMAN_REGEX = Regex("^(?:episode\\s+)?([ivxlcdm]+)$", RegexOption.IGNORE_CASE)
 
     fun extractBareRomanNumeral(title: String): String? =
@@ -1040,8 +1056,7 @@ class MovieMetadataEnricher @Inject constructor(
     val vodDate = streamingLocal?.let(::formatHumanDate).orEmpty()
 
     // 4. Wikidata Time Travel + Netflix distributor check
-    var isTimeTravel = Regex("time travel|time loop|temporal loop|time machine", RegexOption.IGNORE_CASE)
-      .containsMatchIn("$cleanTitle $resolvedPlot")
+    var isTimeTravel = isTimeTravelText(cleanTitle, resolvedPlot, genresHint)
     if (resolvedImdbId.isNotBlank()) {
       queryWikidataSignals(resolvedImdbId)?.let { wd ->
         if (wd.isTimeTravel) isTimeTravel = true

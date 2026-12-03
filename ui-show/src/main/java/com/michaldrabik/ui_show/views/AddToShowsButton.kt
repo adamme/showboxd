@@ -28,6 +28,8 @@ class AddToShowsButton : FrameLayout {
   private var state: State = State.ADD
   private var isAnimating = false
 
+  fun getState(): State = state
+
   init {
     with(binding) {
       addToMyShowsButton.onClick {
@@ -68,7 +70,7 @@ class AddToShowsButton : FrameLayout {
           watchlistButton.fadeOut(duration, withHardware = true)
           addedToButton.run {
             setIconResource(R.drawable.ic_bookmark_full)
-            setText(R.string.textInMyShows)
+            text = "${context.getString(R.string.textInMyShows)}  ▾"
             setTextColor(color)
             iconTint = colorState
             strokeColor = colorState
@@ -84,7 +86,7 @@ class AddToShowsButton : FrameLayout {
           watchlistButton.fadeOut(duration, withHardware = true)
           addedToButton.run {
             setIconResource(R.drawable.ic_bookmark_full)
-            setText(R.string.textInWatchlist)
+            text = "${context.getString(R.string.textInWatchlist)}  ▾"
             setTextColor(color)
             iconTint = colorState
             strokeColor = colorState
@@ -101,7 +103,7 @@ class AddToShowsButton : FrameLayout {
               val color = context.colorFromAttr(android.R.attr.textColorSecondary)
               val colorState = context.colorStateListFromAttr(android.R.attr.textColorSecondary)
               setIconResource(R.drawable.ic_eye_no)
-              setText(R.string.textInHidden)
+              text = "${context.getString(R.string.textInHidden)}  ▾"
               setTextColor(color)
               iconTint = colorState
               strokeColor = colorState

@@ -199,4 +199,40 @@ class MovieMetadataEnricherTest {
       MovieMetadataEnricher.resolveAudienceScore(AudienceRatingService.METASCORE, emptyEnriched, fallbackMeta = "79"),
     )
   }
+
+  @Test
+  fun `isTimeTravelText detects explicit genre and plot time travel cues`() {
+    assertTrue(
+      MovieMetadataEnricher.isTimeTravelText(
+        title = "Palm Springs",
+        plot = "Two wedding guests get stuck in a time loop at a desert resort.",
+      ),
+    )
+    assertTrue(
+      MovieMetadataEnricher.isTimeTravelText(
+        title = "Groundhog Day",
+        plot = "A weatherman finds himself reliving the same day over and over.",
+      ),
+    )
+    assertTrue(
+      MovieMetadataEnricher.isTimeTravelText(
+        title = "About Time",
+        plot = "A young man discovers he can travel back in time to change his life.",
+      ),
+    )
+    assertTrue(
+      MovieMetadataEnricher.isTimeTravelText(
+        title = "Dark",
+        plot = "Four estranged families uncover a secret.",
+        genres = listOf("drama", "time-travel"),
+      ),
+    )
+    assertFalse(
+      MovieMetadataEnricher.isTimeTravelText(
+        title = "Heat",
+        plot = "A master thief and a detective face off in Los Angeles.",
+        genres = listOf("crime", "drama"),
+      ),
+    )
+  }
 }

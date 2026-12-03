@@ -48,7 +48,7 @@ class MyShowHeaderView : FrameLayout {
     with(binding) {
       myShowsFilterChipsScroll.visibleIf(item.section != RECENTS)
       myShowsSortChip.visibleIf(item.sortOrder != null)
-      myShowsNetworksChip.visibleIf(item.networks != null)
+      myShowsNetworksChip.visibility = GONE
       myShowsGenresChip.visibleIf(item.genres != null)
 
       with(myShowsTypeChip) {
@@ -58,12 +58,7 @@ class MyShowHeaderView : FrameLayout {
         onClick { typeClickListener?.invoke() }
       }
 
-      with(myShowsSortListViewChip) {
-        when (viewMode) {
-          LIST_NORMAL -> setChipIconResource(R.drawable.ic_view_list)
-        }
-        onClick { listModeClickListener?.invoke() }
-      }
+      myShowsSortListViewChip.visibility = GONE
 
       item.sortOrder?.let { sortOrder ->
         myShowsSortChip.text = context.getString(sortOrder.first.displayString)

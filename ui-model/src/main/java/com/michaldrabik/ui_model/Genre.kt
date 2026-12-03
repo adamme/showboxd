@@ -20,6 +20,7 @@ enum class Genre(
   SF("science-fiction", R.string.textGenreScienceFiction),
   ROMANCE("romance", R.string.textGenreRomance),
   THRILLER("thriller", R.string.textGenreThriller),
+  TIME_TRAVEL("time-travel", R.string.textGenreTimeTravel),
   WAR("war", R.string.textGenreWar),
   WESTERN("western", R.string.textGenreWestern),
   ;

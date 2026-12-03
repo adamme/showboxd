@@ -28,6 +28,23 @@
       />
 
     <ImageView
+      android:id="@+id/collectionShowPinBadge"
+      android:layout_width="18dp"
+      android:layout_height="18dp"
+      android:layout_margin="4dp"
+      android:background="@drawable/bg_pin_badge"
+      android:contentDescription="Pinned"
+      android:elevation="6dp"
+      android:padding="3.5dp"
+      android:src="@drawable/ic_thumbtack"
+      android:visibility="gone"
+      app:layout_constraintEnd_toEndOf="@id/collectionShowImage"
+      app:layout_constraintTop_toTopOf="@id/collectionShowImage"
+      app:tint="#F3F4F6"
+      tools:visibility="visible"
+      />
+
+    <ImageView
       android:id="@+id/collectionShowPlaceholder"
       android:layout_width="@dimen/collectionImageWidth"
       android:layout_height="@dimen/collectionImageHeight"
@@ -146,12 +163,60 @@
       android:layout_width="0dp"
       android:layout_height="wrap_content"
       android:layout_marginStart="@dimen/spaceMedium"
-      app:layout_constraintBottom_toTopOf="@id/collectionShowReleaseDate"
+      app:layout_constraintBottom_toTopOf="@id/collectionShowPillsRow"
       app:layout_constraintEnd_toEndOf="parent"
       app:layout_constraintStart_toEndOf="@id/collectionShowImage"
       app:layout_constraintTop_toBottomOf="@id/collectionShowTitle"
       tools:text="Lorem Ipsum"
       />
+
+    <LinearLayout
+      android:id="@+id/collectionShowPillsRow"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/spaceMedium"
+      android:layout_marginTop="6dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:visibility="gone"
+      app:layout_constraintBottom_toTopOf="@id/collectionShowReleaseDate"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toEndOf="@id/collectionShowImage"
+      app:layout_constraintTop_toBottomOf="@id/collectionShowDescription"
+      tools:visibility="visible"
+      >
+
+      <TextView
+        android:id="@+id/collectionShowStatusPill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/bg_pill_gray"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="2dp"
+        android:text="Coming soon"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:visibility="visible"
+        />
+
+      <TextView
+        android:id="@+id/collectionShowPriorityPill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_prio_high"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="2dp"
+        android:textColor="#DDD6FE"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:text="High"
+        tools:visibility="visible"
+        />
+
+    </LinearLayout>
 
     <TextView
       android:id="@+id/collectionShowReleaseDate"
@@ -177,7 +242,7 @@
       app:drawableTint="?android:attr/textColorPrimary"
       app:layout_constraintBottom_toBottomOf="parent"
       app:layout_constraintStart_toEndOf="@id/collectionShowImage"
-      app:layout_constraintTop_toBottomOf="@id/collectionShowDescription"
+      app:layout_constraintTop_toBottomOf="@id/collectionShowPillsRow"
       tools:text="Wednesday, 27 June 2019"
       tools:visibility="visible"
       />

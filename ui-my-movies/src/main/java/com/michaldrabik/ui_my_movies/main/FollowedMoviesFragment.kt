@@ -37,6 +37,8 @@ import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_model.Movie
 import com.michaldrabik.ui_my_movies.R
 import com.michaldrabik.ui_my_movies.databinding.FragmentFollowedMoviesBinding
+import com.michaldrabik.ui_my_movies.filters.CollectionFiltersOrigin
+import com.michaldrabik.ui_my_movies.filters.genre.CollectionFiltersGenreBottomSheet
 import com.michaldrabik.ui_navigation.java.NavigationArgs
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_MOVIE_ID
 import dagger.hilt.android.AndroidEntryPoint
@@ -184,6 +186,11 @@ class FollowedMoviesFragment :
     }
     val bundle = ContextMenuBottomSheet.createBundle(movie.ids.trakt)
     navigateToSafe(R.id.actionFollowedMoviesFragmentToItemMenu, bundle)
+  }
+
+  fun openGenresDialog() {
+    val bundle = CollectionFiltersGenreBottomSheet.createBundle(CollectionFiltersOrigin.WATCHLIST_MOVIES)
+    navigateToSafe(R.id.actionFollowedMoviesFragmentToGenres, bundle)
   }
 
   private fun openAddMovieDialog() {

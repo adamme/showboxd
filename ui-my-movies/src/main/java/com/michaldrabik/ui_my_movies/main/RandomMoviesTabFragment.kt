@@ -125,6 +125,20 @@ class RandomMoviesTabFragment :
       tonightCarouselRecycler.adapter = carouselAdapter
       snapHelper.attachToRecyclerView(tonightCarouselRecycler)
 
+      tonightCarouselRecycler.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+        override fun onInterceptTouchEvent(rv: RecyclerView, e: android.view.MotionEvent): Boolean {
+          when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN,
+            android.view.MotionEvent.ACTION_MOVE,
+            -> rv.parent?.requestDisallowInterceptTouchEvent(true)
+            android.view.MotionEvent.ACTION_UP,
+            android.view.MotionEvent.ACTION_CANCEL,
+            -> rv.parent?.requestDisallowInterceptTouchEvent(false)
+          }
+          return false
+        }
+      })
+
       tonightCarouselRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
         override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
           if (newState == RecyclerView.SCROLL_STATE_IDLE) {

@@ -121,6 +121,7 @@ data class DiaryEntry(
   val seasonNumber: Int? = null,
   val season: Season? = null,
   val seriesAverageStars: Float? = null,
+  val audienceScore: String? = null,
 )
 
 data class RewindItem(
@@ -3394,6 +3395,8 @@ class ScrobSyncRepository @Inject constructor(
           .mapNotNull { rows -> rows.maxByOrNull { it.createdAt } }
           .map { mappers.movie.fromDatabase(it) }
         val movieRatings = localSource.ratings.getAllByType("movie").associateBy { it.idTrakt }
+        val dbExternalRatings = localSource.movieRatings.getAll().associateBy { it.idTrakt }
+        val audienceService = remoteSource.scrobConfig.audienceRatingService
         val moviePosterByTmdb = localSource.movieImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
         val metadataCache = remoteSource.scrobConfig.getMetadataCacheMap()
         val seenMovieDateKeys = HashSet<Pair<Long, LocalDate>>(myMovies.size)
@@ -3407,6 +3410,22 @@ class ScrobSyncRepository @Inject constructor(
           val dedupKey = (if (movie.ids.tmdb.id > 0L) movie.ids.tmdb.id else movie.traktId) to watchedZdt.toLocalDate()
           if (!seenMovieDateKeys.add(dedupKey)) continue
           val posterUrl = resolveMoviePosterFromMaps(movie, moviePosterByTmdb, metadataCache)
+          val enriched = remoteSource.enricher.getCachedOrFallback(
+            cacheMap = metadataCache,
+            tmdbId = movie.ids.tmdb.id,
+            imdbId = movie.ids.imdb.id,
+            title = movie.title,
+            year = movie.year,
+          )
+          val dbExt = dbExternalRatings[movie.traktId]
+          val audienceScore = MovieMetadataEnricher.resolveAudienceScore(
+            service = audienceService,
+            enriched = enriched,
+            fallbackTmdbRating = movie.rating,
+            fallbackImdb = dbExt?.imdb,
+            fallbackMeta = dbExt?.metascore,
+            fallbackRt = dbExt?.rottenTomatoes,
+          ).takeIf { it.isNotBlank() }
           out.add(
             DiaryEntry(
               id = "movie:${movie.traktId}",
@@ -3419,6 +3438,7 @@ class ScrobSyncRepository @Inject constructor(
               isHearted = favoriteKeys.contains(movie.ids.tmdb.id to "movie"),
               posterUrl = posterUrl,
               movie = movie,
+              audienceScore = audienceScore,
             ),
           )
         }

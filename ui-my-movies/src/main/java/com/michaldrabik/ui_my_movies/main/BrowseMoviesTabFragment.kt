@@ -8,6 +8,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.setFragmentResultListener
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -19,6 +20,7 @@ import com.michaldrabik.data_remote.scrob.model.LifecycleStage
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.scrob.WatchlistMovieEntry
+import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_base.common.OnScrollResetListener
 import com.michaldrabik.ui_base.events.EventsManager
 import com.michaldrabik.ui_base.events.ReloadData
@@ -26,7 +28,9 @@ import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
 import com.michaldrabik.ui_base.utilities.extensions.onClick
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
+import com.michaldrabik.ui_model.Genre
 import com.michaldrabik.ui_my_movies.R
+import com.michaldrabik.ui_my_movies.filters.genre.CollectionFiltersGenreBottomSheet.Companion.REQUEST_COLLECTION_FILTERS_GENRE
 import com.michaldrabik.ui_progress_movies.databinding.ViewMoviesBrowsePageBinding
 import com.michaldrabik.ui_progress_movies.main.BrowseFilterMode
 import com.michaldrabik.ui_progress_movies.main.BrowseMoviesAdapter
@@ -50,6 +54,7 @@ class BrowseMoviesTabFragment :
   @Inject lateinit var scrobSyncRepository: ScrobSyncRepository
   @Inject lateinit var scrobConfig: ScrobConfigProvider
   @Inject lateinit var eventsManager: EventsManager
+  @Inject lateinit var settingsRepository: SettingsRepository
 
   private var _binding: ViewMoviesBrowsePageBinding? = null
   private val binding get() = _binding!!
@@ -59,6 +64,7 @@ class BrowseMoviesTabFragment :
   private var localQuery: String = ""
   private var parentQuery: String = ""
   private var browseFilter: BrowseFilterMode = BrowseFilterMode.ALL
+  private var selectedGenres: List<Genre> = emptyList()
   private var loadJob: Job? = null
 
   override fun onViewCreated(
@@ -95,6 +101,8 @@ class BrowseMoviesTabFragment :
 
   override fun onResume() {
     super.onResume()
+    selectedGenres = settingsRepository.filters.watchlistMoviesGenres
+    updateGenreChipUi()
     reloadData()
   }
 
@@ -192,7 +200,40 @@ class BrowseMoviesTabFragment :
         }
         renderList()
       }
+
+      selectedGenres = settingsRepository.filters.watchlistMoviesGenres
+      updateGenreChipUi()
+      chipBrowseGenres.onClick {
+        requireParentFragment().setFragmentResultListener(REQUEST_COLLECTION_FILTERS_GENRE) { _, _ ->
+          selectedGenres = settingsRepository.filters.watchlistMoviesGenres
+          updateGenreChipUi()
+          renderList()
+        }
+        (parentFragment as? FollowedMoviesFragment)?.openGenresDialog()
+      }
     }
+  }
+
+  private fun updateGenreChipUi() {
+    val chip = _binding?.chipBrowseGenres ?: return
+    val active = selectedGenres.isNotEmpty()
+    chip.text = when (selectedGenres.size) {
+      0 -> "Genres ▾"
+      1 -> "${getString(selectedGenres.first().displayName)} ▾"
+      else -> "Genres (${selectedGenres.size}) ▾"
+    }
+    chip.setChipBackgroundColorResource(
+      if (active) BaseR.color.showboxd_chip_checked_bg else BaseR.color.showboxd_chip_unchecked_bg,
+    )
+    chip.setChipStrokeColorResource(
+      if (active) BaseR.color.showboxd_chip_checked_stroke else BaseR.color.showboxd_chip_unchecked_stroke,
+    )
+    chip.setTextColor(
+      ContextCompat.getColor(
+        requireContext(),
+        if (active) BaseR.color.showboxd_chip_checked_text else BaseR.color.showboxd_chip_unchecked_text,
+      ),
+    )
   }
 
   private fun reloadData() {
@@ -215,7 +256,8 @@ class BrowseMoviesTabFragment :
   private fun renderList() {
     val b = _binding ?: return
     val effectiveQuery = parentQuery.ifBlank { localQuery }
-    val filtered = ShowboxdMoviesHelper.filterAndSortBrowse(allEntries, effectiveQuery, browseFilter)
+    val genreSlugs = selectedGenres.map { it.slug.lowercase() }.toSet()
+    val filtered = ShowboxdMoviesHelper.filterAndSortBrowse(allEntries, effectiveQuery, browseFilter, genreSlugs)
     browseAdapter?.submitList(filtered)
 
     val highCount = allEntries.count { it.priority == MoviePriority.HIGH }

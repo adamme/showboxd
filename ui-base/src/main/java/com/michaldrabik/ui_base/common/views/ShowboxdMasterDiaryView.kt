@@ -391,7 +391,8 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
     } else {
       byRating.filter {
         it.title.lowercase(Locale.US).contains(q) ||
-          it.subtitle.lowercase(Locale.US).contains(q)
+          it.subtitle.lowercase(Locale.US).contains(q) ||
+          (it.year > 0 && it.year.toString().contains(q))
       }
     }
 
@@ -569,6 +570,14 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
           b.diaryItemSeriesAvg.text = String.format(Locale.US, "Series ★%.1f", seriesAvg)
         } else {
           b.diaryItemSeriesAvg.visibility = View.GONE
+        }
+
+        val showAudience = entry.type == DiaryEntryType.MOVIE &&
+          (entry.ratingStars ?: 0f) > 0f &&
+          !entry.audienceScore.isNullOrBlank()
+        b.diaryItemAudienceRow.visibility = if (showAudience) View.VISIBLE else View.GONE
+        if (showAudience) {
+          b.diaryItemAudienceScore.text = entry.audienceScore
         }
 
         if (entry.posterUrl.isNotBlank()) {

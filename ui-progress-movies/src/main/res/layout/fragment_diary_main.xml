@@ -68,6 +68,17 @@
       />
 
     <ImageButton
+      android:id="@+id/diarySearchBtn"
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:background="?attr/selectableItemBackgroundBorderless"
+      android:contentDescription="Search"
+      android:padding="7dp"
+      android:src="@drawable/ic_search"
+      app:tint="?android:attr/textColorPrimary"
+      />
+
+    <ImageButton
       android:id="@+id/diaryStatsBtn"
       android:layout_width="36dp"
       android:layout_height="36dp"
@@ -178,6 +189,16 @@
     </LinearLayout>
 
   </HorizontalScrollView>
+
+  <com.michaldrabik.ui_base.common.views.SearchLocalView
+    android:id="@+id/diarySearchLocalView"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/searchLocalViewHeight"
+    android:layout_marginHorizontal="@dimen/screenMarginHorizontal"
+    android:layout_marginTop="4dp"
+    android:layout_marginBottom="4dp"
+    android:visibility="gone"
+    />
 
   <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
     android:id="@+id/diarySwipeRefresh"

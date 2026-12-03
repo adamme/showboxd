@@ -123,6 +123,7 @@ object ShowboxdMoviesHelper {
     allEntries: List<WatchlistMovieEntry>,
     query: String,
     filterMode: BrowseFilterMode,
+    selectedGenreSlugs: Set<String> = emptySet(),
   ): List<WatchlistMovieEntry> {
     val q = query.trim().lowercase()
     return allEntries
@@ -140,6 +141,20 @@ object ShowboxdMoviesHelper {
           BrowseFilterMode.HIGH -> entry.priority == MoviePriority.HIGH
           BrowseFilterMode.WATCH_NOW -> entry.isWatchNow
           BrowseFilterMode.HIDE_UNRELEASED -> entry.enriched.stage != LifecycleStage.COMING_SOON
+        }
+      }
+      .filter { entry ->
+        if (selectedGenreSlugs.isEmpty()) {
+          true
+        } else {
+          val movieSlugs = entry.movie.genres.map { it.lowercase() }
+          val enrichedGenre = entry.enriched.genre.trim().lowercase()
+          movieSlugs.any { it in selectedGenreSlugs } ||
+            (enrichedGenre.isNotBlank() && selectedGenreSlugs.any { slug ->
+              enrichedGenre == slug ||
+                enrichedGenre.replace(" ", "-") == slug ||
+                enrichedGenre.contains(slug.replace("-", " "))
+            })
         }
       }
       .sortedWith(

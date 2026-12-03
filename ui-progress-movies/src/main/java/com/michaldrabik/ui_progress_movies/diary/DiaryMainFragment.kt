@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.clearFragmentResultListener
 import androidx.fragment.app.setFragmentResultListener
 import androidx.fragment.app.viewModels
@@ -28,8 +29,13 @@ import com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
 import com.michaldrabik.ui_base.scrob.ScrobSyncWorker
 import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
+import com.michaldrabik.ui_base.utilities.extensions.fadeIn
+import com.michaldrabik.ui_base.utilities.extensions.gone
+import com.michaldrabik.ui_base.utilities.extensions.hideKeyboard
 import com.michaldrabik.ui_base.utilities.extensions.navigateToSafe
 import com.michaldrabik.ui_base.utilities.extensions.onClick
+import com.michaldrabik.ui_base.utilities.extensions.showKeyboard
+import com.michaldrabik.ui_base.utilities.extensions.visible
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_model.Movie
@@ -73,6 +79,7 @@ class DiaryMainFragment :
   private var currentTab = TAB_ALL
   private var diaryFilter = DiaryFilter.ALL
   private var isRatingFilterActive = false
+  private var isSearching = false
   private var cachedEntries: List<DiaryEntry> = emptyList()
   private var rewindAdapter: RewindCardsAdapter? = null
   private var loadJob: Job? = null
@@ -125,6 +132,7 @@ class DiaryMainFragment :
   override fun onResume() {
     super.onResume()
     showNavigation()
+    scrobSyncRepository.triggerAudienceScoreBackfill()
     reloadDiary()
   }
 
@@ -145,12 +153,21 @@ class DiaryMainFragment :
           onOpenShow = { show -> openShowDetails(show) },
         )
       }
+      diarySearchBtn.onClick {
+        if (!isSearching) enterSearch() else exitSearch()
+      }
+      diarySearchLocalView.onCloseClickListener = { exitSearch() }
+      diarySearchLocalView.binding.searchViewLocalInput.doAfterTextChanged { editable ->
+        binding.diaryMasterView.setSearchQuery(editable?.toString().orEmpty())
+      }
       diaryStatsBtn.onClick {
         hideNavigation()
+        exitSearch()
         navigateToSafe(R.id.actionDiaryMainFragmentToStatisticsFragment)
       }
       diarySettingsBtn.onClick {
         hideNavigation()
+        exitSearch()
         navigateToSafe(R.id.actionDiaryMainFragmentToSettingsFragment)
       }
       diarySwipeRefresh.setOnRefreshListener { triggerSyncNow() }
@@ -193,8 +210,12 @@ class DiaryMainFragment :
       diaryMasterView.visibleIf(!isRewind)
       pageDiaryRewind.root.visibleIf(isRewind)
       diaryLogWatchBtn.visibleIf(!isRewind)
+      diarySearchBtn.visibleIf(!isRewind)
       chipDiaryMainRatingFilter.visibleIf(!isRewind)
       chipDiaryMainResetFilter.visibleIf(!isRewind && isRatingFilterActive)
+      if (isRewind && isSearching) {
+        exitSearch()
+      }
 
       if (!isRewind) {
         val nextFilter = when (tabIndex) {
@@ -396,10 +417,41 @@ class DiaryMainFragment :
     }
   }
 
+  private fun enterSearch() {
+    if (view == null || isSearching) return
+    isSearching = true
+    with(binding) {
+      diarySearchLocalView.fadeIn(150)
+      with(diarySearchLocalView.binding.searchViewLocalInput) {
+        setText("")
+        visible()
+        showKeyboard()
+        requestFocus()
+      }
+    }
+  }
+
+  private fun exitSearch() {
+    if (view == null || !isSearching) return
+    isSearching = false
+    with(binding) {
+      diarySearchLocalView.gone()
+      with(diarySearchLocalView.binding.searchViewLocalInput) {
+        setText("")
+        gone()
+        hideKeyboard()
+        clearFocus()
+      }
+      diaryMasterView.setSearchQuery("")
+    }
+  }
+
   override fun setupBackPressed() {
     val dispatcher = requireActivity().onBackPressedDispatcher
     dispatcher.addCallback(viewLifecycleOwner) {
-      if (currentTab != TAB_ALL) {
+      if (isSearching) {
+        exitSearch()
+      } else if (currentTab != TAB_ALL) {
         selectTab(TAB_ALL)
       } else {
         isEnabled = false

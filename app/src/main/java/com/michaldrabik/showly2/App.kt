@@ -13,6 +13,7 @@ import com.michaldrabik.ui_base.common.AppScopeProvider
 import com.michaldrabik.ui_base.common.WidgetsProvider
 import com.michaldrabik.ui_base.utilities.extensions.notificationManager
 import com.michaldrabik.ui_model.Settings
+import com.michaldrabik.ui_progress.progress.cases.ProgressItemsCase
 import com.michaldrabik.ui_widgets.calendar.CalendarWidgetProvider
 import com.michaldrabik.ui_widgets.calendar_movies.CalendarMoviesWidgetProvider
 import com.michaldrabik.ui_widgets.progress.ProgressWidgetProvider
@@ -36,6 +37,7 @@ class App :
 
   @Inject lateinit var workerFactory: HiltWorkerFactory
   @Inject lateinit var settingsRepository: SettingsRepository
+  @Inject lateinit var progressItemsCase: ProgressItemsCase
 
   override val workManagerConfiguration: Configuration
     get() = Configuration
@@ -105,6 +107,7 @@ class App :
     }
 
     setupSettings()
+    progressItemsCase.prewarm(appScope)
     AppCompatDelegate.setDefaultNightMode(settingsRepository.theme)
     setupStrictMode()
     setupNotificationChannels()

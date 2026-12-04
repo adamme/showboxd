@@ -53,6 +53,7 @@ import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_SELECTED_SORT_ORDE
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_SELECTED_SORT_TYPE
 import com.michaldrabik.ui_navigation.java.NavigationArgs.REQUEST_SORT_ORDER
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -73,6 +74,7 @@ class HiddenFragment :
   private var adapter: CollectionAdapter? = null
   private var layoutManager: LayoutManager? = null
   private var isSearching = false
+  private var hasLoadedOnce = false
   private val tabletGridSpanSize by lazy { settings.tabletGridSpanSize }
 
   override fun onViewCreated(
@@ -80,18 +82,28 @@ class HiddenFragment :
     savedInstanceState: Bundle?,
   ) {
     super.onViewCreated(view, savedInstanceState)
+    hasLoadedOnce = false
     setupInsets()
     setupRecycler()
 
     launchAndRepeatStarted(
       { showsHost?.collectionSearchQuery?.collect { viewModel.onParentState(FollowedShowsUiState(searchQuery = it)) } },
       { viewModel.uiState.collect { render(it) } },
+      {
+        showsHost?.preloadTabs?.first { it }
+        if (!hasLoadedOnce) {
+          hasLoadedOnce = true
+          viewModel.loadShows()
+        }
+      },
     )
   }
 
   override fun onResume() {
     super.onResume()
-    viewModel.loadShows()
+    if (hasLoadedOnce) {
+      viewModel.loadShows()
+    }
   }
 
   private fun setupRecycler() {

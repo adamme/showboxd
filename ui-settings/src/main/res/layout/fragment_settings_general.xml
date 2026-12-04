@@ -480,7 +480,7 @@
   <androidx.constraintlayout.widget.ConstraintLayout
     android:id="@+id/settingsUpcomingSection"
     style="@style/Settings.ItemLayout"
-    app:layout_constraintBottom_toTopOf="@id/settingsRecentShowsAmount"
+    app:layout_constraintBottom_toBottomOf="parent"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
     app:layout_constraintTop_toBottomOf="@id/settingsProgressNext"
@@ -523,26 +523,5 @@
       />
 
   </androidx.constraintlayout.widget.ConstraintLayout>
-
-  <LinearLayout
-    android:id="@+id/settingsRecentShowsAmount"
-    style="@style/Settings.ItemLayout"
-    app:layout_constraintBottom_toBottomOf="parent"
-    app:layout_constraintEnd_toEndOf="parent"
-    app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/settingsUpcomingSection"
-    >
-
-    <TextView
-      style="@style/Settings.Title"
-      android:text="@string/textSettingsRecentShowsTitle"
-      />
-
-    <TextView
-      style="@style/Settings.Summary"
-      android:text="@string/textSettingsRecentShowsSummary"
-      />
-
-  </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

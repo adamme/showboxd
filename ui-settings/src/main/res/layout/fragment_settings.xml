@@ -44,7 +44,7 @@
       android:clipToPadding="false"
       android:paddingStart="@dimen/spaceNormal"
       android:paddingEnd="@dimen/spaceNormal"
-      app:layout_constraintBottom_toTopOf="@id/settingsCategoryGeneral"
+      app:layout_constraintBottom_toTopOf="@id/settingsCategoryTrakt"
       app:layout_constraintEnd_toEndOf="parent"
       app:layout_constraintStart_toStartOf="parent"
       app:layout_constraintTop_toBottomOf="@id/settingsToolbar"
@@ -52,16 +52,28 @@
       />
 
     <androidx.fragment.app.FragmentContainerView
-      android:id="@+id/settingsCategoryGeneral"
-      android:name="com.michaldrabik.ui_settings.sections.general.SettingsGeneralFragment"
+      android:id="@+id/settingsCategoryTrakt"
+      android:name="com.michaldrabik.ui_settings.sections.trakt.SettingsTraktFragment"
       android:layout_width="0dp"
       android:layout_height="wrap_content"
       android:layout_marginTop="@dimen/spaceTiny"
-      app:layout_constraintBottom_toTopOf="@+id/settingsCategoryNotifications"
+      app:layout_constraintBottom_toTopOf="@id/settingsCategoryGeneral"
       app:layout_constraintEnd_toEndOf="parent"
       app:layout_constraintStart_toStartOf="parent"
       app:layout_constraintTop_toBottomOf="@id/settingsFilters"
       app:layout_goneMarginTop="0dp"
+      tools:layout="@layout/fragment_settings_trakt"
+      />
+
+    <androidx.fragment.app.FragmentContainerView
+      android:id="@+id/settingsCategoryGeneral"
+      android:name="com.michaldrabik.ui_settings.sections.general.SettingsGeneralFragment"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      app:layout_constraintBottom_toTopOf="@+id/settingsCategoryNotifications"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toBottomOf="@id/settingsCategoryTrakt"
       tools:layout="@layout/fragment_settings_general"
       />
 

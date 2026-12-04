@@ -230,6 +230,8 @@ class ScrobSyncRepository @Inject constructor(
   @Volatile private var priorityByTmdbId: Map<Long, MoviePriority> = remoteSource.scrobConfig.getPriorityMap()
   @Volatile private var showPriorityByTmdbId: Map<Long, MoviePriority> = remoteSource.scrobConfig.getShowPriorityMap()
   @Volatile private var favoriteKeys: Set<Pair<Long, String>> = remoteSource.scrobConfig.getFavoriteKeys() // (tmdbId, "movie"|"series")
+  @Volatile private var cachedMasterDiaryAll: List<DiaryEntry>? = null
+  @Volatile private var cachedWatchlistMovieEntries: List<WatchlistMovieEntry>? = null
 
   private fun setPrioritiesAndPersist(next: Map<Long, MoviePriority>) {
     priorityByTmdbId = next
@@ -270,7 +272,24 @@ class ScrobSyncRepository @Inject constructor(
   }
 
   private fun bumpVersion() {
+    cachedMasterDiaryAll = null
+    cachedWatchlistMovieEntries = null
     _syncVersion.value = _syncVersion.value + 1L
+  }
+
+  fun peekCachedDiaryEntries(): List<DiaryEntry>? = cachedMasterDiaryAll
+
+  fun peekCachedWatchlistMovieEntries(): List<WatchlistMovieEntry>? = cachedWatchlistMovieEntries
+
+  suspend fun prewarmMoviesAndDiary() {
+    withContext(Dispatchers.IO) {
+      if (cachedWatchlistMovieEntries == null) {
+        runCatching { loadWatchlistMovieEntries(forceRefreshMetadata = false) }
+      }
+      if (cachedMasterDiaryAll == null) {
+        runCatching { loadMasterDiaryEntries(DiaryFilter.ALL) }
+      }
+    }
   }
 
   fun isHearted(tmdbId: Long, mediaType: String): Boolean =
@@ -2753,6 +2772,10 @@ class ScrobSyncRepository @Inject constructor(
           enriched = enriched,
           isPinnedTop5 = pinnedIds.contains(tmdbKey),
         )
+      }.also { result ->
+        if (!forceRefreshMetadata) {
+          cachedWatchlistMovieEntries = result
+        }
       }
     }
 
@@ -3658,7 +3681,11 @@ class ScrobSyncRepository @Inject constructor(
         }
       }
 
-      out.sortedByDescending { it.watchedAt.toInstant().toEpochMilli() }
+      out.sortedByDescending { it.watchedAt.toInstant().toEpochMilli() }.also { sorted ->
+        if (filter == DiaryFilter.ALL) {
+          cachedMasterDiaryAll = sorted
+        }
+      }
     }
 
   // ---- The Rewind (Strictly 5.0★ + ❤️ Movies and Completed TV Series by Year) ----

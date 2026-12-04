@@ -59,6 +59,7 @@ class FollowedShowsFragment :
 
   private val _collectionSearchQuery = MutableStateFlow<String?>(null)
   override val collectionSearchQuery: StateFlow<String?> = _collectionSearchQuery
+  override val preloadTabs: StateFlow<Boolean> = MutableStateFlow(true)
 
   private var searchViewTranslation = 0F
   private var tabsViewTranslation = 0F

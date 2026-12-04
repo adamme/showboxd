@@ -103,6 +103,10 @@ class DiaryMainFragment :
     setupTabs()
     setupInsets()
     selectTab(currentTab)
+    scrobSyncRepository.peekCachedDiaryEntries()?.let { cached ->
+      cachedEntries = cached
+      binding.diaryMasterView.render(cached, diaryFilter, isLoading = false)
+    }
 
     viewLifecycleOwner.lifecycleScope.launch {
       viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {

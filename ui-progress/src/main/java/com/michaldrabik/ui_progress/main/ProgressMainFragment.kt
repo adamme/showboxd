@@ -52,8 +52,13 @@ import com.michaldrabik.ui_model.Season
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_my_shows.main.FollowedShowsFragment.Companion.REQUEST_MY_SHOWS_FILTERS
 import com.michaldrabik.ui_my_shows.main.ShowsCollectionHost
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.michaldrabik.ui_navigation.java.NavigationArgs
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ACTION_EPISODE_TAB_SELECTED
 import com.michaldrabik.ui_navigation.java.NavigationArgs.ARG_SHOW_ID
@@ -77,6 +82,7 @@ class ProgressMainFragment :
 
   private val _collectionSearchQuery = MutableStateFlow<String?>(null)
   override val collectionSearchQuery: StateFlow<String?> = _collectionSearchQuery
+  override val preloadTabs: StateFlow<Boolean> get() = viewModel.preloadTabs
 
   companion object {
     private const val TRANSLATION_DURATION = 225L
@@ -124,6 +130,19 @@ class ProgressMainFragment :
       { viewModel.uiState.collect { render(it) } },
       { viewModel.messageFlow.collect { showSnack(it) } },
       { viewModel.eventFlow.collect { handleEvent(it) } },
+      doAfterLaunch = {
+        viewLifecycleOwner.lifecycleScope.launch {
+          viewModel.preloadTabs.first { it }
+          delay(150)
+          if (view != null && isAdded) {
+            binding.progressMainPager.offscreenPageLimit = ProgressMainAdapter.PAGES_COUNT
+          }
+          delay(350)
+          withContext(Dispatchers.IO) {
+            runCatching { scrobSyncRepository.prewarmMoviesAndDiary() }
+          }
+        }
+      },
     )
 
     setFragmentResultListener(REQUEST_MY_SHOWS_FILTERS) { _, _ ->

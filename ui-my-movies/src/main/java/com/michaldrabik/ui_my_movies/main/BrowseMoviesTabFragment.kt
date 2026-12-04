@@ -75,6 +75,10 @@ class BrowseMoviesTabFragment :
     _binding = ViewMoviesBrowsePageBinding.bind(view)
     setupInsets()
     setupBrowsePage()
+    scrobSyncRepository.peekCachedWatchlistMovieEntries()?.let { cached ->
+      allEntries = cached
+      renderList()
+    }
 
     viewLifecycleOwner.lifecycleScope.launch {
       viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -96,7 +100,6 @@ class BrowseMoviesTabFragment :
         }
       }
     }
-    reloadData()
   }
 
   override fun onResume() {

@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface ShowsCollectionHost {
   val collectionSearchQuery: StateFlow<String?>
+  val preloadTabs: StateFlow<Boolean>
 
   fun openShowDetails(show: Show)
 

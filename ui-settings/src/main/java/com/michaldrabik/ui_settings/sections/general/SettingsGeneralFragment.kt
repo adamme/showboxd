@@ -65,8 +65,6 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
   private fun render(uiState: SettingsGeneralUiState) {
     with(binding) {
       with(uiState) {
-        settingsRecentShowsAmount.onClick { showRecentShowsDialog(settings) }
-
         settingsMoviesEnabledSwitch.isChecked = moviesEnabled
 
         renderSettings(settings)
@@ -339,20 +337,6 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
         if (index != selected) {
           viewModel.setDateFormat(options[index], requireAppContext())
         }
-        dialog.dismiss()
-      }.show()
-  }
-
-  private fun showRecentShowsDialog(settings: Settings?) {
-    if (settings == null) return
-
-    val options = Config.MY_SHOWS_RECENTS_OPTIONS.map { it.toString() }.toTypedArray()
-    val default = options.indexOf(settings.myRecentsAmount.toString())
-
-    MaterialAlertDialogBuilder(requireContext(), R.style.AlertDialog)
-      .setBackground(ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog))
-      .setSingleChoiceItems(options, default) { dialog, index ->
-        viewModel.setRecentShowsAmount(options[index].toInt())
         dialog.dismiss()
       }.show()
   }

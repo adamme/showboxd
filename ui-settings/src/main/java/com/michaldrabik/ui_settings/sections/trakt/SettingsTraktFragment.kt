@@ -139,54 +139,16 @@ class SettingsTraktFragment :
         settingsScrobSyncSchedule.onClick { showScrobScheduleDialog(scrobSyncSchedule) }
         settingsApiKeys.onClick { showApiKeysDialog(uiState) }
 
-        // Optional Trakt.tv section
-        settingsTraktAuthorizeProgress.visibleIf(isSigningIn)
-        settingsTraktSync.visibleIf(isSignedInTrakt)
-        settingsTraktQuickSync.visibleIf(isSignedInTrakt)
-        settingsTraktQuickRemove.visibleIf(isSignedInTrakt)
-        settingsTraktQuickRate.visibleIf(isSignedInTrakt)
+        // Hide duplicate Trakt.tv auth section (Trakt client ID stays in API Keys above)
+        settingsCategoryTrakt.gone()
+        settingsTraktAuthorize.gone()
+        settingsTraktAuthorizeProgress.gone()
+        settingsTraktSync.gone()
+        settingsTraktQuickSync.gone()
+        settingsTraktQuickRemove.gone()
+        settingsTraktQuickRate.gone()
         settingsTraktIcon.gone()
-        settingsTraktAuthorizeIcon.visibleIf(isSignedInTrakt)
-
-        settingsTraktQuickRateSwitch.isChecked = settings?.traktQuickRateEnabled ?: false
-        settingsTraktQuickRate.alpha = 1F
-        settingsTraktQuickRateTitle.setCompoundDrawables(null, null, null, null)
-        settingsTraktQuickRate.onClick {
-          viewModel.enableQuickRate(!settingsTraktQuickRateSwitch.isChecked)
-        }
-
-        settingsTraktQuickRemoveSwitch.isChecked = settings?.traktQuickRemoveEnabled ?: false
-        settingsTraktQuickRemove.onClick {
-          viewModel.enableQuickRemove(!settingsTraktQuickRemoveSwitch.isChecked)
-        }
-
-        settingsTraktQuickSyncSwitch.isChecked = settings?.traktQuickSyncEnabled ?: false
-        settingsTraktQuickSync.onClick {
-          val isChecked = settingsTraktQuickSyncSwitch.isChecked
-          viewModel.enableQuickSync(!isChecked)
-          if (!isChecked && settings?.traktSyncSchedule != OFF) {
-            showQuickSyncConfirmationDialog()
-          }
-        }
-
-        settingsTraktAuthorize.onClick {
-          if (isSignedInTrakt) {
-            showLogoutDialog()
-          } else if (!isSigningIn) {
-            viewModel.startAuthorization(requireAppContext())
-          }
-        }
-
-        settingsTraktAuthorizeSummary.text = when {
-          isSignedInTrakt -> when {
-            traktUsername.isNotEmpty() -> getString(
-              R.string.textSettingsTraktAuthorizeSummarySignOutUser,
-              traktUsername,
-            )
-            else -> getString(R.string.textSettingsTraktAuthorizeSummarySignOut)
-          }
-          else -> getString(R.string.textSettingsTraktAuthorizeSummarySignIn)
-        }
+        settingsTraktAuthorizeIcon.gone()
       }
     }
   }

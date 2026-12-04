@@ -99,6 +99,7 @@ class ProgressFragment :
   private var statusBarHeight = 0
   private var overscrollEnabled = true
   private var isSearching = false
+  private var didNotifyParentReady = false
 
   override fun onViewCreated(
     view: View,
@@ -328,11 +329,17 @@ class ProgressFragment :
           renderFiltersEmpty(uiState)
           progressEmptyView.root.visibleIf(it.isEmpty() && !isLoading && !isSearching)
           progressTipItem.visibleIf(it.count() >= 3 && !isTipShown(Tip.WATCHLIST_ITEM_PIN))
-          progressRecycler
-            .fadeIn(
-              duration = 200,
-              withHardware = true,
-            ).add(animations)
+          if (progressRecycler.visibility != View.VISIBLE) {
+            progressRecycler
+              .fadeIn(
+                duration = 200,
+                withHardware = true,
+              ).add(animations)
+          }
+          if (!didNotifyParentReady) {
+            didNotifyParentReady = true
+            parentViewModel.notifyProgressReady()
+          }
         }
       }
       isOverScrollEnabled.let {

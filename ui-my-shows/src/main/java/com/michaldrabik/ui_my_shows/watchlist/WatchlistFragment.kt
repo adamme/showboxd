@@ -36,6 +36,7 @@ import com.michaldrabik.ui_base.utilities.extensions.navigateToSafe
 import com.michaldrabik.ui_base.utilities.extensions.onClick
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_base.utilities.extensions.withSpanSizeLookup
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_my_shows.main.FollowedShowsUiState
@@ -90,6 +91,7 @@ class WatchlistFragment :
   private var adapter: CollectionAdapter? = null
   private var layoutManager: LayoutManager? = null
   private var isSearching = false
+  private var hasLoadedOnce = false
   private var unprioritizedShows: List<UnprioritizedShowEntry> = emptyList()
   private val tabletGridSpanSize by lazy { settings.tabletGridSpanSize }
 
@@ -98,6 +100,7 @@ class WatchlistFragment :
     savedInstanceState: Bundle?,
   ) {
     super.onViewCreated(view, savedInstanceState)
+    hasLoadedOnce = false
     setupInsets()
     setupRecycler()
     binding.watchlistUnprioActionBtn.onClick {
@@ -123,13 +126,23 @@ class WatchlistFragment :
     launchAndRepeatStarted(
       { showsHost?.collectionSearchQuery?.collect { viewModel.onParentState(FollowedShowsUiState(searchQuery = it)) } },
       { viewModel.uiState.collect { render(it) } },
+      {
+        showsHost?.preloadTabs?.first { it }
+        if (!hasLoadedOnce) {
+          hasLoadedOnce = true
+          viewModel.loadShows()
+          refreshUnprioritizedBanner()
+        }
+      },
     )
   }
 
   override fun onResume() {
     super.onResume()
-    viewModel.loadShows()
-    refreshUnprioritizedBanner()
+    if (hasLoadedOnce) {
+      viewModel.loadShows()
+      refreshUnprioritizedBanner()
+    }
   }
 
   private fun refreshUnprioritizedBanner() {

@@ -35,6 +35,7 @@ import com.michaldrabik.ui_progress.main.EpisodeCheckActionUiEvent
 import com.michaldrabik.ui_progress.main.ProgressMainFragment
 import com.michaldrabik.ui_progress.main.ProgressMainViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -63,7 +64,8 @@ class CalendarFragment :
     setupInsets()
 
     viewLifecycleOwner.lifecycleScope.launch {
-      viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+      viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        parentViewModel.preloadTabs.first { it }
         with(parentViewModel) {
           launch { uiState.collect { viewModel.handleParentAction(it) } }
         }

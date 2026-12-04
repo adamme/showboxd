@@ -33,6 +33,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -58,6 +60,9 @@ class ProgressMainViewModel @Inject constructor(
   private val syncingState = MutableStateFlow(false)
   private val syncLabelState = MutableStateFlow<String?>(null)
   private val unprioritizedShowsState = MutableStateFlow<List<UnprioritizedShowEntry>>(emptyList())
+
+  private val _preloadTabs = MutableStateFlow(false)
+  val preloadTabs: StateFlow<Boolean> = _preloadTabs.asStateFlow()
 
   private var calendarMode = CalendarMode.PRESENT_FUTURE
   private var isTraktSyncRunning = false
@@ -115,6 +120,12 @@ class ProgressMainViewModel @Inject constructor(
   fun isScrobConfigured(): Boolean = scrobConfig.isScrobConfigured
 
   fun isTraktAuthorized(): Boolean = userTraktManager.isAuthorized()
+
+  fun notifyProgressReady() {
+    if (!_preloadTabs.value) {
+      _preloadTabs.value = true
+    }
+  }
 
   fun triggerSync(): Boolean {
     var started = false

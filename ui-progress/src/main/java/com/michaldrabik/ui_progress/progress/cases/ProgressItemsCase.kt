@@ -6,6 +6,7 @@ import com.michaldrabik.common.extensions.nowUtc
 import com.michaldrabik.common.extensions.toMillis
 import com.michaldrabik.data_local.LocalDataSource
 import com.michaldrabik.data_local.database.model.Episode
+import com.michaldrabik.data_local.database.model.Season as SeasonDb
 import com.michaldrabik.repository.OnHoldItemsRepository
 import com.michaldrabik.repository.PinnedItemsRepository
 import com.michaldrabik.repository.RatingsRepository
@@ -24,17 +25,21 @@ import com.michaldrabik.ui_model.ProgressNextEpisodeType
 import com.michaldrabik.ui_model.ProgressNextEpisodeType.LAST_WATCHED
 import com.michaldrabik.ui_model.ProgressNextEpisodeType.OLDEST
 import com.michaldrabik.ui_model.ProgressType
+import com.michaldrabik.ui_model.ShowStatus
 import com.michaldrabik.ui_progress.R
 import com.michaldrabik.ui_progress.helpers.ProgressItemsSorter
 import com.michaldrabik.ui_progress.helpers.TranslationsBundle
 import com.michaldrabik.ui_progress.progress.recycler.ProgressListItem
 import com.michaldrabik.ui_progress.progress.recycler.ProgressListItem.Header.Type
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 import com.michaldrabik.ui_model.Episode.Companion as EpisodeUi
 
 @Singleton
@@ -54,13 +59,31 @@ class ProgressItemsCase @Inject constructor(
   private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
+  @Volatile
+  private var cachedEmptyQueryItems: List<ProgressListItem>? = null
+
+  fun peekCachedItems(): List<ProgressListItem>? = cachedEmptyQueryItems
+
+  fun prewarm(scope: CoroutineScope) {
+    if (cachedEmptyQueryItems != null) return
+    scope.launch(dispatchers.IO) {
+      runCatching { loadItems("") }
+    }
+  }
+
   suspend fun loadItems(
     searchQuery: String,
     isWidget: Boolean = false,
   ): List<ProgressListItem> =
     withContext(dispatchers.IO) {
-      val nowUtc = nowUtc()
+      val myShows = showsRepository.myShows.loadAll()
+      if (myShows.isEmpty()) {
+        if (searchQuery.isEmpty() && !isWidget) cachedEmptyQueryItems = emptyList()
+        return@withContext emptyList()
+      }
 
+      val nowUtc = nowUtc()
+      val nowUtcMs = nowUtc.toMillis()
       val dateFormat = dateFormatProvider.loadFullHourFormat()
       val language = translationsRepository.getLanguage()
       val nextEpisodeType = settingsRepository.progressNextEpisodeType
@@ -69,147 +92,184 @@ class ProgressItemsCase @Inject constructor(
       val upcomingLimit = nowUtc.plusDays(progressUpcomingDays).toMillis()
       val filtersItem = loadFiltersItem(isUpcomingEnabled)
       val spoilers = settingsRepository.spoilers.getAll()
+      val percentType = settingsRepository.progressPercentType
+      val pinnedIds = pinnedItemsRepository.getAllShows().toHashSet()
+      val onHoldIds = onHoldItemsRepository.getAll().mapTo(HashSet()) { it.id }
 
-      val items = showsRepository.myShows
-        .loadAll()
-        .map { show ->
-          async {
-            val nextEpisode = findNextEpisode(show.traktId, nextEpisodeType, upcomingLimit)
+      val allShowIds = myShows.map { it.traktId }
+      val allEpisodesDef = async { localSource.episodes.getAllByShowsIds(allShowIds) }
+      val allSeasonsDef = async { localSource.seasons.getAllByShowsIds(allShowIds) }
+      val postersDef = async { localSource.showImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb } }
+      val ratingsDef = async { ratingsRepository.shows.loadRatings(myShows).associateBy { it.idTrakt } }
+      val seasonRatingsDef = async { localSource.ratings.getAllByType("season").associateBy { it.idTrakt } }
 
-            val episodeUi = nextEpisode?.let { mappers.episode.fromDatabase(it) }
-            val seasonUi = nextEpisode?.let { ep ->
-              localSource.seasons.getById(ep.idSeason)?.let {
-                mappers.season.fromDatabase(it)
+      val episodesByShow = allEpisodesDef.await()
+        .filter { it.seasonNumber != 0 }
+        .groupBy { it.idShowTrakt }
+      val allSeasons = allSeasonsDef.await()
+      val seasonsById = allSeasons.associateBy { it.idTrakt }
+      val seasonsByShow = allSeasons.groupBy { it.idShowTrakt }
+      val postersByTmdb = postersDef.await()
+      val ratingsByTrakt = ratingsDef.await()
+      val seasonRatings = seasonRatingsDef.await()
+
+      val items = myShows.mapNotNull { show ->
+        val showEps = episodesByShow[show.traktId].orEmpty()
+        val nextEpisode = findNextEpisodeInMemory(showEps, nextEpisodeType, upcomingLimit)
+          ?: return@mapNotNull null
+        if (nextEpisode.firstAired == null) return@mapNotNull null
+        val isUpcoming = nextEpisode.firstAired?.isAfter(nowUtc) == true
+        if (!isUpcomingEnabled && isUpcoming) return@mapNotNull null
+
+        val episodeUi = mappers.episode.fromDatabase(nextEpisode)
+        val seasonUi = seasonsById[nextEpisode.idSeason]?.let { mappers.season.fromDatabase(it) }
+        val image = postersByTmdb[show.ids.tmdb.id]
+          ?.let { img -> mappers.image.fromDatabase(img).copy(type = ImageType.POSTER) }
+          ?: Image.createUnknown(ImageType.POSTER, ImageFamily.SHOW)
+        val userRating = ratingsByTrakt[show.ids.trakt]?.rating
+        val summaryText = buildSeasonRatingsSummaryText(
+          status = show.status,
+          seasons = seasonsByShow[show.traktId].orEmpty(),
+          seasonRatings = seasonRatings,
+        )
+
+        val total: Int
+        val watched: Int
+        when (percentType) {
+          ProgressType.AIRED -> {
+            var airedTotal = 0
+            var airedWatched = 0
+            for (ep in showEps) {
+              val airedMs = ep.firstAired?.toMillis()
+              if (airedMs != null && airedMs < nowUtcMs) {
+                airedTotal++
+                if (ep.isWatched) airedWatched++
               }
             }
-            val isUpcoming = nextEpisode?.firstAired?.isAfter(nowUtc) == true
-
-            ProgressListItem.Episode(
-              show = show,
-              image = Image.createUnavailable(ImageType.POSTER),
-              episode = episodeUi,
-              season = seasonUi,
-              totalCount = 0,
-              watchedCount = 0,
-              isWatched = nextEpisode?.isWatched == true,
-              isUpcoming = isUpcoming,
-              isPinned = false,
-              isOnHold = false,
-              spoilers = spoilers,
-              dateFormat = dateFormat,
-              sortOrder = filtersItem.sortOrder,
-            )
+            total = airedTotal
+            watched = airedWatched
           }
-        }.awaitAll()
-
-      val validItems = items
-        .filter { if (isUpcomingEnabled) true else !it.isUpcoming }
-        .filter { it.episode?.firstAired != null }
-
-      val seasonSummaries = scrobSyncRepository.loadShowSeasonRatingsSummary(validItems.map { it.show.traktId })
-      val ratingsByTrakt = ratingsRepository.shows.loadRatings(validItems.map { it.show }).associateBy { it.idTrakt }
-      val postersByTmdb = localSource.showImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
-
-      val filledItems = validItems
-        .map {
-          async {
-            val image = postersByTmdb[it.show.ids.tmdb.id]
-              ?.let { img -> mappers.image.fromDatabase(img).copy(type = ImageType.POSTER) }
-              ?: Image.createUnknown(ImageType.POSTER, ImageFamily.SHOW)
-            val userRating = ratingsByTrakt[it.show.ids.trakt]?.rating
-            val isPinned = pinnedItemsRepository.isItemPinned(it.show)
-            val isOnHold = onHoldItemsRepository.isOnHold(it.show)
-            val summaryObj = seasonSummaries[it.show.traktId]
-            val summaryText = summaryObj?.let { s ->
-              if (s.seasonRatings.isEmpty()) {
-                null
-              } else {
-                buildString {
-                  append(s.seasonRatings.entries.joinToString(" · ") { (sn, st) -> "S$sn ★$st" })
-                  s.seriesAverageStars?.let { avg -> append(" · Series ★$avg") }
-                }
-              }
-            }
-
-            var translations: TranslationsBundle? = null
-            if (language != Config.DEFAULT_LANGUAGE) {
-              translations = TranslationsBundle(
-                show = translationsRepository.loadTranslation(it.show, language, onlyLocal = true),
-                episode = translationsRepository.loadTranslation(
-                  it.episode ?: EpisodeUi.EMPTY,
-                  it.show.ids.trakt,
-                  language,
-                  onlyLocal = true,
-                ),
-              )
-            }
-
-            val (total, watched) = when (settingsRepository.progressPercentType) {
-              ProgressType.AIRED -> {
-                awaitAll(
-                  async { localSource.episodes.getTotalCount(it.show.traktId, nowUtc.toMillis()) },
-                  async { localSource.episodes.getWatchedCount(it.show.traktId, nowUtc.toMillis()) },
-                )
-              }
-
-              ProgressType.ALL -> {
-                awaitAll(
-                  async { localSource.episodes.getTotalCount(it.show.traktId) },
-                  async { localSource.episodes.getWatchedCount(it.show.traktId) },
-                )
-              }
-            }
-
-            it.copy(
-              image = image,
-              isPinned = isPinned,
-              isOnHold = isOnHold,
-              translations = translations,
-              userRating = userRating,
-              watchedCount = watched,
-              totalCount = total,
-              seasonRatingsSummary = summaryText,
-            )
+          ProgressType.ALL -> {
+            total = showEps.size
+            watched = showEps.count { it.isWatched }
           }
-        }.awaitAll()
+        }
 
-      val filteredItems = filterByQuery(searchQuery, filledItems)
+        var translations: TranslationsBundle? = null
+        if (language != Config.DEFAULT_LANGUAGE) {
+          translations = TranslationsBundle(
+            show = translationsRepository.loadTranslation(show, language, onlyLocal = true),
+            episode = translationsRepository.loadTranslation(
+              episodeUi,
+              show.ids.trakt,
+              language,
+              onlyLocal = true,
+            ),
+          )
+        }
+
+        ProgressListItem.Episode(
+          show = show,
+          image = image,
+          episode = episodeUi,
+          season = seasonUi,
+          totalCount = total,
+          watchedCount = watched,
+          isWatched = nextEpisode.isWatched,
+          isUpcoming = isUpcoming,
+          isPinned = pinnedIds.contains(show.traktId),
+          isOnHold = onHoldIds.contains(show.traktId),
+          translations = translations,
+          userRating = userRating,
+          spoilers = spoilers,
+          dateFormat = dateFormat,
+          sortOrder = filtersItem.sortOrder,
+          seasonRatingsSummary = summaryText,
+        )
+      }
+
+      val filteredItems = filterByQuery(searchQuery, items)
       val groupedItems = groupItems(
         items = filteredItems,
         filters = filtersItem,
         isWidget = isWidget,
       )
 
-      if (groupedItems.isNotEmpty() || filtersItem.hasActiveFilters()) {
+      val result = if (groupedItems.isNotEmpty() || filtersItem.hasActiveFilters()) {
         listOf(filtersItem) + groupedItems
       } else {
         groupedItems
       }
+      if (searchQuery.isEmpty() && !isWidget) {
+        cachedEmptyQueryItems = result
+      }
+      result
     }
 
-  suspend fun loadWidgetItems(searchQuery: String = "") = loadItems(searchQuery, isWidget = true)
-
-  private suspend fun findNextEpisode(
-    showId: Long,
+  private fun findNextEpisodeInMemory(
+    showEps: List<Episode>,
     nextEpisodeType: ProgressNextEpisodeType,
     upcomingLimit: Long,
-  ): Episode? =
-    when (nextEpisodeType) {
+  ): Episode? {
+    if (showEps.isEmpty()) return null
+    val minAiredThreshold = when (nextEpisodeType) {
       LAST_WATCHED -> {
-        when (val lastWatchedEpisode = localSource.episodes.getLastWatched(showId)) {
-          null -> localSource.episodes.getFirstUnwatched(showId, upcomingLimit)
-          else -> localSource.episodes.getFirstUnwatchedAfterEpisode(
-            showId,
-            lastWatchedEpisode.seasonNumber,
-            lastWatchedEpisode.episodeNumber,
-            upcomingLimit,
-          )
+        val lastWatched = showEps
+          .filter { it.isWatched }
+          .maxByOrNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() ?: Long.MIN_VALUE }
+        if (lastWatched != null) {
+          val lastKey = (lastWatched.seasonNumber * 10000) + lastWatched.episodeNumber
+          return showEps
+            .asSequence()
+            .filter { ep ->
+              !ep.isWatched &&
+                ((ep.seasonNumber * 10000) + ep.episodeNumber) > lastKey &&
+                (ep.firstAired?.toMillis() ?: Long.MAX_VALUE) <= upcomingLimit
+            }.minWithOrNull(compareBy<Episode> { it.seasonNumber }.thenBy { it.episodeNumber })
         }
+        Unit
       }
-      OLDEST -> {
-        localSource.episodes.getFirstUnwatched(showId, upcomingLimit)
+      OLDEST -> Unit
+    }
+    @Suppress("UNUSED_EXPRESSION")
+    minAiredThreshold
+    return showEps
+      .asSequence()
+      .filter { ep ->
+        !ep.isWatched && (ep.firstAired?.toMillis() ?: Long.MAX_VALUE) <= upcomingLimit
+      }.minWithOrNull(compareBy<Episode> { it.seasonNumber }.thenBy { it.episodeNumber })
+  }
+
+  private fun buildSeasonRatingsSummaryText(
+    status: ShowStatus,
+    seasons: List<SeasonDb>,
+    seasonRatings: Map<Long, com.michaldrabik.data_local.database.model.Rating>,
+  ): String? {
+    val regularSeasons = seasons.filter { it.seasonNumber > 0 }
+    if (regularSeasons.isEmpty()) return null
+    val ratedMap = linkedMapOf<Int, Float>()
+    for (s in regularSeasons.sortedBy { it.seasonNumber }) {
+      val r = seasonRatings[s.idTrakt]
+      if (r != null && r.rating > 0) {
+        ratedMap[s.seasonNumber] = r.rating / 2f
       }
     }
+    if (ratedMap.isEmpty()) return null
+    val allSeasonsWatched = regularSeasons.all { it.isWatched }
+    val isComplete = allSeasonsWatched &&
+      (status == ShowStatus.ENDED || status == ShowStatus.CANCELED || ratedMap.size == regularSeasons.size)
+    val avg = if (isComplete) {
+      ((ratedMap.values.average() * 10.0).roundToInt() / 10.0).toFloat()
+    } else {
+      null
+    }
+    return buildString {
+      append(ratedMap.entries.joinToString(" · ") { (sn, st) -> "S$sn ★$st" })
+      avg?.let { append(" · Series ★$it") }
+    }
+  }
+
+  suspend fun loadWidgetItems(searchQuery: String = "") = loadItems(searchQuery, isWidget = true)
 
   private fun filterByQuery(
     query: String,

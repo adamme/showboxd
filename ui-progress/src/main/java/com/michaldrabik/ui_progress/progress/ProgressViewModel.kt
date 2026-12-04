@@ -66,12 +66,24 @@ class ProgressViewModel @Inject constructor(
 
   private var searchQuery: String? = null
   private var timestamp = 0L
+  private var lastLoadedAtMs = 0L
+
+  init {
+    itemsCase.peekCachedItems()?.let { cached ->
+      itemsState.value = cached
+      overscrollState.value = (scrobConfig.isScrobConfigured || userTraktManager.isAuthorized()) && cached.isNotEmpty()
+    }
+    loadItems()
+  }
 
   fun onParentState(state: ProgressMainUiState) {
     when {
       this.timestamp != state.timestamp && state.timestamp != 0L -> {
         this.timestamp = state.timestamp ?: 0L
-        loadItems(resetScroll = state.resetScroll?.consume() == true)
+        val elapsed = System.currentTimeMillis() - lastLoadedAtMs
+        if (elapsed > 400L || itemsState.value == null) {
+          loadItems(resetScroll = state.resetScroll?.consume() == true)
+        }
       }
       this.searchQuery != state.searchQuery -> {
         this.searchQuery = state.searchQuery
@@ -83,7 +95,7 @@ class ProgressViewModel @Inject constructor(
   private fun loadItems(resetScroll: Boolean = false) {
     loadItemsJob?.cancel()
     loadItemsJob = viewModelScope.launch {
-      loadingState.value = true
+      loadingState.value = itemsState.value == null
 
       val hasScrob = scrobConfig.isScrobConfigured
       val hasTrakt = userTraktManager.isAuthorized()
@@ -91,6 +103,7 @@ class ProgressViewModel @Inject constructor(
       traktAuthorizedState.value = hasTrakt
 
       val items = itemsCase.loadItems(searchQuery ?: "")
+      lastLoadedAtMs = System.currentTimeMillis()
       itemsState.value = items
       loadingState.value = false
       scrollState.value = Event(resetScroll)

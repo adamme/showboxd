@@ -17,6 +17,7 @@ import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_base.common.AppScopeProvider
 import com.michaldrabik.ui_base.common.WidgetsProvider
 import com.michaldrabik.ui_base.common.views.ShowboxdMasterDiaryView
+import com.michaldrabik.ui_base.scrob.ShowboxdNotificationHelper
 import com.michaldrabik.ui_base.utilities.InstantPosterCache
 import com.michaldrabik.ui_base.utilities.extensions.notificationManager
 import com.michaldrabik.ui_model.Settings
@@ -53,6 +54,7 @@ class App :
   @Inject lateinit var settingsRepository: Lazy<SettingsRepository>
   @Inject lateinit var progressItemsCase: Lazy<ProgressItemsCase>
   @Inject lateinit var scrobSyncRepository: Lazy<ScrobSyncRepository>
+  @Inject lateinit var notificationHelper: Lazy<ShowboxdNotificationHelper>
 
   override val workManagerConfiguration: Configuration
     get() = Configuration
@@ -79,6 +81,7 @@ class App :
         createNotificationChannel(createChannel(AppNotificationChannel.EPISODES_ANNOUNCEMENTS))
         createNotificationChannel(createChannel(AppNotificationChannel.MOVIES_ANNOUNCEMENTS))
       }
+      notificationHelper.get().ensureChannels()
     }
 
     // Kick off zero-dependency binary snapshot & poster bitmap decoding before Hilt even runs

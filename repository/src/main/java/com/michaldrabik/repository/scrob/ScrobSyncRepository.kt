@@ -161,6 +161,8 @@ data class RewindYearCard(
 data class PendingRatePrompt(
   val mediaType: String, // "movie" | "season"
   val title: String,
+  val promptKey: String = "",
+  val watchedAtMillis: Long = 0L,
   val movie: Movie? = null,
   val show: Show? = null,
   val season: Season? = null,
@@ -210,11 +212,14 @@ class ScrobSyncRepository @Inject constructor(
   private val localSource: LocalDataSource,
   private val transactions: TransactionsProvider,
   private val mappers: Mappers,
+  private val ratePromptNotifier: RatePromptNotifier,
 ) {
 
   companion object {
     private const val NEGATIVE_TMDB_OFFSET = 10_000_000L
     private const val NEGATIVE_MANUAL_OFFSET = 2_000_000_000L
+    private const val RECENT_RATE_PROMPT_WINDOW_MS = 14L * 24L * 3600L * 1000L
+    private const val SAFETY_NET_PROMPT_WINDOW_MS = 72L * 3600L * 1000L
 
     fun deterministicMovieId(tmdbId: Long, title: String, year: Int): Long =
       if (tmdbId > 0L) -(tmdbId + NEGATIVE_TMDB_OFFSET) else -(abs("$title|$year".hashCode().toLong()) + NEGATIVE_MANUAL_OFFSET)
@@ -311,6 +316,86 @@ class ScrobSyncRepository @Inject constructor(
         }
       }
     }
+  }
+
+  internal fun onLocalWatchChanged() {
+    bumpVersion()
+  }
+
+  fun dismissMovieRatePrompt(tmdbId: Long, traktId: Long) {
+    val key = RatePromptNotifier.moviePromptKey(tmdbId, traktId)
+    remoteSource.scrobConfig.addNotifiedKey("prompt_watch", key)
+    ratePromptNotifier.cancelRatePrompt(key)
+  }
+
+  fun dismissSeasonRatePrompt(showTmdbId: Long, showTraktId: Long, seasonNumber: Int) {
+    if (seasonNumber <= 0) return
+    val key = RatePromptNotifier.seasonPromptKey(showTmdbId, showTraktId, seasonNumber)
+    remoteSource.scrobConfig.addNotifiedKey("prompt_watch", key)
+    ratePromptNotifier.cancelRatePrompt(key)
+  }
+
+  fun clearSeasonRatePrompt(show: Show, seasonNumber: Int) {
+    if (seasonNumber <= 0) return
+    val key = RatePromptNotifier.seasonPromptKey(show.ids.tmdb.id, show.traktId, seasonNumber)
+    remoteSource.scrobConfig.removeNotifiedKey("prompt_watch", key)
+    ratePromptNotifier.cancelRatePrompt(key)
+  }
+
+  suspend fun clearMovieRatePromptById(movieTraktId: Long) = withContext(Dispatchers.IO) {
+    val tmdbId = localSource.movies.getById(movieTraktId)?.idTmdb ?: 0L
+    val key = RatePromptNotifier.moviePromptKey(tmdbId, movieTraktId)
+    remoteSource.scrobConfig.removeNotifiedKey("prompt_watch", key)
+    ratePromptNotifier.cancelRatePrompt(key)
+  }
+
+  suspend fun notifyMovieCompletedByIdIfUnrated(
+    movieTraktId: Long,
+    watchedAtMillis: Long = nowUtcMillis(),
+  ) = withContext(Dispatchers.IO) {
+    val movieDb = localSource.movies.getById(movieTraktId) ?: return@withContext
+    notifyMovieCompletedIfUnrated(mappers.movie.fromDatabase(movieDb), watchedAtMillis)
+  }
+
+  suspend fun notifyMovieCompletedIfUnrated(
+    movie: Movie,
+    watchedAtMillis: Long = nowUtcMillis(),
+  ) = withContext(Dispatchers.IO) {
+    val existingRating = localSource.ratings.getAllByType(listOf(movie.traktId), "movie").firstOrNull()
+    if (existingRating != null && existingRating.rating > 0) return@withContext
+    val promptKey = RatePromptNotifier.moviePromptKey(movie.ids.tmdb.id, movie.traktId)
+    remoteSource.scrobConfig.removeNotifiedKey("prompt_watch", promptKey)
+    ratePromptNotifier.notifyRatePrompt(
+      PendingRatePrompt(
+        mediaType = "movie",
+        title = movie.title,
+        promptKey = promptKey,
+        watchedAtMillis = watchedAtMillis,
+        movie = movie,
+      ),
+    )
+  }
+
+  suspend fun notifySeasonCompletedIfUnrated(
+    show: Show,
+    season: Season,
+    watchedAtMillis: Long = nowUtcMillis(),
+  ) = withContext(Dispatchers.IO) {
+    if (season.number <= 0) return@withContext
+    val existingRating = localSource.ratings.getAllByType(listOf(season.ids.trakt.id), "season").firstOrNull()
+    if (existingRating != null && existingRating.rating > 0) return@withContext
+    val promptKey = RatePromptNotifier.seasonPromptKey(show.ids.tmdb.id, show.traktId, season.number)
+    remoteSource.scrobConfig.removeNotifiedKey("prompt_watch", promptKey)
+    ratePromptNotifier.notifyRatePrompt(
+      PendingRatePrompt(
+        mediaType = "season",
+        title = "${show.title} · Season ${season.number}",
+        promptKey = promptKey,
+        watchedAtMillis = watchedAtMillis,
+        show = show,
+        season = season,
+      ),
+    )
   }
 
   private fun bumpVersion() {
@@ -1067,6 +1152,20 @@ class ScrobSyncRepository @Inject constructor(
     }
     if (episodesToHeal.isNotEmpty()) {
       localSource.episodes.upsertChunked(episodesToHeal)
+      val healedShowIds = episodesToHeal.map { it.idShowTrakt }.distinct()
+      val healedSeasons = localSource.seasons.getAllByShowsIdsChunk(healedShowIds)
+      val healedEpsBySeason = localSource.episodes.getAllByShowsIdsChunk(healedShowIds).groupBy { it.idSeason }
+      val today = LocalDate.now()
+      val seasonsToMarkWatched = healedSeasons.mapNotNull { sDb ->
+        if (!sDb.isWatched && isSeasonCompletedAndEnded(sDb, healedEpsBySeason[sDb.idTrakt].orEmpty(), today)) {
+          sDb.copy(isWatched = true)
+        } else {
+          null
+        }
+      }
+      if (seasonsToMarkWatched.isNotEmpty()) {
+        localSource.seasons.upsert(seasonsToMarkWatched)
+      }
       localChanged.set(true)
     }
     if (flushLocalSyncContext(ctx)) {
@@ -1084,7 +1183,11 @@ class ScrobSyncRepository @Inject constructor(
                 val nextUp = nextUpByTmdb[pm.tmdbId]
                 val effectiveNextUp = nextUp?.takeIf { !it.watched }
                 if (needsFullTitleRepair) {
-                  syncShowFullEpisodesFromScrob(show)
+                  val repairPrompts = ArrayList<PendingRatePrompt>()
+                  syncShowFullEpisodesFromScrob(show, repairPrompts)
+                  if (repairPrompts.isNotEmpty()) {
+                    synchronized(unratedPrompts) { unratedPrompts.addAll(repairPrompts) }
+                  }
                   return@runCatching
                 }
                 val detail = runCatching { scrob.fetchShowDetail(pm.tmdbId) }.getOrNull()
@@ -1093,32 +1196,46 @@ class ScrobSyncRepository @Inject constructor(
                   detail.media.userRating10?.takeIf { it > 0f }?.let { r10 ->
                     saveLocalShowRating(richShow, scrob.scrob10ToStars(r10))
                   }
-                  val targetSeasonNum = effectiveNextUp?.seasonNumber
+                  val primarySeasonNum = effectiveNextUp?.seasonNumber
                     ?: detail.seasons.filter { it.seasonNumber > 0 }
                       .firstOrNull { !it.watched && it.watchPct > 0f }?.seasonNumber
                     ?: nextUp?.seasonNumber
+                    ?: detail.seasons.filter { it.seasonNumber > 0 && (it.watched || it.watchPct > 0f) }
+                      .maxByOrNull { it.seasonNumber }?.seasonNumber
                     ?: detail.seasons.filter { it.seasonNumber > 0 }.maxByOrNull { it.seasonNumber }?.seasonNumber
-                  val rawFetchedEpisodes = if (targetSeasonNum != null) {
-                    runCatching { scrob.fetchSeasonEpisodes(pm.tmdbId, targetSeasonNum) }.getOrDefault(emptyList())
-                  } else {
-                    emptyList()
+                  val localShowSeasons = seasonsByShowId[richShow.traktId].orEmpty()
+                  val seasonsToFetch = LinkedHashSet<Int>().apply {
+                    if (primarySeasonNum != null && primarySeasonNum > 0) add(primarySeasonNum)
+                    for (ss in detail.seasons) {
+                      if (ss.seasonNumber > 0 && ss.watched) {
+                        val localS = localShowSeasons.firstOrNull { it.seasonNumber == ss.seasonNumber }
+                        if (localS == null || !localS.isWatched) {
+                          add(ss.seasonNumber)
+                        }
+                      }
+                    }
                   }
-                  val fetchedEpisodes = if (targetSeasonNum != null && rawFetchedEpisodes.isNotEmpty()) {
+                  val rawFetchedBySeason = buildMap<Int, List<ScrobEpisodeItem>> {
+                    for (sNum in seasonsToFetch) {
+                      val eps = runCatching { scrob.fetchSeasonEpisodes(pm.tmdbId, sNum) }.getOrDefault(emptyList())
+                      if (eps.isNotEmpty()) put(sNum, eps)
+                    }
+                  }
+                  val fetchedBySeason = if (rawFetchedBySeason.isNotEmpty()) {
                     remoteSource.enricher.enrichShowEpisodeTitlesIfNeeded(
                       imdbId = richShow.ids.imdb.id,
                       tvdbId = richShow.ids.tvdb.id,
-                      seasonsEpisodes = mapOf(targetSeasonNum to rawFetchedEpisodes),
-                    )[targetSeasonNum].orEmpty()
+                      seasonsEpisodes = rawFetchedBySeason,
+                    )
                   } else {
-                    rawFetchedEpisodes
+                    rawFetchedBySeason
                   }
                   val localPrompts = ArrayList<PendingRatePrompt>()
                   syncShowSeasonsFromScrob(
                     show = richShow,
                     scrobSeasons = detail.seasons,
                     unratedPrompts = localPrompts,
-                    fetchedSeasonNumber = targetSeasonNum,
-                    fetchedSeasonEpisodes = fetchedEpisodes,
+                    fetchedBySeason = fetchedBySeason,
                     nextUp = effectiveNextUp,
                     progressItem = pm,
                     episodeHistoryByKey = episodeHistoryByKey,
@@ -1240,19 +1357,30 @@ class ScrobSyncRepository @Inject constructor(
       if (!wasWatched || dateChanged) {
         myMoviesToUpsert.add(MyMovie.fromTraktId(movie.traktId, watchedMs))
       }
+      val promptKey = RatePromptNotifier.moviePromptKey(movie.ids.tmdb.id, movie.traktId)
       val mediaRating10 = media.userRating10
       val mediaStars = mediaRating10?.let { scrob.scrob10ToStars(it) } ?: 0f
       if (mediaStars > 0f) {
         ctx.queueMovieRatingIfChanged(movie, mediaStars)
-      } else if (!wasWatched && movieHistoryIds.contains(media.tmdbId)) {
-        if (!ctx.hasMovieRating(movie.traktId) && scrobConfigAddPrompt("movie:${movie.ids.tmdb.id}")) {
-          unratedPrompts.add(
-            PendingRatePrompt(
-              mediaType = "movie",
-              title = movie.title,
-              movie = movie,
-            ),
-          )
+        dismissMovieRatePrompt(movie.ids.tmdb.id, movie.traktId)
+      } else if (!ctx.hasMovieRating(movie.traktId)) {
+        val isRecentWatch = hasRemoteDate && watchedMs >= nowMs - RECENT_RATE_PROMPT_WINDOW_MS
+        if ((!wasWatched && movieHistoryIds.contains(media.tmdbId)) || isRecentWatch) {
+          if (watchedMs < nowMs - RECENT_RATE_PROMPT_WINDOW_MS) {
+            remoteSource.scrobConfig.addNotifiedKey("prompt_watch", promptKey)
+          } else if (!remoteSource.scrobConfig.hasNotifiedKey("prompt_watch", promptKey)) {
+            unratedPrompts.add(
+              PendingRatePrompt(
+                mediaType = "movie",
+                title = movie.title,
+                promptKey = promptKey,
+                watchedAtMillis = watchedMs,
+                movie = movie,
+              ),
+            )
+          }
+        } else if (!wasWatched) {
+          remoteSource.scrobConfig.addNotifiedKey("prompt_watch", promptKey)
         }
       }
     }
@@ -1455,6 +1583,12 @@ class ScrobSyncRepository @Inject constructor(
       val droppedTmdbIds = syncDroppedShowsStep(scrob, ctx, localChanged)
       syncProgressShowsStep(scrob, quickMode, droppedTmdbIds, ctx, unratedPrompts, localChanged)
       syncWatchedMoviesStep(scrob, quickMode, watchlistMovies, ctx, unratedPrompts, localChanged)
+      collectUnnotifiedRecentCompletionsStep(unratedPrompts)
+      val dedupedPrompts = unratedPrompts
+        .distinctBy { prompt ->
+          prompt.promptKey.ifBlank { "${prompt.mediaType}:${prompt.title}" }
+        }
+        .sortedByDescending { it.watchedAtMillis }
 
       remoteSource.scrobConfig.lastScrobSyncAt = nowUtcMillis()
       if (localChanged.get() || !quickMode) {
@@ -1476,7 +1610,7 @@ class ScrobSyncRepository @Inject constructor(
       }
 
       ScrobSyncSummary(
-        unratedNewWatches = unratedPrompts,
+        unratedNewWatches = dedupedPrompts,
         newlyReleasedMovies = newReleaseAlerts,
         newlyReleasedMovieTraktIds = newReleaseMovieTraktIds,
         newRewindYears = newRewindYears,
@@ -1484,6 +1618,85 @@ class ScrobSyncRepository @Inject constructor(
         unprioritizedWatchlistShowsCount = unprioShowsCount,
         firstUnprioritizedShow = firstUnprioShow,
       )
+    }
+  }
+
+  private suspend fun collectUnnotifiedRecentCompletionsStep(
+    unratedPrompts: MutableList<PendingRatePrompt>,
+  ) {
+    val nowMs = nowUtcMillis()
+    val cutoffMs = nowMs - SAFETY_NET_PROMPT_WINDOW_MS
+    val today = LocalDate.now()
+    val migrateUnnotified = !remoteSource.scrobConfig.hasMigratedRatePromptV2
+    if (migrateUnnotified) {
+      remoteSource.scrobConfig.hasMigratedRatePromptV2 = true
+    }
+
+    val movieRatings = localSource.ratings.getAllByType("movie").associateBy { it.idTrakt }
+    val recentMyMovies = localSource.myMovies.getAll()
+      .filter { it.createdAt >= cutoffMs || it.updatedAt >= cutoffMs }
+      .groupBy { it.idTrakt }
+      .values
+      .mapNotNull { rows -> rows.maxByOrNull { maxOf(it.createdAt, it.updatedAt) } }
+
+    for (myMovie in recentMyMovies) {
+      val rating = movieRatings[myMovie.idTrakt]
+      if (rating != null && rating.rating > 0) continue
+      val movieModel = mappers.movie.fromDatabase(myMovie)
+      val watchedMs = maxOf(myMovie.createdAt, myMovie.updatedAt)
+      val promptKey = RatePromptNotifier.moviePromptKey(movieModel.ids.tmdb.id, movieModel.traktId)
+      if (migrateUnnotified) {
+        remoteSource.scrobConfig.removeNotifiedKey("prompt_watch", promptKey)
+      }
+      if (!remoteSource.scrobConfig.hasNotifiedKey("prompt_watch", promptKey)) {
+        unratedPrompts.add(
+          PendingRatePrompt(
+            mediaType = "movie",
+            title = movieModel.title,
+            promptKey = promptKey,
+            watchedAtMillis = watchedMs,
+            movie = movieModel,
+          ),
+        )
+      }
+    }
+
+    val seasonRatings = localSource.ratings.getAllByType("season").associateBy { it.idTrakt }
+    val watchedSeasons = localSource.seasons.getAllWatched().filter { it.seasonNumber > 0 }
+    if (watchedSeasons.isEmpty()) return
+
+    val showIds = watchedSeasons.map { it.idShowTrakt }.distinct()
+    val showsById = localSource.shows.getAll(showIds).associate { it.idTrakt to mappers.show.fromDatabase(it) }
+    val epsBySeasonId = localSource.episodes.getAllByShowsIdsChunk(showIds).groupBy { it.idSeason }
+
+    for (seasonDb in watchedSeasons) {
+      val rating = seasonRatings[seasonDb.idTrakt]
+      if (rating != null && rating.rating > 0) continue
+      val showModel = showsById[seasonDb.idShowTrakt] ?: continue
+      val eps = epsBySeasonId[seasonDb.idTrakt].orEmpty()
+      if (!isSeasonCompletedAndEnded(seasonDb, eps, today)) continue
+      val watchedMs = eps.asSequence()
+        .filter { it.isWatched }
+        .mapNotNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() }
+        .maxOrNull() ?: 0L
+      if (watchedMs < cutoffMs) continue
+      val promptKey = RatePromptNotifier.seasonPromptKey(showModel.ids.tmdb.id, showModel.traktId, seasonDb.seasonNumber)
+      if (migrateUnnotified) {
+        remoteSource.scrobConfig.removeNotifiedKey("prompt_watch", promptKey)
+      }
+      if (!remoteSource.scrobConfig.hasNotifiedKey("prompt_watch", promptKey)) {
+        val seasonModel = mappers.season.fromDatabase(seasonDb)
+        unratedPrompts.add(
+          PendingRatePrompt(
+            mediaType = "season",
+            title = "${showModel.title} · Season ${seasonDb.seasonNumber}",
+            promptKey = promptKey,
+            watchedAtMillis = watchedMs,
+            show = showModel,
+            season = seasonModel,
+          ),
+        )
+      }
     }
   }
 
@@ -1515,7 +1728,10 @@ class ScrobSyncRepository @Inject constructor(
   private val attemptedTitleEnrichShowIds: MutableSet<Long> =
     java.util.concurrent.ConcurrentHashMap.newKeySet()
 
-  suspend fun syncShowFullEpisodesFromScrob(show: Show): List<Season> = withContext(Dispatchers.IO) {
+  suspend fun syncShowFullEpisodesFromScrob(
+    show: Show,
+    unratedPrompts: MutableList<PendingRatePrompt>? = null,
+  ): List<Season> = withContext(Dispatchers.IO) {
     if (!remoteSource.scrobConfig.isScrobConfigured || show.ids.tmdb.id <= 0L) {
       return@withContext emptyList()
     }
@@ -1544,7 +1760,7 @@ class ScrobSyncRepository @Inject constructor(
       seasonsEpisodes = rawFetchedBySeason,
     )
 
-    syncShowSeasonsWithAllFetchedEpisodes(updatedShow, detail.seasons, fetchedBySeason)
+    syncShowSeasonsWithAllFetchedEpisodes(updatedShow, detail.seasons, fetchedBySeason, unratedPrompts)
     saveEpisodeStills(
       showTmdbId = updatedShow.ids.tmdb.id,
       showTvdbId = updatedShow.ids.tvdb.id,
@@ -1600,6 +1816,7 @@ class ScrobSyncRepository @Inject constructor(
     show: Show,
     scrobSeasons: List<ScrobSeasonState>,
     fetchedBySeason: Map<Int, List<ScrobEpisodeItem>>,
+    unratedPrompts: MutableList<PendingRatePrompt>? = null,
   ) {
     val existingSeasons = localSource.seasons.getAllByShowId(show.traktId)
     val existingEpisodes = localSource.episodes.getAllByShowId(show.traktId)
@@ -1649,7 +1866,9 @@ class ScrobSyncRepository @Inject constructor(
       )
       seasonEntities.add(dbSeason)
 
-      ss.userRating10?.takeIf { it > 0f }?.let { r10 ->
+      val promptKey = RatePromptNotifier.seasonPromptKey(show.ids.tmdb.id, show.traktId, ss.seasonNumber)
+      val r10 = ss.userRating10?.takeIf { it > 0f }
+      if (r10 != null) {
         val existingRating = localSource.ratings.getAllByType(listOf(seasonId), "season").firstOrNull()
         val resolvedRatedAt = existingRating?.ratedAt
           ?: localEpisodesForSeasonDate(existingEpisodes.filter { it.seasonNumber == ss.seasonNumber })
@@ -1667,6 +1886,32 @@ class ScrobSyncRepository @Inject constructor(
             updatedAt = existingRating?.updatedAt ?: resolvedRatedAt,
           ),
         )
+        dismissSeasonRatePrompt(show.ids.tmdb.id, show.traktId, ss.seasonNumber)
+      } else if (unratedPrompts != null && seasonCompletedAndEnded && ss.seasonNumber > 0) {
+        val localRating = localSource.ratings.getAllByType(listOf(seasonId), "season").firstOrNull()
+        val wasWatchedLocally = localMatch?.isWatched == true
+        val watchedMs = localEpisodesForSeasonDate(existingEpisodes.filter { it.seasonNumber == ss.seasonNumber })
+          ?.toInstant()?.toEpochMilli() ?: nowUtcMillis()
+        if (localRating == null) {
+          val isRecentCompletion = watchedMs >= nowUtcMillis() - RECENT_RATE_PROMPT_WINDOW_MS ||
+            (watchedMs <= 0L && !wasWatchedLocally && existingSeasons.isNotEmpty())
+          if (isRecentCompletion) {
+            if (!remoteSource.scrobConfig.hasNotifiedKey("prompt_watch", promptKey)) {
+              unratedPrompts.add(
+                PendingRatePrompt(
+                  mediaType = "season",
+                  title = "${show.title} · Season ${ss.seasonNumber}",
+                  promptKey = promptKey,
+                  watchedAtMillis = watchedMs,
+                  show = show,
+                  season = mappers.season.fromDatabase(dbSeason),
+                ),
+              )
+            }
+          } else {
+            remoteSource.scrobConfig.addNotifiedKey("prompt_watch", promptKey)
+          }
+        }
       }
 
       val latestWatchedSeasonNum = scrobSeasons
@@ -1809,8 +2054,7 @@ class ScrobSyncRepository @Inject constructor(
     show: Show,
     scrobSeasons: List<ScrobSeasonState>,
     unratedPrompts: MutableList<PendingRatePrompt>,
-    fetchedSeasonNumber: Int? = null,
-    fetchedSeasonEpisodes: List<ScrobEpisodeItem> = emptyList(),
+    fetchedBySeason: Map<Int, List<ScrobEpisodeItem>> = emptyMap(),
     nextUp: ScrobNextUpItem? = null,
     progressItem: ScrobMediaItem? = null,
     episodeHistoryByKey: Map<Triple<Long, Int, Int>, ZonedDateTime> = emptyMap(),
@@ -1821,6 +2065,7 @@ class ScrobSyncRepository @Inject constructor(
     val seasonEntities = mutableListOf<SeasonDb>()
     val episodeEntities = mutableListOf<EpisodeDb>()
     val fallbackNow = nowUtc()
+    val nowMs = nowUtcMillis()
     val baseWatchedZdt = parseIsoToZonedDateTime(progressItem?.lastWatchedAt) ?: fallbackNow.minusHours(1)
     val latestWatchedSeasonNum = scrobSeasons
       .filter { it.seasonNumber > 0 && (it.watched || it.episodesWatched > 0) }
@@ -1833,7 +2078,8 @@ class ScrobSyncRepository @Inject constructor(
       val firstAiredZdt = ss.airDate.takeIf { it.isNotBlank() }?.let { parseIsoDateToUtcNoon(it) }
       val resolvedEpCount = if (ss.episodeCount > 0) ss.episodeCount else (localMatch?.episodesCount ?: 0)
       val localForSeason = existingEpisodes.filter { it.seasonNumber == ss.seasonNumber }
-      val isFetchedThisPass = ss.seasonNumber == fetchedSeasonNumber && fetchedSeasonEpisodes.isNotEmpty()
+      val fetchedSeasonEpisodes = fetchedBySeason[ss.seasonNumber].orEmpty()
+      val isFetchedThisPass = fetchedSeasonEpisodes.isNotEmpty()
       val seasonCompletedAndEnded = when {
         ss.seasonNumber <= 0 || resolvedEpCount <= 0 -> false
         isFetchedThisPass -> {
@@ -1870,8 +2116,8 @@ class ScrobSyncRepository @Inject constructor(
       val seasonModel = Season(
         ids = Ids.EMPTY.copy(trakt = IdTrakt(seasonId), tmdb = IdTmdb(show.ids.tmdb.id)),
         number = ss.seasonNumber,
-        episodeCount = ss.episodeCount,
-        airedEpisodes = ss.episodeCount,
+        episodeCount = resolvedEpCount,
+        airedEpisodes = resolvedEpCount,
         title = dbSeason.seasonTitle,
         firstAired = dbSeason.seasonFirstAired,
         overview = dbSeason.seasonOverview,
@@ -1879,6 +2125,7 @@ class ScrobSyncRepository @Inject constructor(
         episodes = emptyList(),
       )
 
+      val promptKey = RatePromptNotifier.seasonPromptKey(show.ids.tmdb.id, show.traktId, ss.seasonNumber)
       val seasonRating10 = ss.userRating10
       val seasonHistZdt = seasonHistoryByKey[show.ids.tmdb.id to ss.seasonNumber]
       if (seasonRating10 != null && seasonRating10 > 0f) {
@@ -1900,17 +2147,43 @@ class ScrobSyncRepository @Inject constructor(
             updatedAt = existingRating?.updatedAt ?: resolvedRatedAt,
           ),
         )
+        dismissSeasonRatePrompt(show.ids.tmdb.id, show.traktId, ss.seasonNumber)
       } else if (seasonCompletedAndEnded && ss.seasonNumber > 0) {
         val localRating = localSource.ratings.getAllByType(listOf(seasonId), "season").firstOrNull()
-        if (localRating == null && scrobConfigAddPrompt("season:${show.ids.tmdb.id}:${ss.seasonNumber}")) {
-          unratedPrompts.add(
-            PendingRatePrompt(
-              mediaType = "season",
-              title = "${show.title} · Season ${ss.seasonNumber}",
-              show = show,
-              season = seasonModel,
-            ),
-          )
+        if (localRating == null) {
+          val wasWatchedLocally = localMatch?.isWatched == true
+          val maxEpHistMs = episodeHistoryByKey.entries
+            .asSequence()
+            .filter { it.key.first == show.ids.tmdb.id && it.key.second == ss.seasonNumber }
+            .map { it.value.toInstant().toEpochMilli() }
+            .maxOrNull()
+          val seasonWatchedMs = maxEpHistMs
+            ?: seasonHistZdt?.toInstant()?.toEpochMilli()
+            ?: localEpisodesForSeasonDate(localForSeason)?.toInstant()?.toEpochMilli()
+            ?: if (ss.seasonNumber == latestWatchedSeasonNum) {
+              parseIsoToMillisOrNull(progressItem?.lastWatchedAt)
+            } else {
+              firstAiredZdt?.toInstant()?.toEpochMilli()
+            }
+            ?: 0L
+          val isRecentCompletion = seasonWatchedMs >= nowMs - RECENT_RATE_PROMPT_WINDOW_MS ||
+            (seasonWatchedMs <= 0L && !wasWatchedLocally && existing.isNotEmpty())
+          if (isRecentCompletion) {
+            if (!remoteSource.scrobConfig.hasNotifiedKey("prompt_watch", promptKey)) {
+              unratedPrompts.add(
+                PendingRatePrompt(
+                  mediaType = "season",
+                  title = "${show.title} · Season ${ss.seasonNumber}",
+                  promptKey = promptKey,
+                  watchedAtMillis = if (seasonWatchedMs > 0L) seasonWatchedMs else nowMs,
+                  show = show,
+                  season = seasonModel,
+                ),
+              )
+            }
+          } else {
+            remoteSource.scrobConfig.addNotifiedKey("prompt_watch", promptKey)
+          }
         }
       }
 
@@ -2037,13 +2310,14 @@ class ScrobSyncRepository @Inject constructor(
       }
     }
 
-    val validFetchedEpIds = if (fetchedSeasonNumber != null && fetchedSeasonEpisodes.isNotEmpty()) {
-      episodeEntities.filter { it.seasonNumber == fetchedSeasonNumber }.mapTo(HashSet()) { it.idTrakt }
+    val fetchedSeasonNums = fetchedBySeason.filterValues { it.isNotEmpty() }.keys
+    val validFetchedEpIds = if (fetchedSeasonNums.isNotEmpty()) {
+      episodeEntities.filter { fetchedSeasonNums.contains(it.seasonNumber) }.mapTo(HashSet()) { it.idTrakt }
     } else {
       emptySet()
     }
     val staleFetchedEpisodes = if (validFetchedEpIds.isNotEmpty()) {
-      existingEpisodes.filter { it.seasonNumber == fetchedSeasonNumber && !validFetchedEpIds.contains(it.idTrakt) }
+      existingEpisodes.filter { fetchedSeasonNums.contains(it.seasonNumber) && !validFetchedEpIds.contains(it.idTrakt) }
     } else {
       emptyList()
     }
@@ -2544,9 +2818,10 @@ class ScrobSyncRepository @Inject constructor(
 
     val tmdbId = movie.ids.tmdb.id
     val wasInWatchlist = localSource.watchlistMovies.checkExists(movie.traktId)
+    val nowMs = nowUtcMillis()
     transactions.withTransaction {
       if (!localSource.myMovies.checkExists(movie.traktId)) {
-        localSource.myMovies.insert(listOf(MyMovie.fromTraktId(movie.traktId, nowUtcMillis())))
+        localSource.myMovies.insert(listOf(MyMovie.fromTraktId(movie.traktId, nowMs)))
       }
       localSource.watchlistMovies.deleteById(movie.traktId)
     }
@@ -2554,6 +2829,7 @@ class ScrobSyncRepository @Inject constructor(
       setPrioritiesAndPersist(priorityByTmdbId - tmdbId)
     }
     bumpVersion()
+    notifyMovieCompletedIfUnrated(movie, nowMs)
 
     if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
       bgScope.launch {
@@ -3399,9 +3675,10 @@ class ScrobSyncRepository @Inject constructor(
         }
       }
       MoviePriority.COMPLETED -> {
+        val completedAtMs = nowUtcMillis()
         transactions.withTransaction {
           localSource.myMovies.deleteById(movie.traktId)
-          localSource.myMovies.insert(listOf(MyMovie.fromTraktId(movie.traktId, nowUtcMillis())))
+          localSource.myMovies.insert(listOf(MyMovie.fromTraktId(movie.traktId, completedAtMs)))
           localSource.watchlistMovies.deleteById(movie.traktId)
         }
         setPrioritiesAndPersist(priorityByTmdbId - tmdbId)
@@ -3410,6 +3687,7 @@ class ScrobSyncRepository @Inject constructor(
           remoteSource.scrobConfig.setPinnedTop5Ids(currentPinned - tmdbId)
           unpinnedInChange = true
         }
+        notifyMovieCompletedIfUnrated(movie, completedAtMs)
       }
       MoviePriority.HIGH, MoviePriority.MEDIUM, MoviePriority.LOW, MoviePriority.UNPRIORITIZED -> {
         if (!localSource.watchlistMovies.checkExists(movie.traktId)) {
@@ -3523,6 +3801,7 @@ class ScrobSyncRepository @Inject constructor(
     val effectiveRatedAt = if (updateWatchDate) watchedAt else (existingRating?.ratedAt ?: watchedAt)
     if (starsInt > 0) {
       localSource.ratings.replace(mappers.userRatings.toDatabaseMovie(movie, starsInt, effectiveRatedAt))
+      dismissMovieRatePrompt(movie.ids.tmdb.id, movie.traktId)
     }
     val alreadyMyMovie = localSource.myMovies.checkExists(movie.traktId)
     if (updateWatchDate || !alreadyMyMovie) {
@@ -3566,6 +3845,7 @@ class ScrobSyncRepository @Inject constructor(
     val starsInt = roundToHalfStarInt(stars)
     if (starsInt > 0) {
       localSource.ratings.replace(mappers.userRatings.toDatabaseSeason(season, starsInt, ratedAt))
+      dismissSeasonRatePrompt(show.ids.tmdb.id, show.traktId, season.number)
     }
     if (updateSeasonWatchDate) {
       val seasonEps = localSource.episodes.getAllForSeason(season.ids.trakt.id)

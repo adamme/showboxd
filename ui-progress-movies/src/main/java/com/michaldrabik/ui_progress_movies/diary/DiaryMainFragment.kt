@@ -116,6 +116,7 @@ class DiaryMainFragment :
     setupTabs()
     setupInsets()
     selectTab(currentTab)
+    view.post { consumePendingRateSheetArgument() }
 
     viewLifecycleOwner.lifecycleScope.launch {
       viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -152,6 +153,19 @@ class DiaryMainFragment :
     super.onResume()
     showNavigation()
     reloadDiary(force = false)
+    consumePendingRateSheetArgument()
+  }
+
+  private fun consumePendingRateSheetArgument() {
+    if (view == null || !isAdded) return
+    @Suppress("DEPRECATION")
+    val pendingOptions = arguments?.getParcelable<RatingsBottomSheet.Options>(NavigationArgs.ARG_OPTIONS) ?: return
+    arguments?.remove(NavigationArgs.ARG_OPTIONS)
+    setFragmentResultListener(NavigationArgs.REQUEST_RATING) { _, _ ->
+      clearFragmentResultListener(NavigationArgs.REQUEST_RATING)
+      reloadDiary(force = true)
+    }
+    navigateToSafe(R.id.actionDiaryMainFragmentToRating, bundleOf(NavigationArgs.ARG_OPTIONS to pendingOptions))
   }
 
   override fun onDestroyView() {

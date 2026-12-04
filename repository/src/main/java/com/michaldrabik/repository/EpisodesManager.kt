@@ -11,6 +11,7 @@ import com.michaldrabik.data_local.sources.SeasonsLocalDataSource
 import com.michaldrabik.data_local.utilities.TransactionsProvider
 import com.michaldrabik.data_remote.RemoteDataSource
 import com.michaldrabik.repository.mappers.Mappers
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.shows.ShowsRepository
 import com.michaldrabik.ui_model.Episode
 import com.michaldrabik.ui_model.EpisodeBundle
@@ -26,6 +27,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.time.LocalDate
 import java.time.ZonedDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -41,6 +43,7 @@ class EpisodesManager @Inject constructor(
   private val remoteSource: RemoteDataSource,
   private val transactions: TransactionsProvider,
   private val mappers: Mappers,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
   private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -55,14 +58,24 @@ class EpisodesManager @Inject constructor(
   ): List<Episode> {
     val date = customDate?.toUtcZone() ?: nowUtc()
     val toAdd = mutableListOf<EpisodeDb>()
+    var newlyCompleted = false
     transactions.withTransaction {
       val (season, show) = seasonBundle
-
-      val dbSeason = mappers.season.toDatabase(season, show.ids.trakt, true)
       val localSeason = seasonsLocalSource.getById(season.ids.trakt.id)
-      if (localSeason == null) {
-        seasonsLocalSource.upsert(listOf(dbSeason))
+      val wasWatched = localSeason?.isWatched == true
+      val today = LocalDate.now()
+      val anyFutureEpisode = season.episodes.any { ep ->
+        ep.firstAired?.toLocalDate()?.isAfter(today) == true
       }
+      val isCompletedSeason = season.number > 0 && !anyFutureEpisode
+      val plannedCount = maxOf(season.episodeCount, localSeason?.episodesCount ?: 0, season.episodes.size)
+
+      val dbSeason = mappers.season.toDatabase(season, show.ids.trakt, isCompletedSeason).copy(
+        episodesCount = plannedCount,
+        episodesAiredCount = maxOf(season.airedEpisodes, localSeason?.episodesAiredCount ?: 0, plannedCount),
+        seasonFirstAired = season.firstAired ?: localSeason?.seasonFirstAired,
+        rating = localSeason?.rating,
+      )
 
       val watchedEpisodes = episodesLocalSource.getAllForSeason(season.ids.trakt.id).filter { it.isWatched }
       season.episodes.forEach { ep ->
@@ -73,10 +86,19 @@ class EpisodesManager @Inject constructor(
       }
 
       episodesLocalSource.upsert(toAdd)
-      seasonsLocalSource.update(listOf(dbSeason))
+      seasonsLocalSource.upsert(listOf(dbSeason))
       showsRepository.myShows.updateWatchedAt(show.traktId, date.toMillis())
+      newlyCompleted = !wasWatched && isCompletedSeason
     }
     autoUndropIfNeeded(seasonBundle.show, date.toMillis())
+    scrobSyncRepository.onLocalWatchChanged()
+    if (newlyCompleted) {
+      scrobSyncRepository.notifySeasonCompletedIfUnrated(
+        show = seasonBundle.show,
+        season = seasonBundle.season,
+        watchedAtMillis = date.toMillis(),
+      )
+    }
     val showTmdbId = seasonBundle.show.ids.tmdb.id
     if (showTmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
       val seasonNum = seasonBundle.season.number
@@ -109,6 +131,8 @@ class EpisodesManager @Inject constructor(
         }
       }
     }
+    scrobSyncRepository.clearSeasonRatePrompt(seasonBundle.show, seasonBundle.season.number)
+    scrobSyncRepository.onLocalWatchChanged()
     val showTmdbId = seasonBundle.show.ids.tmdb.id
     if (showTmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
       val seasonNum = seasonBundle.season.number
@@ -144,23 +168,35 @@ class EpisodesManager @Inject constructor(
     episodeBundle: EpisodeBundle,
     customDate: ZonedDateTime?,
   ) {
+    val watchedZdt = customDate?.toUtcZone() ?: nowUtc()
+    var newlyCompletedSeason: Season? = null
     transactions.withTransaction {
       val (episode, season, show) = episodeBundle
-      val date = customDate?.toUtcZone() ?: nowUtc()
 
-      val dbEpisode = mappers.episode.toDatabase(episode, season, show.ids.trakt, true, null, date)
+      val dbEpisode = mappers.episode.toDatabase(episode, season, show.ids.trakt, true, null, watchedZdt)
       val dbSeason = mappers.season.toDatabase(season, show.ids.trakt, false)
 
       val localSeason = seasonsLocalSource.getById(season.ids.trakt.id)
+      val wasWatched = localSeason?.isWatched == true
       if (localSeason == null) {
         seasonsLocalSource.upsert(listOf(dbSeason))
       }
       episodesLocalSource.upsert(listOf(dbEpisode))
-      showsRepository.myShows.updateWatchedAt(show.traktId, date.toMillis())
-      onEpisodeSet(season, show)
+      showsRepository.myShows.updateWatchedAt(show.traktId, watchedZdt.toMillis())
+      val nowWatched = onEpisodeSet(season, show)
+      if (!wasWatched && nowWatched && season.number > 0) {
+        newlyCompletedSeason = season
+      }
     }
-    val watchedZdt = customDate?.toUtcZone() ?: nowUtc()
     autoUndropIfNeeded(episodeBundle.show, watchedZdt.toMillis())
+    scrobSyncRepository.onLocalWatchChanged()
+    newlyCompletedSeason?.let { completedSeason ->
+      scrobSyncRepository.notifySeasonCompletedIfUnrated(
+        show = episodeBundle.show,
+        season = completedSeason,
+        watchedAtMillis = watchedZdt.toMillis(),
+      )
+    }
     val showTmdbId = episodeBundle.show.ids.tmdb.id
     if (showTmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
       val ep = episodeBundle.episode
@@ -182,8 +218,10 @@ class EpisodesManager @Inject constructor(
   }
 
   suspend fun setEpisodeUnwatched(episodeBundle: EpisodeBundle) {
+    var becameUnwatched = false
     transactions.withTransaction {
       val (episode, season, show) = episodeBundle
+      val wasWatched = seasonsLocalSource.getById(season.ids.trakt.id)?.isWatched == true
 
       val isShowFollowed = showsRepository.myShows.load(show.ids.trakt) != null
       val dbEpisode = mappers.episode.toDatabase(episode, season, show.ids.trakt, true, null, episode.lastWatchedAt)
@@ -202,8 +240,13 @@ class EpisodesManager @Inject constructor(
         }
       }
 
-      onEpisodeSet(season, show)
+      val nowWatched = onEpisodeSet(season, show)
+      becameUnwatched = wasWatched && !nowWatched
     }
+    if (becameUnwatched) {
+      scrobSyncRepository.clearSeasonRatePrompt(episodeBundle.show, episodeBundle.season.number)
+    }
+    scrobSyncRepository.onLocalWatchChanged()
     val showTmdbId = episodeBundle.show.ids.tmdb.id
     if (showTmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
       val ep = episodeBundle.episode
@@ -219,6 +262,7 @@ class EpisodesManager @Inject constructor(
     showId: IdTrakt,
     skipSpecials: Boolean = false,
   ) {
+    var clearedSeasonNums: List<Int> = emptyList()
     transactions.withTransaction {
       val watchedEpisodes = episodesLocalSource.getAllByShowId(showId.id)
       val watchedSeasons = seasonsLocalSource.getAllByShowId(showId.id)
@@ -226,13 +270,22 @@ class EpisodesManager @Inject constructor(
       val updateEpisodes = watchedEpisodes
         .filter { if (skipSpecials) it.seasonNumber > 0 else true }
         .map { it.copy(isWatched = false, lastExportedAt = null, lastWatchedAt = null) }
-      val updateSeasons = watchedSeasons
-        .filter { if (skipSpecials) it.seasonNumber > 0 else true }
-        .map { it.copy(isWatched = false) }
+      val targetSeasons = watchedSeasons.filter { if (skipSpecials) it.seasonNumber > 0 else true }
+      clearedSeasonNums = targetSeasons.filter { it.seasonNumber > 0 }.map { it.seasonNumber }
+      val updateSeasons = targetSeasons.map { it.copy(isWatched = false) }
 
       episodesLocalSource.upsert(updateEpisodes)
       seasonsLocalSource.update(updateSeasons)
     }
+    val show = runCatching {
+      showsRepository.myShows.load(showId)
+        ?: showsRepository.hiddenShows.load(showId)
+        ?: showsRepository.detailsShow.load(showId)
+    }.getOrNull()
+    if (show != null) {
+      clearedSeasonNums.forEach { sNum -> scrobSyncRepository.clearSeasonRatePrompt(show, sNum) }
+    }
+    scrobSyncRepository.onLocalWatchChanged()
   }
 
   @Suppress("UNCHECKED_CAST")
@@ -310,11 +363,35 @@ class EpisodesManager @Inject constructor(
   private suspend fun onEpisodeSet(
     season: Season,
     show: Show,
-  ) {
-    val localEpisodes = episodesLocalSource.getAllForSeason(season.ids.trakt.id)
-    val isWatched = localEpisodes.count { it.isWatched } == season.episodeCount
-    val dbSeason = mappers.season.toDatabase(season, show.ids.trakt, isWatched)
-    seasonsLocalSource.update(listOf(dbSeason))
+  ): Boolean {
+    val localSeason = seasonsLocalSource.getById(season.ids.trakt.id)
+    val localEpisodes = episodesLocalSource.getAllForSeason(season.ids.trakt.id).filter { it.episodeNumber > 0 }
+    val plannedCount = maxOf(season.episodeCount, localSeason?.episodesCount ?: 0, localEpisodes.size)
+    val today = LocalDate.now()
+    val anyFutureEpisode = localEpisodes.any { ep ->
+      ep.firstAired?.toLocalDate()?.isAfter(today) == true
+    }
+    val isWatched = season.number > 0 &&
+      plannedCount > 0 &&
+      !anyFutureEpisode &&
+      localEpisodes.count { it.isWatched } >= plannedCount
+    val dbSeason = mappers.season.toDatabase(season, show.ids.trakt, isWatched).let { mapped ->
+      if (localSeason != null) {
+        mapped.copy(
+          episodesCount = maxOf(mapped.episodesCount, localSeason.episodesCount, plannedCount),
+          episodesAiredCount = maxOf(mapped.episodesAiredCount, localSeason.episodesAiredCount, plannedCount),
+          seasonFirstAired = mapped.seasonFirstAired ?: localSeason.seasonFirstAired,
+          rating = localSeason.rating,
+        )
+      } else {
+        mapped.copy(
+          episodesCount = maxOf(mapped.episodesCount, plannedCount),
+          episodesAiredCount = maxOf(mapped.episodesAiredCount, plannedCount),
+        )
+      }
+    }
+    seasonsLocalSource.upsert(listOf(dbSeason))
+    return isWatched
   }
 
   private suspend fun autoUndropIfNeeded(

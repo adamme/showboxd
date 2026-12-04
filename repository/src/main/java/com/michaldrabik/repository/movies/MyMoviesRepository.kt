@@ -9,6 +9,7 @@ import com.michaldrabik.data_local.database.model.MyMovie
 import com.michaldrabik.data_local.utilities.TransactionsProvider
 import com.michaldrabik.data_remote.RemoteDataSource
 import com.michaldrabik.repository.mappers.Mappers
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.ui_model.IdTrakt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ class MyMoviesRepository @Inject constructor(
   private val remoteSource: RemoteDataSource,
   private val transactions: TransactionsProvider,
   private val mappers: Mappers,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
   private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -67,6 +69,8 @@ class MyMoviesRepository @Inject constructor(
         archiveMovies.deleteById(id.id)
       }
     }
+    scrobSyncRepository.onLocalWatchChanged()
+    scrobSyncRepository.notifyMovieCompletedByIdIfUnrated(id.id, watchedZdt.toMillis())
     val tmdbId = localSource.movies.getById(id.id)?.idTmdb ?: 0L
     if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
       val watchedIso = watchedZdt.toInstant().toString()
@@ -84,7 +88,9 @@ class MyMoviesRepository @Inject constructor(
 
   suspend fun delete(id: IdTrakt) {
     val tmdbId = localSource.movies.getById(id.id)?.idTmdb ?: 0L
+    scrobSyncRepository.clearMovieRatePromptById(id.id)
     localSource.myMovies.deleteById(id.id)
+    scrobSyncRepository.onLocalWatchChanged()
     if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
       withContext(Dispatchers.IO) {
         runCatching {

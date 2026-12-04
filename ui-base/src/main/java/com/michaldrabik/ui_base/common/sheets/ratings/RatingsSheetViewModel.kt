@@ -198,6 +198,7 @@ class RatingsSheetViewModel @Inject constructor(
               )
             } else {
               movieRatingsCase.saveRating(id, rating)
+              scrobSyncRepository.dismissMovieRatePrompt(resolvedTmdbId, id.id)
             }
           }
           Type.EPISODE -> {
@@ -226,6 +227,8 @@ class RatingsSheetViewModel @Inject constructor(
               )
             } else {
               seasonRatingsCase.saveRating(id, rating, seasonNumber ?: -1)
+              val showTraktId = dbSeason?.idShowTrakt ?: 0L
+              scrobSyncRepository.dismissSeasonRatePrompt(resolvedTmdbId, showTraktId, seasonNumber ?: -1)
             }
           }
         }

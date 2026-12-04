@@ -56,6 +56,7 @@ class ScrobConfigProvider private constructor(
     private const val KEY_NOTIFIED_REWIND_YEARS = "SHOWBOXD_NOTIFIED_REWIND_YEARS"
     private const val KEY_NOTIFIED_UNPRIO_SHOWS = "SHOWBOXD_NOTIFIED_UNPRIO_SHOWS"
     private const val KEY_NOTIFIED_DEC31_YEAR = "SHOWBOXD_NOTIFIED_DEC31_YEAR"
+    private const val KEY_MIGRATED_RATE_PROMPT_V2 = "SHOWBOXD_MIGRATED_RATE_PROMPT_V2"
     private const val KEY_WATCHLIST_SHOWS_SYNCED = "SHOWBOXD_WATCHLIST_SHOWS_SYNCED"
     private const val KEY_PINNED_SYNCED = "SHOWBOXD_PINNED_LIST_SYNCED"
     private const val KEY_NOTIFY_MOVIE_THEATERS = "SHOWBOXD_NOTIFY_MOVIE_THEATERS"
@@ -477,6 +478,7 @@ class ScrobConfigProvider private constructor(
     }
   }
 
+  @Synchronized
   fun getNotifiedSet(type: String): MutableSet<String> {
     val key = when (type) {
       "new_releases" -> KEY_NOTIFIED_NEW_RELEASES
@@ -488,6 +490,19 @@ class ScrobConfigProvider private constructor(
     return (prefs.getStringSet(key, null) ?: emptySet()).toMutableSet()
   }
 
+  @Synchronized
+  fun hasNotifiedKey(type: String, value: String): Boolean {
+    val key = when (type) {
+      "new_releases" -> KEY_NOTIFIED_NEW_RELEASES
+      "prompt_watch" -> KEY_NOTIFIED_PROMPT_WATCH
+      "rewind_years" -> KEY_NOTIFIED_REWIND_YEARS
+      "unprio_shows" -> KEY_NOTIFIED_UNPRIO_SHOWS
+      else -> return false
+    }
+    return prefs.getStringSet(key, null)?.contains(value) == true
+  }
+
+  @Synchronized
   fun setNotifiedSet(type: String, values: Set<String>) {
     val key = when (type) {
       "new_releases" -> KEY_NOTIFIED_NEW_RELEASES
@@ -499,6 +514,7 @@ class ScrobConfigProvider private constructor(
     prefs.edit().putStringSet(key, values.toSet()).apply()
   }
 
+  @Synchronized
   fun addNotifiedKey(type: String, value: String): Boolean {
     val key = when (type) {
       "new_releases" -> KEY_NOTIFIED_NEW_RELEASES
@@ -515,6 +531,7 @@ class ScrobConfigProvider private constructor(
     return added
   }
 
+  @Synchronized
   fun removeNotifiedKey(type: String, value: String): Boolean {
     val key = when (type) {
       "new_releases" -> KEY_NOTIFIED_NEW_RELEASES
@@ -530,6 +547,10 @@ class ScrobConfigProvider private constructor(
     }
     return removed
   }
+
+  var hasMigratedRatePromptV2: Boolean
+    get() = prefs.getBoolean(KEY_MIGRATED_RATE_PROMPT_V2, false)
+    set(value) = prefs.edit().putBoolean(KEY_MIGRATED_RATE_PROMPT_V2, value).apply()
 
   var lastNotifiedDec31Year: Int
     get() = prefs.getInt(KEY_NOTIFIED_DEC31_YEAR, 0)

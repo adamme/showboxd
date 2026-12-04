@@ -83,7 +83,7 @@ class ScrobSyncWorker @AssistedInject constructor(
     fun scheduleBackgroundIfStale(
       workManager: WorkManager,
       scrobConfig: ScrobConfigProvider,
-      minIntervalMs: Long = 10L * 60L * 1000L,
+      minIntervalMs: Long = 45_000L,
     ) {
       if (!scrobConfig.isScrobConfigured) return
       schedulePeriodic(workManager, scrobConfig.scrobSyncScheduleName, cancelExisting = false)

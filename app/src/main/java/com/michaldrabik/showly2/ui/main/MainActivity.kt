@@ -39,6 +39,7 @@ import com.michaldrabik.showly2.utilities.deeplink.DeepLinkResolver
 import com.michaldrabik.ui_base.Logger
 import com.michaldrabik.ui_base.common.OnShowsMoviesSyncedListener
 import com.michaldrabik.ui_base.common.OnTabReselectedListener
+import com.michaldrabik.ui_base.common.sheets.ratings.RatingsBottomSheet
 import com.michaldrabik.ui_base.events.Event
 import com.michaldrabik.ui_base.events.EventsManager
 import com.michaldrabik.ui_base.events.ScrobSyncComplete
@@ -64,6 +65,7 @@ import com.michaldrabik.ui_base.utilities.extensions.showErrorSnackbar
 import com.michaldrabik.ui_base.utilities.extensions.showInfoSnackbar
 import com.michaldrabik.ui_base.utilities.extensions.visible
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
+import com.michaldrabik.ui_model.IdTrakt
 import com.michaldrabik.ui_settings.helpers.AppLanguage
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
@@ -138,10 +140,10 @@ class MainActivity :
   override fun onStart() {
     super.onStart()
     lifecycleScope.launch(Dispatchers.IO) {
-      delay(8_000)
+      delay(3_500)
       val wm = workManager.get()
       ShowsMoviesSyncWorker.schedule(wm)
-      ScrobSyncWorker.scheduleBackgroundIfStale(wm, scrobConfig, minIntervalMs = 10L * 60L * 1000L)
+      ScrobSyncWorker.scheduleBackgroundIfStale(wm, scrobConfig, minIntervalMs = 45_000L)
     }
   }
 
@@ -154,10 +156,38 @@ class MainActivity :
     super.onNewIntent(intent)
     setIntent(intent)
     handleAppShortcut(intent)
+    if (handleRateNotificationIntent(intent)) return
     handleShowPrioritizerIntent(intent)
     handleNotification(intent?.extras) { hideNavigation(false) }
     handleTraktAuthorization(intent?.data)
     handleDeepLink(intent)
+  }
+
+  private fun handleRateNotificationIntent(intent: Intent?): Boolean {
+    val extras = intent?.extras ?: return false
+    if (!extras.getBoolean(ShowboxdNotificationHelper.EXTRA_OPEN_RATE_DIARY, false)) return false
+    val mediaType = extras.getString(ShowboxdNotificationHelper.EXTRA_RATE_MEDIA_TYPE).orEmpty()
+    val targetTraktId = extras.getLong(ShowboxdNotificationHelper.EXTRA_RATE_TARGET_TRAKT_ID, 0L)
+    val seasonNumber = extras.getInt(ShowboxdNotificationHelper.EXTRA_RATE_SEASON_NUMBER, -1).takeIf { it > 0 }
+    intent.removeExtra(ShowboxdNotificationHelper.EXTRA_OPEN_RATE_DIARY)
+    intent.removeExtra(ShowboxdNotificationHelper.EXTRA_RATE_MEDIA_TYPE)
+    intent.removeExtra(ShowboxdNotificationHelper.EXTRA_RATE_TARGET_TRAKT_ID)
+    intent.removeExtra(ShowboxdNotificationHelper.EXTRA_RATE_SEASON_NUMBER)
+    if (targetTraktId == 0L || mediaType.isBlank()) return false
+
+    val rateBundle = RatingsBottomSheet.createBundle(
+      id = IdTrakt(targetTraktId),
+      type = if (mediaType == "season") {
+        RatingsBottomSheet.Options.Type.SEASON
+      } else {
+        RatingsBottomSheet.Options.Type.MOVIE
+      },
+      seasonNumber = seasonNumber,
+    )
+    binding.bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuDiary)?.isChecked = true
+    showNavigation(false)
+    runCatching { findNavControl()?.navigate(R.id.actionNavigateDiaryMainFragment, rateBundle) }
+    return true
   }
 
   private fun handleShowPrioritizerIntent(intent: Intent?) {

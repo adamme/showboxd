@@ -338,19 +338,36 @@ class ScrobApiClient @Inject constructor(
         val s = seasonsMeta.optJSONObject(i) ?: continue
         val num = s.optInt("season_number", 0)
         val state = statesObj.optJSONObject(num.toString())
+        val epCount = s.optInt("episode_count", 0)
+        val isWatchedState = state?.optBoolean("watched", false) ?: false
+        val watchPct = state?.optDouble("watch_pct", 0.0)?.toFloat() ?: 0f
+        val explicitEpWatched = state?.takeIf { it.has("episodes_watched") && !it.isNull("episodes_watched") }
+          ?.optInt("episodes_watched", -1) ?: -1
+        val resolvedEpWatched = when {
+          explicitEpWatched >= 0 -> explicitEpWatched
+          isWatchedState && epCount > 0 -> epCount
+          epCount > 0 && watchPct > 0f -> kotlin.math.round(epCount * (watchPct / 100f)).toInt()
+          else -> 0
+        }
+        val userRating10 = when {
+          state != null && state.has("season_user_rating") && !state.isNull("season_user_rating") ->
+            state.optDouble("season_user_rating").takeIf { !it.isNaN() }?.toFloat()
+          state != null && state.has("user_rating") && !state.isNull("user_rating") ->
+            state.optDouble("user_rating").takeIf { !it.isNaN() }?.toFloat()
+          else -> null
+        }
         add(
           ScrobSeasonState(
             seasonNumber = num,
             name = s.optCleanString("name").ifBlank { if (num == 0) "Specials" else "Season $num" },
-            episodeCount = s.optInt("episode_count", 0),
-            episodesWatched = state?.optInt("episodes_watched", 0) ?: 0,
+            episodeCount = epCount,
+            episodesWatched = resolvedEpWatched,
             airDate = s.optCleanString("air_date"),
             posterPath = normalizePosterUrl(s.optCleanString("poster_path")),
             overview = s.optCleanString("overview"),
-            watched = state?.optBoolean("watched", false) ?: false,
-            watchPct = state?.optDouble("watch_pct", 0.0)?.toFloat() ?: 0f,
-            userRating10 = state?.takeIf { it.has("season_user_rating") && !it.isNull("season_user_rating") }
-              ?.optDouble("season_user_rating")?.toFloat(),
+            watched = isWatchedState,
+            watchPct = watchPct,
+            userRating10 = userRating10,
           ),
         )
       }
@@ -516,8 +533,8 @@ class ScrobApiClient @Inject constructor(
               null
             },
             episodeTitle = mediaObj.optString("episode_title", "").takeIf { it.isNotBlank() },
-            showTmdbId = mediaObj.optLong("show_tmdb_id", 0L).takeIf { it > 0 },
-            showTitle = mediaObj.optString("show_title", "").takeIf { it.isNotBlank() },
+            showTmdbId = mediaObj.optLong("show_tmdb_id", row.optLong("show_tmdb_id", 0L)).takeIf { it > 0 },
+            showTitle = mediaObj.optString("show_title", row.optString("show_title", "")).takeIf { it.isNotBlank() },
           ),
         )
       }

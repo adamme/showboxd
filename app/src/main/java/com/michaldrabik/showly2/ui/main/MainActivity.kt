@@ -68,6 +68,7 @@ import com.michaldrabik.ui_settings.helpers.AppLanguage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -136,6 +137,7 @@ class MainActivity :
   override fun onStart() {
     super.onStart()
     lifecycleScope.launch(Dispatchers.IO) {
+      delay(3_000)
       ShowsMoviesSyncWorker.schedule(workManager)
       ScrobSyncWorker.scheduleBackgroundIfStale(workManager, scrobConfig)
     }

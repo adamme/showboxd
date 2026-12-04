@@ -29,6 +29,8 @@ import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_progress.R
 import com.michaldrabik.ui_progress.main.cases.ProgressMainEpisodesCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.drop
@@ -60,6 +62,7 @@ class ProgressMainViewModel @Inject constructor(
   private var calendarMode = CalendarMode.PRESENT_FUTURE
   private var isTraktSyncRunning = false
   private var isScrobSyncRunning = false
+  private var unprioJob: Job? = null
 
   private val traktWorkObserver = Observer<List<WorkInfo>> { work ->
     isTraktSyncRunning = work.any { it.state == WorkInfo.State.RUNNING }
@@ -137,9 +140,11 @@ class ProgressMainViewModel @Inject constructor(
   }
 
   fun loadProgress() {
-    viewModelScope.launch {
-      timestampState.value = System.currentTimeMillis()
-      calendarModeState.value = calendarMode
+    timestampState.value = System.currentTimeMillis()
+    calendarModeState.value = calendarMode
+    unprioJob?.cancel()
+    unprioJob = viewModelScope.launch {
+      delay(600)
       unprioritizedShowsState.value = runCatching {
         scrobSyncRepository.loadUnprioritizedWatchlistShows()
       }.getOrDefault(emptyList())

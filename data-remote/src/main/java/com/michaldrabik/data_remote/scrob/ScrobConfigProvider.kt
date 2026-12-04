@@ -401,10 +401,36 @@ class ScrobConfigProvider private constructor(
   private val metadataCacheLock = Any()
   @Volatile private var metadataCacheMem: MutableMap<String, JSONObject>? = null
 
+  private fun metadataCacheFile(): File = File(cacheDir, "showboxd_metadata_cache.json")
+
+  private fun writeMetadataCacheFileLocked(serialized: String) {
+    runCatching {
+      val dir = cacheDir.apply { mkdirs() }
+      val target = File(dir, "showboxd_metadata_cache.json")
+      val tmp = File(dir, "showboxd_metadata_cache.json.tmp")
+      tmp.writeText(serialized, Charsets.UTF_8)
+      if (target.exists()) target.delete()
+      if (!tmp.renameTo(target)) {
+        tmp.delete()
+      }
+    }
+  }
+
   private fun ensureMetadataCacheLocked(): MutableMap<String, JSONObject> {
     metadataCacheMem?.let { return it }
     val parsed = mutableMapOf<String, JSONObject>()
-    val raw = prefs.getString(KEY_METADATA_CACHE, null)
+    val file = metadataCacheFile()
+    val raw = when {
+      file.exists() -> runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+      else -> {
+        val legacy = prefs.getString(KEY_METADATA_CACHE, null)
+        if (!legacy.isNullOrEmpty()) {
+          writeMetadataCacheFileLocked(legacy)
+          prefs.edit().remove(KEY_METADATA_CACHE).apply()
+        }
+        legacy
+      }
+    }
     if (!raw.isNullOrEmpty()) {
       try {
         val root = JSONObject(raw)
@@ -431,7 +457,7 @@ class ScrobConfigProvider private constructor(
 
   fun saveMetadataCacheEntries(updates: Map<String, JSONObject>) {
     if (updates.isEmpty()) return
-    val serialized = synchronized(metadataCacheLock) {
+    synchronized(metadataCacheLock) {
       val map = ensureMetadataCacheLocked()
       map.putAll(updates)
       if (map.size > 1200) {
@@ -444,9 +470,11 @@ class ScrobConfigProvider private constructor(
       val current = metadataCacheMem ?: map
       val root = JSONObject()
       current.forEach { (k, v) -> root.put(k, v) }
-      root.toString()
+      writeMetadataCacheFileLocked(root.toString())
     }
-    prefs.edit().putString(KEY_METADATA_CACHE, serialized).apply()
+    if (prefs.contains(KEY_METADATA_CACHE)) {
+      prefs.edit().remove(KEY_METADATA_CACHE).apply()
+    }
   }
 
   fun getNotifiedSet(type: String): MutableSet<String> {

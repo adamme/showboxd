@@ -7,6 +7,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.clearFragmentResultListener
 import androidx.fragment.app.setFragmentResultListener
 import androidx.fragment.app.viewModels
@@ -27,12 +28,17 @@ import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
 import com.michaldrabik.ui_base.utilities.extensions.disableUi
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
 import com.michaldrabik.ui_base.utilities.extensions.enableUi
+import com.michaldrabik.ui_base.utilities.extensions.fadeIn
 import com.michaldrabik.ui_base.utilities.extensions.fadeOut
+import com.michaldrabik.ui_base.utilities.extensions.gone
 import com.michaldrabik.ui_base.utilities.extensions.hideKeyboard
 import com.michaldrabik.ui_base.utilities.extensions.launchAndRepeatStarted
 import com.michaldrabik.ui_base.utilities.extensions.navigateToSafe
 import com.michaldrabik.ui_base.utilities.extensions.nextPage
 import com.michaldrabik.ui_base.utilities.extensions.onClick
+import com.michaldrabik.ui_base.utilities.extensions.showKeyboard
+import com.michaldrabik.ui_base.utilities.extensions.visible
+import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_model.Movie
 import com.michaldrabik.ui_my_movies.R
@@ -63,6 +69,7 @@ class FollowedMoviesFragment :
   @Inject lateinit var scrobConfig: ScrobConfigProvider
 
   private var currentPage = 0
+  private var isSearching = false
   private var lastAudienceService: AudienceRatingService? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -122,13 +129,15 @@ class FollowedMoviesFragment :
 
   private fun setupView() {
     with(binding) {
-      followedMoviesSearchView.run {
-        hint = "Search"
-        statsIconVisible = false
-        onSettingsClickListener = { openSettings() }
-        enableInlineLiveSearch { query -> viewModel.onSearchQuery(query) }
+      followedMoviesSearchIcon.onClick {
+        if (!isSearching) enterSearch() else exitSearch()
       }
+      followedMoviesSettingsBtn.onClick { openSettings() }
       followedMoviesAddBtn.onClick { openAddMovieDialog() }
+      followedMoviesSearchLocalView.onCloseClickListener = { exitSearch() }
+      followedMoviesSearchLocalView.binding.searchViewLocalInput.doAfterTextChanged { editable ->
+        viewModel.onSearchQuery(editable?.toString())
+      }
     }
   }
 
@@ -157,8 +166,8 @@ class FollowedMoviesFragment :
   override fun setupBackPressed() {
     val dispatcher = requireActivity().onBackPressedDispatcher
     dispatcher.addCallback(viewLifecycleOwner) {
-      if (binding.followedMoviesSearchView.hasInlineQuery()) {
-        binding.followedMoviesSearchView.clearInlineSearch()
+      if (isSearching) {
+        exitSearch()
       } else {
         isEnabled = false
         activity?.onBackPressed()
@@ -169,7 +178,7 @@ class FollowedMoviesFragment :
   fun openMovieDetails(movie: Movie) {
     disableUi()
     hideNavigation()
-    binding.followedMoviesSearchView.hideKeyboard()
+    exitSearch()
     binding.followedMoviesRoot
       .fadeOut(150) {
         val bundle = Bundle().apply { putLong(ARG_MOVIE_ID, movie.traktId) }
@@ -228,10 +237,38 @@ class FollowedMoviesFragment :
     navigateToSafe(R.id.actionFollowedMoviesFragmentToRating, bundle)
   }
 
+  private fun enterSearch() {
+    if (isSearching || view == null) return
+    isSearching = true
+    with(binding) {
+      followedMoviesSearchLocalView.fadeIn(150)
+      with(followedMoviesSearchLocalView.binding.searchViewLocalInput) {
+        setText("")
+        visible()
+        showKeyboard()
+        requestFocus()
+      }
+    }
+  }
+
+  private fun exitSearch() {
+    if (!isSearching || view == null) return
+    isSearching = false
+    with(binding) {
+      followedMoviesSearchLocalView.gone()
+      with(followedMoviesSearchLocalView.binding.searchViewLocalInput) {
+        setText("")
+        viewModel.onSearchQuery(null)
+        gone()
+        hideKeyboard()
+        clearFocus()
+      }
+    }
+  }
+
   private fun openSettings() {
     hideNavigation()
-    binding.followedMoviesSearchView.clearFocus()
-    binding.followedMoviesSearchView.hideKeyboard()
+    exitSearch()
     navigateToSafe(R.id.actionFollowedMoviesFragmentToSettingsFragment)
   }
 
@@ -247,8 +284,7 @@ class FollowedMoviesFragment :
 
   private fun render(uiState: FollowedMoviesUiState) {
     uiState.isSyncing?.let {
-      binding.followedMoviesSearchView.setTraktProgress(it, syncLabel = uiState.syncLabel)
-      binding.followedMoviesSearchView.isEnabled = !it
+      binding.followedMoviesSyncProgress.visibleIf(it)
     }
   }
 

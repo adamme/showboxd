@@ -86,8 +86,12 @@ class HiddenFragment :
     launchAndRepeatStarted(
       { showsHost?.collectionSearchQuery?.collect { viewModel.onParentState(FollowedShowsUiState(searchQuery = it)) } },
       { viewModel.uiState.collect { render(it) } },
-      doAfterLaunch = { viewModel.loadShows() },
     )
+  }
+
+  override fun onResume() {
+    super.onResume()
+    viewModel.loadShows()
   }
 
   private fun setupRecycler() {

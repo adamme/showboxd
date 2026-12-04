@@ -63,7 +63,7 @@ class CalendarFragment :
     setupInsets()
 
     viewLifecycleOwner.lifecycleScope.launch {
-      viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         with(parentViewModel) {
           launch { uiState.collect { viewModel.handleParentAction(it) } }
         }

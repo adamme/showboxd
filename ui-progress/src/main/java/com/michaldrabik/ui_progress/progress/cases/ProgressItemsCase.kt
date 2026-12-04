@@ -18,6 +18,7 @@ import com.michaldrabik.repository.shows.ShowsRepository
 import com.michaldrabik.ui_base.dates.DateFormatProvider
 import com.michaldrabik.ui_base.utilities.extensions.removeDiacritics
 import com.michaldrabik.ui_model.Image
+import com.michaldrabik.ui_model.ImageFamily
 import com.michaldrabik.ui_model.ImageType
 import com.michaldrabik.ui_model.ProgressNextEpisodeType
 import com.michaldrabik.ui_model.ProgressNextEpisodeType.LAST_WATCHED
@@ -106,12 +107,16 @@ class ProgressItemsCase @Inject constructor(
         .filter { it.episode?.firstAired != null }
 
       val seasonSummaries = scrobSyncRepository.loadShowSeasonRatingsSummary(validItems.map { it.show.traktId })
+      val ratingsByTrakt = ratingsRepository.shows.loadRatings(validItems.map { it.show }).associateBy { it.idTrakt }
+      val postersByTmdb = localSource.showImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
 
       val filledItems = validItems
         .map {
           async {
-            val image = imagesProvider.findCachedImage(it.show, ImageType.POSTER)
-            val rating = ratingsRepository.shows.loadRatings(listOf(it.show))
+            val image = postersByTmdb[it.show.ids.tmdb.id]
+              ?.let { img -> mappers.image.fromDatabase(img).copy(type = ImageType.POSTER) }
+              ?: Image.createUnknown(ImageType.POSTER, ImageFamily.SHOW)
+            val userRating = ratingsByTrakt[it.show.ids.trakt]?.rating
             val isPinned = pinnedItemsRepository.isItemPinned(it.show)
             val isOnHold = onHoldItemsRepository.isOnHold(it.show)
             val summaryObj = seasonSummaries[it.show.traktId]
@@ -160,7 +165,7 @@ class ProgressItemsCase @Inject constructor(
               isPinned = isPinned,
               isOnHold = isOnHold,
               translations = translations,
-              userRating = rating.firstOrNull()?.rating,
+              userRating = userRating,
               watchedCount = watched,
               totalCount = total,
               seasonRatingsSummary = summaryText,

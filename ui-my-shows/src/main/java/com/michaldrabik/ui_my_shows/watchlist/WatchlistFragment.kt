@@ -123,11 +123,13 @@ class WatchlistFragment :
     launchAndRepeatStarted(
       { showsHost?.collectionSearchQuery?.collect { viewModel.onParentState(FollowedShowsUiState(searchQuery = it)) } },
       { viewModel.uiState.collect { render(it) } },
-      doAfterLaunch = {
-        viewModel.loadShows()
-        refreshUnprioritizedBanner()
-      },
     )
+  }
+
+  override fun onResume() {
+    super.onResume()
+    viewModel.loadShows()
+    refreshUnprioritizedBanner()
   }
 
   private fun refreshUnprioritizedBanner() {

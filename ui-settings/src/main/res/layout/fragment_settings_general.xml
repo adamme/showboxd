@@ -13,7 +13,7 @@
     android:id="@+id/settingsCategoryGeneral"
     style="@style/Settings.Category"
     android:text="@string/textSettingsGeneral"
-    app:layout_constraintBottom_toTopOf="@id/settingsLanguage"
+    app:layout_constraintBottom_toTopOf="@id/settingsAudienceRating"
     app:layout_constraintStart_toStartOf="parent"
     app:layout_constraintTop_toTopOf="parent"
     app:layout_constraintVertical_bias="0"
@@ -22,12 +22,64 @@
     />
 
   <androidx.constraintlayout.widget.ConstraintLayout
+    android:id="@+id/settingsAudienceRating"
+    style="@style/Settings.ItemLayout"
+    app:layout_constrainedWidth="true"
+    app:layout_constraintBottom_toTopOf="@id/settingsLanguage"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toBottomOf="@id/settingsCategoryGeneral"
+    >
+
+    <TextView
+      android:id="@+id/settingsAudienceRatingTitle"
+      style="@style/Settings.Title"
+      android:drawablePadding="8dp"
+      android:gravity="center_vertical"
+      android:text="@string/textSettingsAudienceRatingTitle"
+      app:drawableStartCompat="@drawable/ic_popcorn_gray"
+      app:layout_constraintBottom_toTopOf="@id/settingsAudienceRatingDescription"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toTopOf="parent"
+      app:layout_constraintVertical_chainStyle="packed"
+      />
+
+    <TextView
+      android:id="@+id/settingsAudienceRatingDescription"
+      style="@style/Settings.Summary"
+      android:layout_width="wrap_content"
+      android:layout_marginEnd="@dimen/spaceSmall"
+      android:text="@string/textSettingsAudienceRatingSummary"
+      app:layout_constrainedWidth="true"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintEnd_toStartOf="@id/settingsAudienceRatingValue"
+      app:layout_constraintHorizontal_bias="0"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toBottomOf="@id/settingsAudienceRatingTitle"
+      />
+
+    <TextView
+      android:id="@+id/settingsAudienceRatingValue"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:gravity="end"
+      android:maxLines="2"
+      android:textColor="?attr/colorAccent"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintTop_toTopOf="parent"
+      tools:text="Rotten Tomatoes"
+      />
+
+  </androidx.constraintlayout.widget.ConstraintLayout>
+
+  <androidx.constraintlayout.widget.ConstraintLayout
     android:id="@+id/settingsLanguage"
     style="@style/Settings.ItemLayout"
     app:layout_constraintBottom_toTopOf="@+id/settingsCountry"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/settingsCategoryGeneral"
+    app:layout_constraintTop_toBottomOf="@id/settingsAudienceRating"
     >
 
     <TextView
@@ -228,7 +280,7 @@
   <androidx.constraintlayout.widget.ConstraintLayout
     android:id="@+id/settingsMoviesEnabled"
     style="@style/Settings.ItemLayout"
-    app:layout_constraintBottom_toTopOf="@id/settingsAudienceRating"
+    app:layout_constraintBottom_toTopOf="@id/settingsIncludeSpecials"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
     app:layout_constraintTop_toBottomOf="@id/settingsTabletColumns"
@@ -272,64 +324,12 @@
   </androidx.constraintlayout.widget.ConstraintLayout>
 
   <androidx.constraintlayout.widget.ConstraintLayout
-    android:id="@+id/settingsAudienceRating"
-    style="@style/Settings.ItemLayout"
-    app:layout_constrainedWidth="true"
-    app:layout_constraintBottom_toTopOf="@id/settingsIncludeSpecials"
-    app:layout_constraintEnd_toEndOf="parent"
-    app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/settingsMoviesEnabled"
-    >
-
-    <TextView
-      android:id="@+id/settingsAudienceRatingTitle"
-      style="@style/Settings.Title"
-      android:drawablePadding="8dp"
-      android:gravity="center_vertical"
-      android:text="@string/textSettingsAudienceRatingTitle"
-      app:drawableStartCompat="@drawable/ic_popcorn_gray"
-      app:layout_constraintBottom_toTopOf="@id/settingsAudienceRatingDescription"
-      app:layout_constraintStart_toStartOf="parent"
-      app:layout_constraintTop_toTopOf="parent"
-      app:layout_constraintVertical_chainStyle="packed"
-      />
-
-    <TextView
-      android:id="@+id/settingsAudienceRatingDescription"
-      style="@style/Settings.Summary"
-      android:layout_width="wrap_content"
-      android:layout_marginEnd="@dimen/spaceSmall"
-      android:text="@string/textSettingsAudienceRatingSummary"
-      app:layout_constrainedWidth="true"
-      app:layout_constraintBottom_toBottomOf="parent"
-      app:layout_constraintEnd_toStartOf="@id/settingsAudienceRatingValue"
-      app:layout_constraintHorizontal_bias="0"
-      app:layout_constraintStart_toStartOf="parent"
-      app:layout_constraintTop_toBottomOf="@id/settingsAudienceRatingTitle"
-      />
-
-    <TextView
-      android:id="@+id/settingsAudienceRatingValue"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:gravity="end"
-      android:maxLines="2"
-      android:textColor="?attr/colorAccent"
-      app:layout_constraintBottom_toBottomOf="parent"
-      app:layout_constraintEnd_toEndOf="parent"
-      app:layout_constraintTop_toTopOf="parent"
-      tools:text="Rotten Tomatoes"
-      />
-
-  </androidx.constraintlayout.widget.ConstraintLayout>
-
-  <androidx.constraintlayout.widget.ConstraintLayout
     android:id="@+id/settingsIncludeSpecials"
     style="@style/Settings.ItemLayout"
     app:layout_constraintBottom_toTopOf="@id/settingsSeparator1"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/settingsAudienceRating"
+    app:layout_constraintTop_toBottomOf="@id/settingsMoviesEnabled"
     >
 
     <TextView

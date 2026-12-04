@@ -10,23 +10,15 @@
   android:orientation="vertical"
   >
 
-  <com.michaldrabik.ui_base.common.views.SearchView
-    android:id="@+id/followedMoviesSearchView"
-    android:layout_width="match_parent"
-    android:layout_height="@dimen/searchViewHeight"
-    android:layout_marginStart="@dimen/screenMarginHorizontal"
-    android:layout_marginTop="@dimen/spaceSmall"
-    android:layout_marginEnd="@dimen/screenMarginHorizontal"
-    />
-
   <LinearLayout
+    android:id="@+id/followedMoviesTopHeader"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="@dimen/screenMarginHorizontal"
-    android:layout_marginTop="10dp"
-    android:layout_marginEnd="@dimen/screenMarginHorizontal"
     android:gravity="center_vertical"
     android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/screenMarginHorizontal"
+    android:paddingTop="8dp"
+    android:paddingBottom="4dp"
     >
 
     <com.google.android.material.tabs.TabLayout
@@ -46,6 +38,7 @@
       android:layout_width="wrap_content"
       android:layout_height="30dp"
       android:layout_marginStart="8dp"
+      android:layout_marginEnd="6dp"
       android:background="@drawable/bg_pill_gray"
       android:clickable="true"
       android:focusable="true"
@@ -57,7 +50,48 @@
       android:textStyle="bold"
       />
 
+    <ProgressBar
+      android:id="@+id/followedMoviesSyncProgress"
+      style="?android:attr/progressBarStyleSmall"
+      android:layout_width="20dp"
+      android:layout_height="20dp"
+      android:layout_marginEnd="6dp"
+      android:visibility="gone"
+      />
+
+    <ImageButton
+      android:id="@+id/followedMoviesSearchIcon"
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:background="?attr/selectableItemBackgroundBorderless"
+      android:contentDescription="Search"
+      android:padding="7dp"
+      android:src="@drawable/ic_search"
+      app:tint="?android:attr/textColorPrimary"
+      />
+
+    <ImageButton
+      android:id="@+id/followedMoviesSettingsBtn"
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:background="?attr/selectableItemBackgroundBorderless"
+      android:contentDescription="@string/textSettings"
+      android:padding="7dp"
+      android:src="@drawable/ic_settings"
+      app:tint="?android:attr/textColorPrimary"
+      />
+
   </LinearLayout>
+
+  <com.michaldrabik.ui_base.common.views.SearchLocalView
+    android:id="@+id/followedMoviesSearchLocalView"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/searchLocalViewHeight"
+    android:layout_marginHorizontal="@dimen/screenMarginHorizontal"
+    android:layout_marginTop="4dp"
+    android:layout_marginBottom="4dp"
+    android:visibility="gone"
+    />
 
   <androidx.viewpager.widget.ViewPager
     android:id="@+id/followedMoviesPager"

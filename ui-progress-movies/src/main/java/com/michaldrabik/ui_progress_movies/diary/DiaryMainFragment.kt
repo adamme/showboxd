@@ -83,6 +83,7 @@ class DiaryMainFragment :
   private var cachedEntries: List<DiaryEntry> = emptyList()
   private var rewindAdapter: RewindCardsAdapter? = null
   private var loadJob: Job? = null
+  private var rewindJob: Job? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -132,13 +133,14 @@ class DiaryMainFragment :
   override fun onResume() {
     super.onResume()
     showNavigation()
-    scrobSyncRepository.triggerAudienceScoreBackfill()
     reloadDiary()
   }
 
   override fun onDestroyView() {
     loadJob?.cancel()
     loadJob = null
+    rewindJob?.cancel()
+    rewindJob = null
     rewindAdapter = null
     super.onDestroyView()
   }
@@ -312,10 +314,16 @@ class DiaryMainFragment :
         cachedEntries = entries
         binding.diaryMasterView.render(entries, diaryFilter, isLoading = false)
 
-        val rewinds = scrobSyncRepository.computeRewinds()
-        if (view == null || !isAdded) return@launch
-        rewindAdapter?.submitList(rewinds)
-        binding.pageDiaryRewind.rewindEmptyContainer.visibleIf(rewinds.isEmpty())
+        rewindJob?.cancel()
+        rewindJob = viewLifecycleOwner.lifecycleScope.launch {
+          runCatching {
+            val rewinds = scrobSyncRepository.computeRewinds()
+            if (view == null || !isAdded) return@launch
+            rewindAdapter?.submitList(rewinds)
+            binding.pageDiaryRewind.rewindEmptyContainer.visibleIf(rewinds.isEmpty())
+          }.onFailure { if (it !is CancellationException) Timber.w(it, "Failed to compute Rewinds") }
+        }
+        scrobSyncRepository.triggerAudienceScoreBackfill()
       } catch (e: CancellationException) {
         throw e
       } catch (e: Throwable) {

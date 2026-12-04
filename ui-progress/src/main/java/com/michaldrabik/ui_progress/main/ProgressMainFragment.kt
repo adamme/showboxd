@@ -206,7 +206,7 @@ class ProgressMainFragment :
 
       progressMainPager.run {
         adapter = this@ProgressMainFragment.adapter
-        offscreenPageLimit = ProgressMainAdapter.PAGES_COUNT
+        offscreenPageLimit = 1
         setCurrentItem(currentPage, false)
         addOnPageChangeListener(pageChangeListener)
       }

@@ -448,10 +448,36 @@ class ScrobSyncRepository @Inject constructor(
           watchlistSnapshotChecked = true
           val restored = ShowboxdSnapshotStore.readWatchlistMovies(remoteSource.scrobConfig.cacheDir)
           if (restored != null) {
-            cachedWatchlistMovieEntries = restored
+            val livePriorities = priorityByTmdbId
+            val liveFavs = favoriteKeys
+            val livePinned = remoteSource.scrobConfig.getPinnedTop5Ids().toHashSet()
+            val reconciled = if (livePriorities.isNotEmpty() || liveFavs.isNotEmpty() || livePinned.isNotEmpty()) {
+              restored.map { entry ->
+                val tmdbKey = entry.movie.ids.tmdb.id
+                val resolvedPrio = if (livePriorities.isNotEmpty()) {
+                  livePriorities[tmdbKey] ?: MoviePriority.UNPRIORITIZED
+                } else {
+                  entry.priority
+                }
+                val resolvedHeart = if (liveFavs.isNotEmpty()) {
+                  liveFavs.contains(tmdbKey to "movie")
+                } else {
+                  entry.isHearted
+                }
+                val resolvedPin = livePinned.contains(tmdbKey)
+                if (entry.priority == resolvedPrio && entry.isHearted == resolvedHeart && entry.isPinnedTop5 == resolvedPin) {
+                  entry
+                } else {
+                  entry.copy(priority = resolvedPrio, isHearted = resolvedHeart, isPinnedTop5 = resolvedPin)
+                }
+              }
+            } else {
+              restored
+            }
+            cachedWatchlistMovieEntries = reconciled
             watchlistCacheDirty = false
             watchlistLoadedAtMs = System.currentTimeMillis()
-            return restored
+            return reconciled
           }
         }
       }
@@ -743,24 +769,9 @@ class ScrobSyncRepository @Inject constructor(
     val loaded = loadForBundle(initialBundle)
     if (quickMode && (loaded.highDetail == null || loaded.medDetail == null || loaded.lowDetail == null || loaded.favDetail == null || loaded.pinnedDetail == null || (initialBundle.watchlist != null && loaded.watchlistDetail == null))) {
       val freshBundle = scrob.ensureShowboxdLists(useCachedIfAvailable = false)
-      val retried = loadForBundle(freshBundle)
-      return retried.copy(
-        watchlistDetail = retried.watchlistDetail ?: freshBundle.watchlist,
-        highDetail = retried.highDetail ?: freshBundle.high,
-        medDetail = retried.medDetail ?: freshBundle.medium,
-        lowDetail = retried.lowDetail ?: freshBundle.low,
-        favDetail = retried.favDetail ?: freshBundle.favorites,
-        pinnedDetail = retried.pinnedDetail ?: freshBundle.pinned,
-      )
+      return loadForBundle(freshBundle)
     }
-    return loaded.copy(
-      watchlistDetail = loaded.watchlistDetail ?: initialBundle.watchlist,
-      highDetail = loaded.highDetail ?: initialBundle.high,
-      medDetail = loaded.medDetail ?: initialBundle.medium,
-      lowDetail = loaded.lowDetail ?: initialBundle.low,
-      favDetail = loaded.favDetail ?: initialBundle.favorites,
-      pinnedDetail = loaded.pinnedDetail ?: initialBundle.pinned,
-    )
+    return loaded
   }
 
   private suspend fun syncWatchlistAndFavoritesStep(
@@ -770,13 +781,11 @@ class ScrobSyncRepository @Inject constructor(
     localChanged: AtomicBoolean,
   ): List<Movie> {
     val today = LocalDate.now()
+    val hasAllPriorityLists = lists.highDetail != null && lists.medDetail != null && lists.lowDetail != null
     val highItems = lists.highDetail?.items.orEmpty()
     val medItems = lists.medDetail?.items.orEmpty()
     val lowItems = lists.lowDetail?.items.orEmpty()
 
-    val highSet = highItems.filter { it.media.type == "movie" }.mapTo(HashSet()) { it.media.tmdbId }
-    val medSet = medItems.filter { it.media.type == "movie" }.mapTo(HashSet()) { it.media.tmdbId }
-    val lowSet = lowItems.filter { it.media.type == "movie" }.mapTo(HashSet()) { it.media.tmdbId }
     val favSet = lists.favDetail?.items.orEmpty().mapTo(HashSet()) { it.media.tmdbId to it.media.type }
 
     val newShowPriorityMap = HashMap<Long, MoviePriority>()
@@ -785,6 +794,10 @@ class ScrobSyncRepository @Inject constructor(
     highItems.filter { it.media.type == "series" && it.media.tmdbId > 0L }.forEach { newShowPriorityMap[it.media.tmdbId] = MoviePriority.HIGH }
 
     val newPriorityMap = HashMap<Long, MoviePriority>()
+    lowItems.filter { it.media.type == "movie" && it.media.tmdbId > 0L }.forEach { newPriorityMap[it.media.tmdbId] = MoviePriority.LOW }
+    medItems.filter { it.media.type == "movie" && it.media.tmdbId > 0L }.forEach { newPriorityMap[it.media.tmdbId] = MoviePriority.MEDIUM }
+    highItems.filter { it.media.type == "movie" && it.media.tmdbId > 0L }.forEach { newPriorityMap[it.media.tmdbId] = MoviePriority.HIGH }
+
     val watchlistMovies = ArrayList<Movie>()
     val existingLocalWl = localSource.watchlistMovies.getAll()
     val existingLocalWlIds = existingLocalWl.mapTo(HashSet()) { it.idTrakt }
@@ -825,13 +838,9 @@ class ScrobSyncRepository @Inject constructor(
       syncedWatchlistTraktIds.add(movie.traktId)
       watchlistMovies.add(movie)
 
-      val prio = when {
-        highSet.contains(m.tmdbId) -> MoviePriority.HIGH
-        medSet.contains(m.tmdbId) -> MoviePriority.MEDIUM
-        lowSet.contains(m.tmdbId) -> MoviePriority.LOW
-        else -> MoviePriority.UNPRIORITIZED
+      if (m.tmdbId > 0L && !newPriorityMap.containsKey(m.tmdbId)) {
+        newPriorityMap[m.tmdbId] = MoviePriority.UNPRIORITIZED
       }
-      newPriorityMap[m.tmdbId] = prio
 
       if (!existingLocalWlIds.contains(movie.traktId)) {
         wlToInsert.add(WatchlistMovie.fromTraktId(movie.traktId, nowMs))
@@ -842,14 +851,19 @@ class ScrobSyncRepository @Inject constructor(
       }
     }
 
-    if (newPriorityMap != priorityByTmdbId || newShowPriorityMap != showPriorityByTmdbId || favSet != favoriteKeys) {
-      localChanged.set(true)
-    }
-    setPrioritiesAndPersist(newPriorityMap)
-    if (lists.highDetail != null && lists.medDetail != null && lists.lowDetail != null) {
+    if (hasAllPriorityLists) {
+      if (newPriorityMap != priorityByTmdbId || newShowPriorityMap != showPriorityByTmdbId) {
+        localChanged.set(true)
+      }
+      setPrioritiesAndPersist(newPriorityMap)
       setShowPrioritiesAndPersist(newShowPriorityMap)
     }
-    setFavoritesAndPersist(favSet)
+    if (lists.favDetail != null) {
+      if (favSet != favoriteKeys) {
+        localChanged.set(true)
+      }
+      setFavoritesAndPersist(favSet)
+    }
 
     if (lists.pinnedDetail != null) {
       val remotePinned = lists.pinnedDetail.items

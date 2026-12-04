@@ -25,6 +25,7 @@ import com.michaldrabik.repository.scrob.WatchlistMovieEntry
 import com.michaldrabik.ui_base.common.OnScrollResetListener
 import com.michaldrabik.ui_base.events.EventsManager
 import com.michaldrabik.ui_base.events.ReloadData
+import com.michaldrabik.ui_base.events.ScrobSyncComplete
 import com.michaldrabik.ui_base.utilities.extensions.dimenToPx
 import com.michaldrabik.ui_base.utilities.extensions.doOnApplyWindowInsets
 import com.michaldrabik.ui_base.utilities.extensions.onClick
@@ -36,6 +37,7 @@ import com.michaldrabik.ui_progress_movies.main.TonightCarouselAdapter
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -83,8 +85,15 @@ class RandomMoviesTabFragment :
 
     viewLifecycleOwner.lifecycleScope.launch {
       viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-        eventsManager.events.collect { event ->
-          if (event is ReloadData) {
+        launch {
+          eventsManager.events.collect { event ->
+            if (event is ReloadData || event is ScrobSyncComplete) {
+              reloadData(force = true)
+            }
+          }
+        }
+        launch {
+          scrobSyncRepository.syncVersion.drop(1).collect {
             reloadData(force = true)
           }
         }

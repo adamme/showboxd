@@ -40,12 +40,16 @@ class CollectionItemDiffCallback : DiffUtil.ItemCallback<CollectionListItem>() {
     newItem: CollectionListItem.ShowItem,
   ): Boolean =
     oldItem.show.firstAired == newItem.show.firstAired &&
+      oldItem.show.status == newItem.show.status &&
+      oldItem.show.overview == newItem.show.overview &&
       oldItem.image == newItem.image &&
       oldItem.isLoading == newItem.isLoading &&
       oldItem.translation == newItem.translation &&
       oldItem.sortOrder == newItem.sortOrder &&
       oldItem.spoilers == newItem.spoilers &&
-      oldItem.userRating == newItem.userRating
+      oldItem.userRating == newItem.userRating &&
+      oldItem.priority == newItem.priority &&
+      oldItem.isPinned == newItem.isPinned
 
   private fun areContentsTheSame(
     oldItem: CollectionListItem.FiltersItem,

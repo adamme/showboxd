@@ -572,9 +572,7 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
           b.diaryItemSeriesAvg.visibility = View.GONE
         }
 
-        val showAudience = entry.type == DiaryEntryType.MOVIE &&
-          (entry.ratingStars ?: 0f) > 0f &&
-          !entry.audienceScore.isNullOrBlank()
+        val showAudience = (entry.ratingStars ?: 0f) > 0f && !entry.audienceScore.isNullOrBlank()
         b.diaryItemAudienceRow.visibility = if (showAudience) View.VISIBLE else View.GONE
         if (showAudience) {
           b.diaryItemAudienceScore.text = entry.audienceScore

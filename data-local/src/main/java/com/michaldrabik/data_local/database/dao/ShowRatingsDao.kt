@@ -34,4 +34,7 @@ interface ShowRatingsDao :
 
   @Query("SELECT * FROM shows_ratings WHERE id_trakt == :traktId")
   override suspend fun getById(traktId: Long): ShowRatings?
+
+  @Query("SELECT * FROM shows_ratings")
+  override suspend fun getAll(): List<ShowRatings>
 }

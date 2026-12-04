@@ -15,12 +15,20 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import timber.log.Timber
+import java.io.BufferedReader
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.InputStreamReader
 import java.net.URLEncoder
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.GZIPInputStream
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
@@ -35,6 +43,8 @@ class MovieMetadataEnricher @Inject constructor(
   companion object {
     private const val CURRENT_CACHE_VERSION = 6
     private const val CACHE_TTL_MS = 12L * 60L * 60L * 1000L // 12 hours
+    private const val IMDB_DATASET_TTL_MS = 24L * 60L * 60L * 1000L // 24 hours
+    private const val IMDB_RATINGS_DATASET_URL = "https://datasets.imdbws.com/title.ratings.tsv.gz"
     private const val OMDB_RATE_LIMIT_COOLDOWN_MS = 60L * 60L * 1000L // 1 hour
     private const val NEW_RELEASE_WINDOW_DAYS = 180L
     private const val CATALOG_CUTOFF_DAYS = 365L
@@ -176,6 +186,8 @@ class MovieMetadataEnricher @Inject constructor(
   }
 
   private val cacheMutex = Mutex()
+  private val imdbDatasetMutex = Mutex()
+  private val imdbDatasetMemCache = ConcurrentHashMap<String, String>()
   private var vodCalendarCache: Map<String, String> = emptyMap()
   private var vodCalendarFetchedAt: Long = 0L
 
@@ -190,6 +202,14 @@ class MovieMetadataEnricher @Inject constructor(
       .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
       .readTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
       .callTimeout(7, java.util.concurrent.TimeUnit.SECONDS)
+      .build()
+  }
+
+  private val datasetHttpClient by lazy {
+    httpClient.newBuilder()
+      .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+      .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+      .callTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
       .build()
   }
 
@@ -224,6 +244,7 @@ class MovieMetadataEnricher @Inject constructor(
     title: String,
     year: Int,
     existingTmdbRating: Float = -1f,
+    isSeries: Boolean = false,
   ): AudienceScoreFetchResult = withContext(Dispatchers.IO) {
     val cleanTitle = title.replace(Regex("\\s*\\(\\d{4}\\)\\s*$"), "").trim()
     var resolvedImdb = imdbId.trim()
@@ -231,9 +252,16 @@ class MovieMetadataEnricher @Inject constructor(
 
     suspend fun ensureScrobIdsIfNeeded() {
       if (scrobConfig.isScrobConfigured && tmdbId > 0L && (resolvedImdb.isBlank() || tmdbVal <= 0f)) {
-        runCatching { scrobClient.fetchMovieDetail(tmdbId) }.getOrNull()?.let { sm ->
-          if (resolvedImdb.isBlank() && sm.imdbId.isNotBlank()) resolvedImdb = sm.imdbId
-          if (tmdbVal <= 0f && sm.tmdbRating > 0f) tmdbVal = sm.tmdbRating
+        if (isSeries) {
+          runCatching { scrobClient.fetchShowDetail(tmdbId) }.getOrNull()?.media?.let { sm ->
+            if (resolvedImdb.isBlank() && sm.imdbId.isNotBlank()) resolvedImdb = sm.imdbId
+            if (tmdbVal <= 0f && sm.tmdbRating > 0f) tmdbVal = sm.tmdbRating
+          }
+        } else {
+          runCatching { scrobClient.fetchMovieDetail(tmdbId) }.getOrNull()?.let { sm ->
+            if (resolvedImdb.isBlank() && sm.imdbId.isNotBlank()) resolvedImdb = sm.imdbId
+            if (tmdbVal <= 0f && sm.tmdbRating > 0f) tmdbVal = sm.tmdbRating
+          }
         }
       }
     }
@@ -248,18 +276,21 @@ class MovieMetadataEnricher @Inject constructor(
       }
       AudienceRatingService.IMDB -> {
         if (resolvedImdb.isBlank()) ensureScrobIdsIfNeeded()
-        var score = if (resolvedImdb.isNotBlank()) fetchCinemetaImdbScore(resolvedImdb, isSeries = false) else null
+        var score = if (resolvedImdb.isNotBlank()) fetchCinemetaImdbScore(resolvedImdb, isSeries = isSeries) else null
         var omdbMeta: String? = null
         if (score.isNullOrBlank() && isOmdbAvailable()) {
-          val omdb = fetchOmdbScores(resolvedImdb, cleanTitle, year, isSeries = false)
+          val omdb = fetchOmdbScores(resolvedImdb, cleanTitle, year, isSeries = isSeries)
           if (omdb != null) {
             if (resolvedImdb.isBlank() && omdb.imdbId.isNotBlank()) resolvedImdb = omdb.imdbId
             score = omdb.imdbRating.takeIf { it.isNotBlank() }
             omdbMeta = omdb.metascore.takeIf { it.isNotBlank() }
           }
           if (score.isNullOrBlank() && resolvedImdb.isNotBlank()) {
-            score = fetchCinemetaImdbScore(resolvedImdb, isSeries = false)
+            score = fetchCinemetaImdbScore(resolvedImdb, isSeries = isSeries)
           }
+        }
+        if (score.isNullOrBlank() && resolvedImdb.isNotBlank()) {
+          score = fetchImdbDatasetScore(resolvedImdb)
         }
         AudienceScoreFetchResult(
           tmdbScore = if (tmdbVal > 0f) String.format(Locale.ENGLISH, "%.1f", tmdbVal) else null,
@@ -269,8 +300,14 @@ class MovieMetadataEnricher @Inject constructor(
         )
       }
       AudienceRatingService.ROTTEN_TOMATOES -> {
-        val rt = if (year > 1900 && cleanTitle.isNotBlank()) {
-          scrapeRottenTomatoes(cleanTitle, year, client = scoresHttpClient)
+        val rt = if (cleanTitle.isNotBlank()) {
+          if (isSeries) {
+            scrapeRottenTomatoesTv(cleanTitle, year)
+          } else if (year > 1900) {
+            scrapeRottenTomatoes(cleanTitle, year, client = scoresHttpClient)
+          } else {
+            null
+          }
         } else {
           null
         }
@@ -281,11 +318,15 @@ class MovieMetadataEnricher @Inject constructor(
         )
       }
       AudienceRatingService.METASCORE -> {
-        var meta = if (cleanTitle.isNotBlank()) scrapeMetacriticScore(cleanTitle, year = year, isSeries = false) else null
+        var meta = if (cleanTitle.isNotBlank()) {
+          scrapeMetacriticScore(cleanTitle, year = year, isSeries = isSeries)
+        } else {
+          null
+        }
         var omdbImdb: String? = null
         if (meta.isNullOrBlank() && isOmdbAvailable()) {
           if (resolvedImdb.isBlank()) ensureScrobIdsIfNeeded()
-          val omdb = fetchOmdbScores(resolvedImdb, cleanTitle, year, isSeries = false)
+          val omdb = fetchOmdbScores(resolvedImdb, cleanTitle, year, isSeries = isSeries)
           if (omdb != null) {
             if (resolvedImdb.isBlank() && omdb.imdbId.isNotBlank()) resolvedImdb = omdb.imdbId
             meta = omdb.metascore.takeIf { it.isNotBlank() }
@@ -377,6 +418,7 @@ class MovieMetadataEnricher @Inject constructor(
       val finalImdb = cinemetaInitial?.takeIf { it.isNotBlank() }
         ?: omdb?.imdbRating?.takeIf { it.isNotBlank() }
         ?: finalImdbId?.takeIf { it != resolvedImdb }?.let { fetchCinemetaImdbScore(it, isSeries) }
+        ?: finalImdbId?.let { fetchImdbDatasetScore(it) }
       val finalMeta = mc?.takeIf { it.isNotBlank() } ?: omdb?.metascore?.takeIf { it.isNotBlank() }
       val finalRt = rt?.audienceScore?.takeIf { it.isNotBlank() }
         ?: rt?.criticScore?.takeIf { it.isNotBlank() }
@@ -1233,6 +1275,92 @@ class MovieMetadataEnricher @Inject constructor(
     }.getOrNull() ?: return null
     if (rating.isBlank() || rating == "N/A" || rating == "0" || rating == "0.0") return null
     return rating
+  }
+
+  internal fun parseImdbRatingFromTsvStream(
+    stream: InputStream,
+    targetImdbId: String,
+  ): String? {
+    val cleanId = targetImdbId.trim()
+    if (cleanId.isBlank()) return null
+    val prefix = "$cleanId\t"
+    val reader = BufferedReader(InputStreamReader(stream, Charsets.UTF_8), 64 * 1024)
+    var line = reader.readLine()
+    while (line != null) {
+      if (line.startsWith(prefix)) {
+        val tab1 = prefix.length
+        val tab2 = line.indexOf('\t', tab1)
+        val rating = (if (tab2 > tab1) line.substring(tab1, tab2) else line.substring(tab1)).trim()
+        if (rating.isNotBlank() && rating != "\\N" && rating != "0" && rating != "0.0") {
+          return rating
+        }
+        return null
+      }
+      line = reader.readLine()
+    }
+    return null
+  }
+
+  private suspend fun fetchImdbDatasetScore(imdbId: String): String? {
+    val cleanId = imdbId.trim()
+    if (!cleanId.startsWith("tt")) return null
+    imdbDatasetMemCache[cleanId]?.let { return it }
+
+    return imdbDatasetMutex.withLock {
+      imdbDatasetMemCache[cleanId]?.let { return@withLock it }
+      val cacheDir = scrobConfig.cacheDir.apply { mkdirs() }
+      val datasetFile = File(cacheDir, "imdb_title_ratings.tsv.gz")
+      val now = System.currentTimeMillis()
+      val needsDownload = !datasetFile.exists() ||
+        datasetFile.length() < 1024L ||
+        (now - datasetFile.lastModified()) >= IMDB_DATASET_TTL_MS
+
+      if (needsDownload) {
+        val tmpFile = File(cacheDir, "imdb_title_ratings.tsv.gz.tmp")
+        val downloaded = runCatching {
+          val req = Request.Builder()
+            .url(IMDB_RATINGS_DATASET_URL)
+            .header("User-Agent", USER_AGENT)
+            .get()
+            .build()
+          datasetHttpClient.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) return@use false
+            val body = res.body ?: return@use false
+            body.byteStream().use { input ->
+              FileOutputStream(tmpFile).use { output ->
+                input.copyTo(output, 64 * 1024)
+              }
+            }
+            tmpFile.length() > 1024L
+          }
+        }.getOrElse {
+          Timber.d(it, "Failed to download IMDb ratings dataset")
+          false
+        }
+        if (downloaded) {
+          if (datasetFile.exists()) datasetFile.delete()
+          if (!tmpFile.renameTo(datasetFile)) {
+            tmpFile.delete()
+          }
+        } else {
+          tmpFile.delete()
+        }
+      }
+
+      if (!datasetFile.exists() || datasetFile.length() < 1024L) return@withLock null
+      val score = runCatching {
+        GZIPInputStream(FileInputStream(datasetFile)).use { gz ->
+          parseImdbRatingFromTsvStream(gz, cleanId)
+        }
+      }.onFailure {
+        Timber.d(it, "Failed to parse IMDb dataset for $cleanId")
+      }.getOrNull()
+
+      if (!score.isNullOrBlank()) {
+        imdbDatasetMemCache[cleanId] = score
+      }
+      score
+    }
   }
 
   private fun fetchOmdbDetail(imdbId: String, cleanTitle: String, year: Int): OmdbDetail? {

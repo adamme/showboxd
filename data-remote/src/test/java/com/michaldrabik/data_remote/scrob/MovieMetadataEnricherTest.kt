@@ -235,4 +235,19 @@ class MovieMetadataEnricherTest {
       ),
     )
   }
+
+  @Test
+  fun `parseImdbRatingFromTsvStream extracts matching rating and skips missing ids`() {
+    val enricher = createEnricher()
+    val sampleTsv = (
+      "tconst\taverageRating\tnumVotes\n" +
+        "tt0111161\t9.3\t2900000\n" +
+        "tt33406999\t7.1\t1080\n" +
+        "tt9999999\t\\N\t0\n"
+      ).toByteArray(Charsets.UTF_8)
+
+    assertEquals("7.1", enricher.parseImdbRatingFromTsvStream(sampleTsv.inputStream(), "tt33406999"))
+    assertEquals(null, enricher.parseImdbRatingFromTsvStream(sampleTsv.inputStream(), "tt9999999"))
+    assertEquals(null, enricher.parseImdbRatingFromTsvStream(sampleTsv.inputStream(), "tt0000000"))
+  }
 }

@@ -1,19 +1,37 @@
 package com.michaldrabik.data_remote.scrob
 
+import android.content.Context
 import android.content.SharedPreferences
 import com.michaldrabik.data_remote.Config
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
+import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
 
 @Singleton
-class ScrobConfigProvider @Inject constructor(
-  @Named("scrobPreferences") private val prefs: SharedPreferences,
+class ScrobConfigProvider private constructor(
+  private val prefs: SharedPreferences,
+  private val cacheDirResolver: () -> File,
 ) {
+
+  @Inject
+  constructor(
+    @Named("scrobPreferences") prefs: SharedPreferences,
+    @ApplicationContext context: Context,
+  ) : this(prefs, { context.applicationContext.cacheDir })
+
+  constructor(
+    prefs: SharedPreferences,
+    cacheDir: File = File(System.getProperty("java.io.tmpdir"), "showboxd_cache"),
+  ) : this(prefs, { cacheDir })
+
+  val cacheDir: File
+    get() = cacheDirResolver()
 
   companion object {
     private const val KEY_SCROB_URL = "SHOWBOXD_SCROB_SERVER_URL"

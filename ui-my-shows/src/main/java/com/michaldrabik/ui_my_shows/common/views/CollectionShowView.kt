@@ -94,6 +94,7 @@ class CollectionShowView : ShowView<CollectionListItem.ShowItem> {
       val isComingSoon = (releaseDate != null && releaseDate.isAfter(nowUtc)) ||
         item.show.status == ShowStatus.UPCOMING ||
         item.show.status == ShowStatus.PLANNED ||
+        item.show.status == ShowStatus.IN_PRODUCTION ||
         item.show.year > LocalDate.now().year
       if (isComingSoon) {
         collectionShowStatusPill.visible()

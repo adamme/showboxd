@@ -29,6 +29,7 @@ import com.michaldrabik.ui_progress.progress.cases.ProgressHeadersCase
 import com.michaldrabik.ui_progress.progress.cases.ProgressItemsCase
 import com.michaldrabik.ui_progress.progress.cases.ProgressSortOrderCase
 import com.michaldrabik.ui_progress.progress.recycler.ProgressListItem
+import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +49,7 @@ class ProgressViewModel @Inject constructor(
   private val imagesProvider: ShowImagesProvider,
   private val userTraktManager: UserTraktManager,
   private val scrobConfig: ScrobConfigProvider,
-  private val workManager: WorkManager,
+  private val workManager: Lazy<WorkManager>,
   private val translationsRepository: TranslationsRepository,
   private val settingsRepository: SettingsRepository,
 ) : ViewModel(),
@@ -69,11 +70,18 @@ class ProgressViewModel @Inject constructor(
   private var lastLoadedAtMs = 0L
 
   init {
-    itemsCase.peekCachedItems()?.let { cached ->
+    val cached = itemsCase.peekCachedItems()
+    if (cached != null) {
       itemsState.value = cached
       overscrollState.value = (scrobConfig.isScrobConfigured || userTraktManager.isAuthorized()) && cached.isNotEmpty()
+      if (itemsCase.isFreshInMemory()) {
+        lastLoadedAtMs = System.currentTimeMillis()
+      } else {
+        loadItems()
+      }
+    } else {
+      loadItems()
     }
-    loadItems()
   }
 
   fun onParentState(state: ProgressMainUiState) {
@@ -190,12 +198,13 @@ class ProgressViewModel @Inject constructor(
   }
 
   fun startTraktSync() {
+    val wm = workManager.get()
     if (scrobConfig.isScrobConfigured) {
-      ScrobSyncWorker.scheduleOneOff(workManager)
+      ScrobSyncWorker.scheduleOneOff(wm)
     }
     if (userTraktManager.isAuthorized()) {
       TraktSyncWorker.scheduleOneOff(
-        workManager,
+        wm,
         isImport = true,
         isExport = true,
         isSilent = false,
@@ -208,6 +217,9 @@ class ProgressViewModel @Inject constructor(
       value?.toMutableList()?.apply {
         findReplace(newItem) { it.isSameAs(newItem) }
       }
+    }
+    if (searchQuery.isNullOrEmpty()) {
+      itemsCase.updateCachedItems(itemsState.value, viewModelScope)
     }
     scrollState.update { Event(false) }
   }

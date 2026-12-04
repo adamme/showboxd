@@ -2,13 +2,17 @@ package com.michaldrabik.ui_base.common.views
 
 import android.content.Context
 import android.util.AttributeSet
+import android.graphics.drawable.Drawable
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.engine.DiskCacheStrategy
+import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.load.resource.bitmap.CenterCrop
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
-import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade
-import com.michaldrabik.common.Config.IMAGE_FADE_DURATION_MS
+import com.bumptech.glide.request.RequestListener
+import com.bumptech.glide.request.target.Target
 import com.michaldrabik.common.Config.MAIN_GRID_SPAN
 import com.michaldrabik.common.Config.MAIN_GRID_SPAN_TABLET
 import com.michaldrabik.ui_base.R
@@ -47,6 +51,8 @@ abstract class ShowView<Item : ListItem> : FrameLayout {
 
   protected abstract val imageView: ImageView
   protected abstract val placeholderView: ImageView
+  protected open val imageOverrideWidth: Int = 0
+  protected open val imageOverrideHeight: Int = 0
 
   var itemClickListener: ((Item) -> Unit)? = null
   var itemLongClickListener: ((Item) -> Unit)? = null
@@ -78,15 +84,46 @@ abstract class ShowView<Item : ListItem> : FrameLayout {
       return
     }
 
-    Glide
+    val request = Glide
       .with(this)
       .load(item.image.fullFileUrl)
+      .diskCacheStrategy(DiskCacheStrategy.ALL)
+      .let { req ->
+        if (imageOverrideWidth > 0 && imageOverrideHeight > 0) {
+          req.override(imageOverrideWidth, imageOverrideHeight)
+        } else {
+          req
+        }
+      }
       .transform(centerCropTransformation, cornersTransformation)
-      .transition(withCrossFade(IMAGE_FADE_DURATION_MS))
-      .withSuccessListener { onImageLoadSuccess() }
-      .withFailListener { onImageLoadFail(item) }
-      .into(imageView)
+      .dontAnimate()
+      .addListener(object : RequestListener<Drawable?> {
+        override fun onLoadFailed(
+          e: GlideException?,
+          model: Any?,
+          target: Target<Drawable?>,
+          isFirstResource: Boolean,
+        ): Boolean {
+          onImageLoadFail(item)
+          return false
+        }
+
+        override fun onResourceReady(
+          resource: Drawable?,
+          model: Any,
+          target: Target<Drawable?>?,
+          dataSource: DataSource,
+          isFirstResource: Boolean,
+        ): Boolean {
+          onImageDrawableReady(item, resource)
+          onImageLoadSuccess()
+          return false
+        }
+      })
+    request.into(imageView)
   }
+
+  protected open fun onImageDrawableReady(item: Item, drawable: Drawable?) = Unit
 
   protected open fun onImageLoadSuccess() = imageLoadCompleteListener?.invoke()
 

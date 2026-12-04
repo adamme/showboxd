@@ -330,11 +330,8 @@ class ProgressFragment :
           progressEmptyView.root.visibleIf(it.isEmpty() && !isLoading && !isSearching)
           progressTipItem.visibleIf(it.count() >= 3 && !isTipShown(Tip.WATCHLIST_ITEM_PIN))
           if (progressRecycler.visibility != View.VISIBLE) {
-            progressRecycler
-              .fadeIn(
-                duration = 200,
-                withHardware = true,
-              ).add(animations)
+            progressRecycler.alpha = 1f
+            progressRecycler.visibility = View.VISIBLE
           }
           if (!didNotifyParentReady) {
             didNotifyParentReady = true

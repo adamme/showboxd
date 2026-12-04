@@ -94,7 +94,7 @@ class BrowseMoviesTabFragment :
         launch {
           eventsManager.events.collect { event ->
             if (event is ReloadData) {
-              reloadData()
+              reloadData(force = true)
             }
           }
         }
@@ -106,7 +106,7 @@ class BrowseMoviesTabFragment :
     super.onResume()
     selectedGenres = settingsRepository.filters.watchlistMoviesGenres
     updateGenreChipUi()
-    reloadData()
+    reloadData(force = false)
   }
 
   override fun onDestroyView() {
@@ -182,6 +182,9 @@ class BrowseMoviesTabFragment :
     with(binding) {
       (browseSearchInput.parent?.parent as? View)?.visibility = View.GONE
       browseRecycler.layoutManager = LinearLayoutManager(requireContext())
+      browseRecycler.setHasFixedSize(true)
+      browseRecycler.setItemViewCacheSize(20)
+      browseRecycler.itemAnimator = null
       browseRecycler.adapter = browseAdapter
 
       browseSearchInput.doAfterTextChanged { editable ->
@@ -239,13 +242,19 @@ class BrowseMoviesTabFragment :
     )
   }
 
-  private fun reloadData() {
+  private fun reloadData(force: Boolean = true) {
     if (view == null || !isAdded) return
+    if (!force && allEntries.isNotEmpty() && scrobSyncRepository.isWatchlistMoviesCacheFresh()) {
+      renderList()
+      return
+    }
     loadJob?.cancel()
     loadJob = viewLifecycleOwner.lifecycleScope.launch {
       try {
-        allEntries = scrobSyncRepository.loadWatchlistMovieEntries(forceRefreshMetadata = false)
-        if (_binding != null && isAdded) {
+        val loaded = scrobSyncRepository.loadWatchlistMovieEntries(forceRefreshMetadata = false)
+        val changed = allEntries.size != loaded.size || allEntries != loaded
+        allEntries = loaded
+        if (_binding != null && isAdded && (changed || browseAdapter?.itemCount == 0)) {
           renderList()
         }
       } catch (e: CancellationException) {

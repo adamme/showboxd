@@ -65,6 +65,7 @@ import com.michaldrabik.ui_base.utilities.extensions.showInfoSnackbar
 import com.michaldrabik.ui_base.utilities.extensions.visible
 import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_settings.helpers.AppLanguage
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -96,7 +97,7 @@ class MainActivity :
   private val navigationPadding by lazy { dimenToPx(R.dimen.spaceMedium) }
   private val decelerateInterpolator by lazy { DecelerateInterpolator(2F) }
 
-  @Inject lateinit var workManager: WorkManager
+  @Inject lateinit var workManager: Lazy<WorkManager>
   @Inject lateinit var eventsManager: EventsManager
   @Inject lateinit var deepLinkResolver: DeepLinkResolver
   @Inject lateinit var settingsRepository: SettingsRepository
@@ -137,9 +138,10 @@ class MainActivity :
   override fun onStart() {
     super.onStart()
     lifecycleScope.launch(Dispatchers.IO) {
-      delay(3_000)
-      ShowsMoviesSyncWorker.schedule(workManager)
-      ScrobSyncWorker.scheduleBackgroundIfStale(workManager, scrobConfig)
+      delay(8_000)
+      val wm = workManager.get()
+      ShowsMoviesSyncWorker.schedule(wm)
+      ScrobSyncWorker.scheduleBackgroundIfStale(wm, scrobConfig, minIntervalMs = 10L * 60L * 1000L)
     }
   }
 
@@ -203,8 +205,11 @@ class MainActivity :
       }
     }
     viewModel.initialize()
-    viewModel.refreshTraktSyncSchedule()
-    viewModel.refreshBackupExportSchedule()
+    lifecycleScope.launch(Dispatchers.IO) {
+      delay(5_000)
+      viewModel.refreshTraktSyncSchedule()
+      viewModel.refreshBackupExportSchedule()
+    }
   }
 
   private fun setupView() {

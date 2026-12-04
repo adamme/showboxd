@@ -44,9 +44,11 @@ import com.michaldrabik.ui_navigation.java.NavigationArgs
 import com.michaldrabik.ui_progress_movies.R
 import com.michaldrabik.ui_progress_movies.databinding.FragmentDiaryMainBinding
 import com.michaldrabik.ui_progress_movies.main.RewindCardsAdapter
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -74,16 +76,18 @@ class DiaryMainFragment :
 
   @Inject lateinit var scrobSyncRepository: ScrobSyncRepository
   @Inject lateinit var scrobConfig: ScrobConfigProvider
-  @Inject lateinit var workManager: WorkManager
+  @Inject lateinit var workManager: Lazy<WorkManager>
 
   private var currentTab = TAB_ALL
   private var diaryFilter = DiaryFilter.ALL
   private var isRatingFilterActive = false
   private var isSearching = false
   private var cachedEntries: List<DiaryEntry> = emptyList()
+  private var rewindsLoaded = false
   private var rewindAdapter: RewindCardsAdapter? = null
   private var loadJob: Job? = null
   private var rewindJob: Job? = null
+  private var backfillJob: Job? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -97,34 +101,44 @@ class DiaryMainFragment :
     savedInstanceState: Bundle?,
   ) {
     super.onViewCreated(view, savedInstanceState)
+    rewindsLoaded = false
+    scrobSyncRepository.peekCachedDiaryEntries()?.let { cached ->
+      cachedEntries = cached
+    }
     setupHeader()
     setupDiaryView()
     setupRewindPage()
+    scrobSyncRepository.peekCachedRewinds()?.let { cachedRw ->
+      rewindsLoaded = true
+      rewindAdapter?.submitList(cachedRw)
+      binding.pageDiaryRewind.rewindEmptyContainer.visibleIf(cachedRw.isEmpty())
+    }
     setupTabs()
     setupInsets()
     selectTab(currentTab)
-    scrobSyncRepository.peekCachedDiaryEntries()?.let { cached ->
-      cachedEntries = cached
-      binding.diaryMasterView.render(cached, diaryFilter, isLoading = false)
-    }
 
     viewLifecycleOwner.lifecycleScope.launch {
       viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
         launch {
           scrobSyncRepository.syncVersion.drop(1).collect {
             if (view == null || !isAdded) return@collect
-            reloadDiary()
+            rewindsLoaded = false
+            reloadDiary(force = true)
           }
         }
       }
     }
 
-    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observe(viewLifecycleOwner) { works ->
-      if (view == null || !isAdded) return@observe
-      val running = works.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
-      binding.diarySyncProgress.visibleIf(running)
-      if (!running) {
-        binding.diarySwipeRefresh.isRefreshing = false
+    viewLifecycleOwner.lifecycleScope.launch {
+      delay(1_500)
+      if (view == null || !isAdded) return@launch
+      workManager.get().getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observe(viewLifecycleOwner) { works ->
+        if (view == null || !isAdded) return@observe
+        val running = works.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+        binding.diarySyncProgress.visibleIf(running)
+        if (!running) {
+          binding.diarySwipeRefresh.isRefreshing = false
+        }
       }
     }
   }
@@ -137,7 +151,7 @@ class DiaryMainFragment :
   override fun onResume() {
     super.onResume()
     showNavigation()
-    reloadDiary()
+    reloadDiary(force = false)
   }
 
   override fun onDestroyView() {
@@ -145,6 +159,8 @@ class DiaryMainFragment :
     loadJob = null
     rewindJob?.cancel()
     rewindJob = null
+    backfillJob?.cancel()
+    backfillJob = null
     rewindAdapter = null
     super.onDestroyView()
   }
@@ -233,6 +249,8 @@ class DiaryMainFragment :
         if (cachedEntries.isNotEmpty()) {
           diaryMasterView.render(cachedEntries, diaryFilter, isLoading = false)
         }
+      } else if (!rewindsLoaded) {
+        loadRewindsIfNeeded()
       }
     }
   }
@@ -308,26 +326,49 @@ class DiaryMainFragment :
     }
   }
 
-  private fun reloadDiary() {
+  private fun loadRewindsIfNeeded() {
     if (view == null || !isAdded) return
+    rewindJob?.cancel()
+    rewindJob = viewLifecycleOwner.lifecycleScope.launch {
+      runCatching {
+        val rewinds = scrobSyncRepository.peekCachedRewinds() ?: scrobSyncRepository.computeRewinds()
+        if (view == null || !isAdded) return@launch
+        rewindsLoaded = true
+        rewindAdapter?.submitList(rewinds)
+        binding.pageDiaryRewind.rewindEmptyContainer.visibleIf(rewinds.isEmpty())
+      }.onFailure { if (it !is CancellationException) Timber.w(it, "Failed to compute Rewinds") }
+    }
+  }
+
+  private fun reloadDiary(force: Boolean = true) {
+    if (view == null || !isAdded) return
+    if (!force && cachedEntries.isNotEmpty() && scrobSyncRepository.isDiaryCacheFresh()) {
+      if (currentTab == TAB_REWIND && !rewindsLoaded) {
+        loadRewindsIfNeeded()
+      }
+      return
+    }
     loadJob?.cancel()
     loadJob = viewLifecycleOwner.lifecycleScope.launch {
       try {
         val entries = scrobSyncRepository.loadMasterDiaryEntries(DiaryFilter.ALL)
         if (view == null || !isAdded) return@launch
+        val changed = cachedEntries.size != entries.size ||
+          cachedEntries.indices.any { i -> !cachedEntries[i].hasSameUiContent(entries[i]) }
         cachedEntries = entries
-        binding.diaryMasterView.render(entries, diaryFilter, isLoading = false)
-
-        rewindJob?.cancel()
-        rewindJob = viewLifecycleOwner.lifecycleScope.launch {
-          runCatching {
-            val rewinds = scrobSyncRepository.computeRewinds()
-            if (view == null || !isAdded) return@launch
-            rewindAdapter?.submitList(rewinds)
-            binding.pageDiaryRewind.rewindEmptyContainer.visibleIf(rewinds.isEmpty())
-          }.onFailure { if (it !is CancellationException) Timber.w(it, "Failed to compute Rewinds") }
+        if (changed || binding.diaryMasterView.getRecycler().adapter?.itemCount == 0) {
+          com.michaldrabik.ui_base.common.views.ShowboxdMasterDiaryView.prewarmDefaultRows(entries)
+          binding.diaryMasterView.render(entries, diaryFilter, isLoading = false)
         }
-        scrobSyncRepository.triggerAudienceScoreBackfill()
+
+        if (currentTab == TAB_REWIND) {
+          loadRewindsIfNeeded()
+        }
+        backfillJob?.cancel()
+        backfillJob = viewLifecycleOwner.lifecycleScope.launch {
+          delay(5_000)
+          scrobSyncRepository.triggerAudienceScoreBackfill()
+        }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Throwable) {
@@ -416,8 +457,9 @@ class DiaryMainFragment :
   private fun triggerSyncNow() {
     if (view == null || !isAdded) return
     if (scrobConfig.isScrobConfigured) {
+      val wm = workManager.get()
       ScrobSyncWorker.scheduleOneOff(
-        workManager = workManager,
+        workManager = wm,
         forceReplace = false,
         isSilent = false,
         quickMode = false,

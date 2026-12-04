@@ -2,6 +2,7 @@ package com.michaldrabik.ui_progress.progress.views
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -14,6 +15,7 @@ import com.michaldrabik.common.Config.SPOILERS_RATINGS_HIDE_SYMBOL
 import com.michaldrabik.common.Config.SPOILERS_REGEX
 import com.michaldrabik.ui_base.common.views.ShowView
 import com.michaldrabik.ui_base.utilities.DurationPrinter
+import com.michaldrabik.ui_base.utilities.InstantPosterCache
 import com.michaldrabik.ui_base.utilities.extensions.addRipple
 import com.michaldrabik.ui_base.utilities.extensions.bump
 import com.michaldrabik.ui_base.utilities.extensions.colorFromAttr
@@ -57,17 +59,22 @@ class ProgressItemView : ShowView<ProgressListItem.Episode> {
   }
 
   private lateinit var item: ProgressListItem.Episode
+  private var boundImageUrl: String? = null
 
   override val imageView: ImageView = binding.progressItemImage
   override val placeholderView: ImageView = binding.progressItemPlaceholder
+  override val imageOverrideWidth: Int by lazy { context.dimenToPx(R.dimen.progressImageWidth) }
+  override val imageOverrideHeight: Int by lazy { context.dimenToPx(R.dimen.progressImageHeight) }
 
   private val durationPrinter by lazy { DurationPrinter(context.applicationContext) }
   private val checkButtonWidth by lazy { context.dimenToPx(R.dimen.progressItemCheckButtonWidth) }
   private val checkButtonHeight by lazy { context.dimenToPx(R.dimen.progressItemButtonHeight) }
 
   override fun bind(item: ProgressListItem.Episode) {
+    val nextUrl = item.image.fullFileUrl
+    val keepExistingImage = boundImageUrl != null && boundImageUrl == nextUrl && nextUrl.isNotEmpty()
     this.item = item
-    clear()
+    clear(clearImage = !keepExistingImage)
 
     with(binding) {
       val translationTitle = item.translations?.show?.title
@@ -98,7 +105,31 @@ class ProgressItemView : ShowView<ProgressListItem.Episode> {
     bindRating(item)
     bindCheckButton(item, checkClickListener, detailsClickListener)
 
-    loadImage(item)
+    if (!keepExistingImage) {
+      boundImageUrl = nextUrl.takeIf { it.isNotEmpty() }
+      val instantBmp = InstantPosterCache.get(InstantPosterCache.SLOT_PROGRESS, nextUrl)
+      if (instantBmp != null) {
+        imageView.setImageBitmap(instantBmp)
+        onImageLoadSuccess()
+      } else {
+        loadImage(item)
+      }
+    }
+  }
+
+  override fun onImageDrawableReady(
+    item: ProgressListItem.Episode,
+    drawable: Drawable?,
+  ) {
+    val url = item.image.fullFileUrl
+    if (url.isNotEmpty()) {
+      InstantPosterCache.capture(
+        filesDir = context.applicationContext.filesDir,
+        slot = InstantPosterCache.SLOT_PROGRESS,
+        url = url,
+        drawable = drawable,
+      )
+    }
   }
 
   private fun bindEpisodeTitle(item: ProgressListItem.Episode) {
@@ -239,7 +270,7 @@ class ProgressItemView : ShowView<ProgressListItem.Episode> {
     }
   }
 
-  private fun clear() {
+  private fun clear(clearImage: Boolean = true) {
     with(binding) {
       progressItemTitle.text = ""
       progressItemSubtitle.text = ""
@@ -247,7 +278,10 @@ class ProgressItemView : ShowView<ProgressListItem.Episode> {
       progressItemProgressText.text = ""
       progressItemSeasonRatings.gone()
       progressItemPlaceholder.gone()
-      Glide.with(this@ProgressItemView).clear(progressItemImage)
+      if (clearImage) {
+        boundImageUrl = null
+        Glide.with(this@ProgressItemView).clear(progressItemImage)
+      }
     }
   }
 }

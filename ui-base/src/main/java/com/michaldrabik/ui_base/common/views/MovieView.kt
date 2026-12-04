@@ -5,10 +5,9 @@ import android.util.AttributeSet
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.load.resource.bitmap.CenterCrop
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
-import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade
-import com.michaldrabik.common.Config.IMAGE_FADE_DURATION_MS
 import com.michaldrabik.common.Config.MAIN_GRID_SPAN
 import com.michaldrabik.common.Config.MAIN_GRID_SPAN_TABLET
 import com.michaldrabik.ui_base.R
@@ -79,8 +78,9 @@ abstract class MovieView<Item : MovieListItem> : FrameLayout {
     Glide
       .with(this)
       .load(item.image.fullFileUrl)
+      .diskCacheStrategy(DiskCacheStrategy.ALL)
       .transform(centerCropTransformation, cornersTransformation)
-      .transition(withCrossFade(IMAGE_FADE_DURATION_MS))
+      .dontAnimate()
       .withSuccessListener { onImageLoadSuccess() }
       .withFailListener { onImageLoadFail(item) }
       .into(imageView)

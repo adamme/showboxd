@@ -20,6 +20,7 @@ import com.michaldrabik.ui_model.ProgressNextEpisodeType
 import com.michaldrabik.ui_model.ProgressNextEpisodeType.LAST_WATCHED
 import com.michaldrabik.ui_model.ProgressType
 import com.michaldrabik.ui_model.Settings
+import dagger.Lazy
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
@@ -35,11 +36,37 @@ class SettingsRepository @Inject constructor(
   val spoilers: SettingsSpoilersRepository,
   val sync: SettingsSyncRepository,
   private val dispatchers: CoroutineDispatchers,
-  private val localSource: LocalDataSource,
-  private val transactions: TransactionsProvider,
+  private val localSource: Lazy<LocalDataSource>,
+  private val transactions: Lazy<TransactionsProvider>,
   private val mappers: Mappers,
   @Named("miscPreferences") private var preferences: SharedPreferences,
 ) {
+
+  constructor(
+    sorting: SettingsSortRepository,
+    filters: SettingsFiltersRepository,
+    widgets: SettingsWidgetsRepository,
+    viewMode: SettingsViewModeRepository,
+    spoilers: SettingsSpoilersRepository,
+    sync: SettingsSyncRepository,
+    dispatchers: CoroutineDispatchers,
+    localSource: LocalDataSource,
+    transactions: TransactionsProvider,
+    mappers: Mappers,
+    preferences: SharedPreferences,
+  ) : this(
+    sorting = sorting,
+    filters = filters,
+    widgets = widgets,
+    viewMode = viewMode,
+    spoilers = spoilers,
+    sync = sync,
+    dispatchers = dispatchers,
+    localSource = Lazy { localSource },
+    transactions = Lazy { transactions },
+    mappers = mappers,
+    preferences = preferences,
+  )
 
   companion object Key {
     const val LANGUAGE = "KEY_LANGUAGE"
@@ -63,21 +90,21 @@ class SettingsRepository @Inject constructor(
 
   suspend fun isInitialized() =
     withContext(dispatchers.IO) {
-      localSource.settings.getCount() > 0
+      localSource.get().settings.getCount() > 0
     }
 
   suspend fun load(): Settings {
     val settingsDb = withContext(dispatchers.IO) {
-      localSource.settings.getAll()
+      localSource.get().settings.getAll()
     }
     return mappers.settings.fromDatabase(settingsDb)
   }
 
   suspend fun update(settings: Settings) {
     withContext(dispatchers.IO) {
-      transactions.withTransaction {
+      transactions.get().withTransaction {
         val settingsDb = mappers.settings.toDatabase(settings)
-        localSource.settings.upsert(settingsDb)
+        localSource.get().settings.upsert(settingsDb)
       }
     }
   }
@@ -138,8 +165,8 @@ class SettingsRepository @Inject constructor(
     }
 
   suspend fun clearLanguageLogs() {
-    with(localSource) {
-      transactions.withTransaction {
+    with(localSource.get()) {
+      transactions.get().withTransaction {
         translationsShowsSyncLog.deleteAll()
         translationsMoviesSyncLog.deleteAll()
       }
@@ -147,8 +174,8 @@ class SettingsRepository @Inject constructor(
   }
 
   suspend fun clearUnusedTranslations(input: List<String>) {
-    with(localSource) {
-      transactions.withTransaction {
+    with(localSource.get()) {
+      transactions.get().withTransaction {
         showTranslations.deleteByLanguage(input)
         movieTranslations.deleteByLanguage(input)
         episodesTranslations.deleteByLanguage(input)

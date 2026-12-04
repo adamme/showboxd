@@ -11,7 +11,10 @@ import com.michaldrabik.ui_base.events.ReloadData
 import com.michaldrabik.ui_base.scrob.ScrobSyncWorker
 import com.michaldrabik.ui_base.trakt.TraktSyncWorker
 import com.michaldrabik.ui_base.utilities.extensions.SUBSCRIBE_STOP_TIMEOUT
+import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -23,7 +26,7 @@ import javax.inject.Inject
 @HiltViewModel
 class FollowedMoviesViewModel @Inject constructor(
   private val eventsManager: EventsManager,
-  private val workManager: WorkManager,
+  private val workManager: Lazy<WorkManager>,
   private val scrobSyncRepository: ScrobSyncRepository,
 ) : ViewModel() {
 
@@ -33,6 +36,8 @@ class FollowedMoviesViewModel @Inject constructor(
 
   private var isTraktSyncRunning = false
   private var isScrobSyncRunning = false
+  private var workObserversAttached = false
+  private var backfillJob: Job? = null
 
   private val traktWorkObserver = Observer<List<WorkInfo>> { work ->
     isTraktSyncRunning = work.any { it.state == WorkInfo.State.RUNNING }
@@ -45,17 +50,26 @@ class FollowedMoviesViewModel @Inject constructor(
   }
 
   init {
-    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever(traktWorkObserver)
-    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observeForever(scrobWorkObserver)
     viewModelScope.launch {
       scrobSyncRepository.syncVersion.drop(1).collect {
         eventsManager.sendEvent(ReloadData)
       }
     }
+    viewModelScope.launch {
+      delay(2_000)
+      val wm = workManager.get()
+      wm.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever(traktWorkObserver)
+      wm.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observeForever(scrobWorkObserver)
+      workObserversAttached = true
+    }
   }
 
   fun ensureAudienceScoresBackfilled() {
-    scrobSyncRepository.triggerAudienceScoreBackfill()
+    backfillJob?.cancel()
+    backfillJob = viewModelScope.launch {
+      delay(5_000)
+      scrobSyncRepository.triggerAudienceScoreBackfill()
+    }
   }
 
   private fun updateSyncState() {
@@ -69,8 +83,12 @@ class FollowedMoviesViewModel @Inject constructor(
   }
 
   override fun onCleared() {
-    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).removeObserver(traktWorkObserver)
-    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).removeObserver(scrobWorkObserver)
+    backfillJob?.cancel()
+    if (workObserversAttached) {
+      val wm = workManager.get()
+      wm.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).removeObserver(traktWorkObserver)
+      wm.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).removeObserver(scrobWorkObserver)
+    }
     super.onCleared()
   }
 

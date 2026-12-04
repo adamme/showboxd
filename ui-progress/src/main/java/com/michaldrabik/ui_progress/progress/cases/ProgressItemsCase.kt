@@ -1,5 +1,6 @@
 package com.michaldrabik.ui_progress.progress.cases
 
+import android.content.Context
 import com.michaldrabik.common.Config
 import com.michaldrabik.common.dispatchers.CoroutineDispatchers
 import com.michaldrabik.common.extensions.nowUtc
@@ -31,6 +32,7 @@ import com.michaldrabik.ui_progress.helpers.ProgressItemsSorter
 import com.michaldrabik.ui_progress.helpers.TranslationsBundle
 import com.michaldrabik.ui_progress.progress.recycler.ProgressListItem
 import com.michaldrabik.ui_progress.progress.recycler.ProgressListItem.Header.Type
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -44,6 +46,7 @@ import com.michaldrabik.ui_model.Episode.Companion as EpisodeUi
 
 @Singleton
 class ProgressItemsCase @Inject constructor(
+  @ApplicationContext private val appContext: Context,
   private val dispatchers: CoroutineDispatchers,
   private val localSource: LocalDataSource,
   private val mappers: Mappers,
@@ -59,15 +62,57 @@ class ProgressItemsCase @Inject constructor(
   private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
+  private val snapshotLock = Any()
+
+  @Volatile
+  private var snapshotChecked = false
+
   @Volatile
   private var cachedEmptyQueryItems: List<ProgressListItem>? = null
 
-  fun peekCachedItems(): List<ProgressListItem>? = cachedEmptyQueryItems
+  @Volatile
+  private var cachedItemsTimestampMs: Long = 0L
+
+  fun peekCachedItems(): List<ProgressListItem>? {
+    cachedEmptyQueryItems?.let { return it }
+    if (!snapshotChecked) {
+      synchronized(snapshotLock) {
+        cachedEmptyQueryItems?.let { return it }
+        if (!snapshotChecked) {
+          snapshotChecked = true
+          val restored = ProgressSnapshotStore.read(
+            filesDir = appContext.filesDir,
+            dateFormat = dateFormatProvider.loadFullHourFormat(),
+          )
+          if (restored != null) {
+            cachedEmptyQueryItems = restored
+            cachedItemsTimestampMs = System.currentTimeMillis()
+            return restored
+          }
+        }
+      }
+    }
+    return cachedEmptyQueryItems
+  }
+
+  fun isFreshInMemory(maxAgeMs: Long = 30_000L): Boolean =
+    cachedEmptyQueryItems != null && (System.currentTimeMillis() - cachedItemsTimestampMs) in 0..maxAgeMs
+
+  fun updateCachedItems(items: List<ProgressListItem>?, scope: CoroutineScope) {
+    if (items == null) return
+    cachedEmptyQueryItems = items
+    cachedItemsTimestampMs = System.currentTimeMillis()
+    scope.launch(dispatchers.IO) {
+      ProgressSnapshotStore.write(appContext.filesDir, items)
+    }
+  }
 
   fun prewarm(scope: CoroutineScope) {
-    if (cachedEmptyQueryItems != null) return
     scope.launch(dispatchers.IO) {
-      runCatching { loadItems("") }
+      val snapshotItems = peekCachedItems()
+      if (snapshotItems == null) {
+        runCatching { loadItems("") }
+      }
     }
   }
 
@@ -78,7 +123,12 @@ class ProgressItemsCase @Inject constructor(
     withContext(dispatchers.IO) {
       val myShows = showsRepository.myShows.loadAll()
       if (myShows.isEmpty()) {
-        if (searchQuery.isEmpty() && !isWidget) cachedEmptyQueryItems = emptyList()
+        if (searchQuery.isEmpty() && !isWidget) {
+          cachedEmptyQueryItems = emptyList()
+          cachedItemsTimestampMs = System.currentTimeMillis()
+          snapshotChecked = true
+          ProgressSnapshotStore.write(appContext.filesDir, emptyList())
+        }
         return@withContext emptyList()
       }
 
@@ -202,6 +252,9 @@ class ProgressItemsCase @Inject constructor(
       }
       if (searchQuery.isEmpty() && !isWidget) {
         cachedEmptyQueryItems = result
+        cachedItemsTimestampMs = System.currentTimeMillis()
+        snapshotChecked = true
+        ProgressSnapshotStore.write(appContext.filesDir, result)
       }
       result
     }

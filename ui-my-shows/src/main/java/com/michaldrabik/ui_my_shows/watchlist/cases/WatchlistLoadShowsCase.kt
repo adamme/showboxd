@@ -9,6 +9,7 @@ import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.repository.shows.ShowsRepository
 import com.michaldrabik.ui_base.dates.DateFormatProvider
+import com.michaldrabik.ui_model.Image
 import com.michaldrabik.ui_model.ImageType
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.SortOrder
@@ -66,19 +67,27 @@ class WatchlistLoadShowsCase @Inject constructor(
       if (shows.any { it.ids.tmdb.id > 0L && (it.overview.isBlank() || it.genres.isEmpty()) }) {
         scrobSyncRepository.triggerWatchlistShowsDetailHydrationIfNeeded()
       }
+      val postersByTmdb = imagesProvider.loadCachedImagesByTmdb(ImageType.POSTER)
       val showsItems = shows
-        .map {
-          toListItemAsync(
-            show = it,
-            translation = translations[it.traktId],
-            userRating = ratings[it.ids.trakt],
+        .map { show ->
+          val image = imagesProvider.resolveFromCachedMap(show, ImageType.POSTER, postersByTmdb)
+          CollectionListItem.ShowItem(
+            isLoading = false,
+            show = show,
+            image = image,
             dateFormat = dateFormat,
+            translation = translations[show.traktId],
+            userRating = ratings[show.ids.trakt]?.rating,
             sortOrder = filtersItem.sortOrder,
-            spoilers = spoilers,
-            priority = scrobSyncRepository.getShowPriorityForTmdb(it.ids.tmdb.id),
-            isPinned = pinnedIds.contains(it.ids.tmdb.id),
+            spoilers = CollectionListItem.ShowItem.Spoilers(
+              isSpoilerHidden = spoilers.isWatchlistShowsHidden,
+              isSpoilerRatingsHidden = spoilers.isWatchlistShowsRatingsHidden,
+              isSpoilerTapToReveal = spoilers.isTapToReveal,
+            ),
+            priority = scrobSyncRepository.getShowPriorityForTmdb(show.ids.tmdb.id),
+            isPinned = pinnedIds.contains(show.ids.tmdb.id),
           )
-        }.awaitAll()
+        }
         .filter { item ->
           (!highPriorityOnly || item.priority == MoviePriority.HIGH) &&
             filters.filterByQuery(item, searchQuery) &&

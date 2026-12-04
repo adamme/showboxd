@@ -126,6 +126,12 @@
         />
     </provider>
 
+    <!-- Glide Configuration -->
+    <meta-data
+      android:name="com.michaldrabik.showly2.utilities.ShowboxdGlideModule"
+      android:value="GlideModule"
+      />
+
     <!-- Services -->
 
     <service

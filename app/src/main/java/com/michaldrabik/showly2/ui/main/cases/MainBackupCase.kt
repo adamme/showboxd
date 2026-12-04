@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import androidx.work.WorkManager
 import com.michaldrabik.ui_backup.features.export.model.BackupExportSchedule
 import com.michaldrabik.ui_backup.features.export.workers.BackupExportScheduleWorker
+import dagger.Lazy
 import dagger.hilt.android.scopes.ViewModelScoped
 import javax.inject.Inject
 import javax.inject.Named
@@ -13,7 +14,7 @@ import javax.inject.Named
 @ViewModelScoped
 class MainBackupCase @Inject constructor(
   @Named("miscPreferences") private var miscPreferences: SharedPreferences,
-  private val workManager: WorkManager,
+  private val workManager: Lazy<WorkManager>,
 ) {
 
   /**
@@ -27,19 +28,22 @@ class MainBackupCase @Inject constructor(
     val uri = miscPreferences.getString(BackupExportScheduleWorker.KEY_BACKUP_EXPORT_DIRECTORY_URI, null)?.toUri()
     if (uri != null) {
       BackupExportScheduleWorker.schedulePeriodic(
-        workManager = workManager,
+        workManager = workManager.get(),
         directoryUri = uri,
         schedule = schedule,
         cancelExisting = false,
       )
     } else {
-      miscPreferences.edit {
-        putString(
-          BackupExportScheduleWorker.KEY_BACKUP_EXPORT_SCHEDULE,
-          BackupExportSchedule.DEFAULT_OFF.name,
-        )
+      val existing = miscPreferences.getString(BackupExportScheduleWorker.KEY_BACKUP_EXPORT_SCHEDULE, null)
+      if (existing != null && existing != BackupExportSchedule.DEFAULT_OFF.name) {
+        miscPreferences.edit {
+          putString(
+            BackupExportScheduleWorker.KEY_BACKUP_EXPORT_SCHEDULE,
+            BackupExportSchedule.DEFAULT_OFF.name,
+          )
+        }
+        BackupExportScheduleWorker.cancelAllPeriodic(workManager.get())
       }
-      BackupExportScheduleWorker.cancelAllPeriodic(workManager)
     }
   }
 }

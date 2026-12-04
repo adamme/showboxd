@@ -133,11 +133,7 @@ class ProgressMainFragment :
       doAfterLaunch = {
         viewLifecycleOwner.lifecycleScope.launch {
           viewModel.preloadTabs.first { it }
-          delay(150)
-          if (view != null && isAdded) {
-            binding.progressMainPager.offscreenPageLimit = ProgressMainAdapter.PAGES_COUNT
-          }
-          delay(350)
+          delay(400)
           withContext(Dispatchers.IO) {
             runCatching { scrobSyncRepository.prewarmMoviesAndDiary() }
           }

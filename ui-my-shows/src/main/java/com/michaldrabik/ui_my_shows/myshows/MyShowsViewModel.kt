@@ -101,22 +101,36 @@ class MyShowsViewModel @Inject constructor(
       val spoilers = settingsRepository.spoilers.getAll()
 
       val rawShows = loadShowsCase.loadAllShows()
+      val postersByTmdb = imagesProvider.loadCachedImagesByTmdb(POSTER)
+      val isDefaultLanguage = translationsCase.getLanguage() == Config.DEFAULT_LANGUAGE
       val seasonSummaries = scrobSyncRepository.loadShowSeasonRatingsSummary(
         rawShows.map { it.traktId },
       )
       val shows = rawShows
-        .map {
-          val summary = seasonSummaries[it.traktId]
-          toListItemAsync(
-            itemType = Type.ALL_SHOWS_ITEM,
-            show = it,
-            type = POSTER,
-            userRating = ratings[it.ids.trakt],
-            sortOrder = sortOrder,
-            spoilers = spoilers,
-            seasonRatingsSummary = summary?.seasonRatingsSummary,
-            seriesAverageStars = summary?.seriesAverageStars,
-          )
+        .map { show ->
+          val summary = seasonSummaries[show.traktId]
+          async {
+            val image = imagesProvider.resolveFromCachedMap(show, POSTER, postersByTmdb)
+            val translation = if (isDefaultLanguage) null else translationsCase.loadTranslation(show, true)
+            MyShowsItem(
+              type = Type.ALL_SHOWS_ITEM,
+              header = null,
+              recentsSection = null,
+              show = show,
+              image = image,
+              isLoading = false,
+              translation = translation,
+              userRating = ratings[show.ids.trakt]?.rating,
+              seasonRatingsSummary = summary?.seasonRatingsSummary,
+              seriesAverageStars = summary?.seriesAverageStars,
+              sortOrder = sortOrder,
+              spoilers = MyShowsItem.Spoilers(
+                isSpoilerHidden = spoilers.isMyShowsHidden,
+                isSpoilerRatingsHidden = spoilers.isMyShowsRatingsHidden,
+                isSpoilerTapToReveal = spoilers.isTapToReveal,
+              ),
+            )
+          }
         }.awaitAll()
 
       val seasons = loadShowsCase.loadSeasonsForShows(shows.map { it.show.traktId })

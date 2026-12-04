@@ -75,22 +75,27 @@ class RandomMoviesTabFragment :
     _binding = ViewMoviesTonightPageBinding.bind(view)
     setupInsets()
     setupRandomPage()
+    scrobSyncRepository.peekCachedWatchlistMovieEntries()?.let { cached ->
+      allWatchlistEntries = cached
+      rebuildCarousel()
+      binding.tonightProgress.visibility = View.GONE
+    }
 
     viewLifecycleOwner.lifecycleScope.launch {
       viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
         eventsManager.events.collect { event ->
           if (event is ReloadData) {
-            reloadData()
+            reloadData(force = true)
           }
         }
       }
     }
-    reloadData()
+    reloadData(force = false)
   }
 
   override fun onResume() {
     super.onResume()
-    reloadData()
+    reloadData(force = false)
   }
 
   override fun onDestroyView() {
@@ -167,17 +172,24 @@ class RandomMoviesTabFragment :
     }
   }
 
-  private fun reloadData() {
+  private fun reloadData(force: Boolean = true) {
     if (view == null || !isAdded) return
+    if (!force && allWatchlistEntries.isNotEmpty() && scrobSyncRepository.isWatchlistMoviesCacheFresh()) {
+      return
+    }
     loadJob?.cancel()
     loadJob = viewLifecycleOwner.lifecycleScope.launch {
       if (allWatchlistEntries.isEmpty() && _binding != null) {
         binding.tonightProgress.visibility = View.VISIBLE
       }
       try {
-        allWatchlistEntries = scrobSyncRepository.loadWatchlistMovieEntries(forceRefreshMetadata = false)
+        val loaded = scrobSyncRepository.loadWatchlistMovieEntries(forceRefreshMetadata = false)
+        val changed = allWatchlistEntries.size != loaded.size || allWatchlistEntries != loaded
+        allWatchlistEntries = loaded
         if (_binding != null && isAdded) {
-          rebuildCarousel()
+          if (changed || top5.isEmpty()) {
+            rebuildCarousel()
+          }
           binding.tonightProgress.visibility = View.GONE
         }
       } catch (e: CancellationException) {

@@ -54,8 +54,10 @@ interface EpisodesDao : EpisodesLocalDataSource {
 
   @Transaction
   override suspend fun getAllByShowsIds(showTraktIds: List<Long>): List<Episode> {
-    val result = mutableListOf<Episode>()
-    val chunks = showTraktIds.chunked(50)
+    if (showTraktIds.isEmpty()) return emptyList()
+    if (showTraktIds.size <= 500) return getAllByShowsIdsChunk(showTraktIds)
+    val result = ArrayList<Episode>(showTraktIds.size * 12)
+    val chunks = showTraktIds.chunked(500)
     chunks.forEach { chunk ->
       result += getAllByShowsIdsChunk(chunk)
     }

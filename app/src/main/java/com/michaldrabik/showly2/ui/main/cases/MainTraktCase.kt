@@ -1,12 +1,11 @@
 package com.michaldrabik.showly2.ui.main.cases
 
 import androidx.work.WorkManager
-import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.repository.settings.SettingsRepository
-import com.michaldrabik.ui_base.scrob.ScrobSyncWorker
 import com.michaldrabik.ui_base.trakt.TraktSyncWorker
 import com.michaldrabik.ui_base.trakt.quicksync.QuickSyncManager
 import com.michaldrabik.ui_base.trakt.quicksync.QuickSyncWorker
+import dagger.Lazy
 import dagger.hilt.android.scopes.ViewModelScoped
 import javax.inject.Inject
 
@@ -14,20 +13,18 @@ import javax.inject.Inject
 class MainTraktCase @Inject constructor(
   private val settingsRepository: SettingsRepository,
   private val quickSyncManager: QuickSyncManager,
-  private val workManager: WorkManager,
-  private val scrobConfig: ScrobConfigProvider,
+  private val workManager: Lazy<WorkManager>,
 ) {
 
   suspend fun refreshTraktSyncSchedule() {
-    ScrobSyncWorker.scheduleBackgroundIfStale(workManager, scrobConfig)
     if (!settingsRepository.isInitialized()) return
     val schedule = settingsRepository.load().traktSyncSchedule
-    TraktSyncWorker.schedulePeriodic(workManager, schedule, cancelExisting = false)
+    TraktSyncWorker.schedulePeriodic(workManager.get(), schedule, cancelExisting = false)
   }
 
   suspend fun refreshTraktQuickSync() {
     if (quickSyncManager.isAnyScheduled()) {
-      QuickSyncWorker.schedule(workManager)
+      QuickSyncWorker.schedule(workManager.get())
     }
   }
 }

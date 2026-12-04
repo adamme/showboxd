@@ -39,6 +39,27 @@ class ShowImagesProvider @Inject constructor(
   private val unavailableCache = mutableSetOf<IdTrakt>()
   private var awsImagesCache: AwsImages? = null
 
+  suspend fun loadCachedImagesByTmdb(type: ImageType): Map<Long, Image> =
+    withContext(dispatchers.IO) {
+      localSource.showImages
+        .getAllByType(type.key)
+        .associate { img ->
+          img.idTmdb to mappers.image.fromDatabase(img).copy(type = type)
+        }
+    }
+
+  fun resolveFromCachedMap(
+    show: Show,
+    type: ImageType,
+    cachedByTmdb: Map<Long, Image>,
+  ): Image =
+    cachedByTmdb[show.ids.tmdb.id]
+      ?: if (unavailableCache.contains(show.ids.trakt)) {
+        Image.createUnavailable(type, SHOW)
+      } else {
+        Image.createUnknown(type, SHOW)
+      }
+
   suspend fun findCachedImage(
     show: Show,
     type: ImageType,

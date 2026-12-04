@@ -1304,10 +1304,14 @@ class MovieMetadataEnricher @Inject constructor(
   private suspend fun fetchImdbDatasetScore(imdbId: String): String? {
     val cleanId = imdbId.trim()
     if (!cleanId.startsWith("tt")) return null
-    imdbDatasetMemCache[cleanId]?.let { return it }
+    imdbDatasetMemCache[cleanId]?.let { cached ->
+      return cached.takeIf { it.isNotBlank() }
+    }
 
     return imdbDatasetMutex.withLock {
-      imdbDatasetMemCache[cleanId]?.let { return@withLock it }
+      imdbDatasetMemCache[cleanId]?.let { cached ->
+        return@withLock cached.takeIf { it.isNotBlank() }
+      }
       val cacheDir = scrobConfig.cacheDir.apply { mkdirs() }
       val datasetFile = File(cacheDir, "imdb_title_ratings.tsv.gz")
       val now = System.currentTimeMillis()
@@ -1356,10 +1360,8 @@ class MovieMetadataEnricher @Inject constructor(
         Timber.d(it, "Failed to parse IMDb dataset for $cleanId")
       }.getOrNull()
 
-      if (!score.isNullOrBlank()) {
-        imdbDatasetMemCache[cleanId] = score
-      }
-      score
+      imdbDatasetMemCache[cleanId] = score?.trim().orEmpty()
+      score?.takeIf { it.isNotBlank() }
     }
   }
 

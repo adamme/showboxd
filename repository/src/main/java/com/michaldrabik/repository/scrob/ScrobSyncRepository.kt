@@ -124,7 +124,21 @@ data class DiaryEntry(
   val season: Season? = null,
   val seriesAverageStars: Float? = null,
   val audienceScore: String? = null,
-)
+) {
+  fun hasSameUiContent(other: DiaryEntry): Boolean =
+    id == other.id &&
+      type == other.type &&
+      title == other.title &&
+      year == other.year &&
+      watchedAt.year == other.watchedAt.year &&
+      watchedAt.monthValue == other.watchedAt.monthValue &&
+      watchedAt.dayOfMonth == other.watchedAt.dayOfMonth &&
+      ratingStars == other.ratingStars &&
+      isHearted == other.isHearted &&
+      posterUrl == other.posterUrl &&
+      seriesAverageStars == other.seriesAverageStars &&
+      audienceScore == other.audienceScore
+}
 
 data class RewindItem(
   val id: String,
@@ -227,24 +241,52 @@ class ScrobSyncRepository @Inject constructor(
   private val attemptedAudienceBackfill = ConcurrentHashMap<Pair<Long, AudienceRatingService>, Long>()
   private val attemptedShowAudienceBackfill = ConcurrentHashMap<Pair<Long, AudienceRatingService>, Long>()
 
-  @Volatile private var priorityByTmdbId: Map<Long, MoviePriority> = remoteSource.scrobConfig.getPriorityMap()
-  @Volatile private var showPriorityByTmdbId: Map<Long, MoviePriority> = remoteSource.scrobConfig.getShowPriorityMap()
-  @Volatile private var favoriteKeys: Set<Pair<Long, String>> = remoteSource.scrobConfig.getFavoriteKeys() // (tmdbId, "movie"|"series")
+  private val prefsStateLock = Any()
+  private val diarySnapshotLock = Any()
+  private val watchlistSnapshotLock = Any()
+
+  @Volatile private var _priorityByTmdbId: Map<Long, MoviePriority>? = null
+  @Volatile private var _showPriorityByTmdbId: Map<Long, MoviePriority>? = null
+  @Volatile private var _favoriteKeys: Set<Pair<Long, String>>? = null
+
+  private val priorityByTmdbId: Map<Long, MoviePriority>
+    get() = _priorityByTmdbId ?: synchronized(prefsStateLock) {
+      _priorityByTmdbId ?: remoteSource.scrobConfig.getPriorityMap().also { _priorityByTmdbId = it }
+    }
+
+  private val showPriorityByTmdbId: Map<Long, MoviePriority>
+    get() = _showPriorityByTmdbId ?: synchronized(prefsStateLock) {
+      _showPriorityByTmdbId ?: remoteSource.scrobConfig.getShowPriorityMap().also { _showPriorityByTmdbId = it }
+    }
+
+  private val favoriteKeys: Set<Pair<Long, String>>
+    get() = _favoriteKeys ?: synchronized(prefsStateLock) {
+      _favoriteKeys ?: remoteSource.scrobConfig.getFavoriteKeys().also { _favoriteKeys = it }
+    }
+
+  @Volatile private var diarySnapshotChecked = false
+  @Volatile private var watchlistSnapshotChecked = false
+  @Volatile private var diaryCacheDirty = true
+  @Volatile private var watchlistCacheDirty = true
+  @Volatile private var diaryLoadedAtMs = 0L
+  @Volatile private var watchlistLoadedAtMs = 0L
   @Volatile private var cachedMasterDiaryAll: List<DiaryEntry>? = null
   @Volatile private var cachedWatchlistMovieEntries: List<WatchlistMovieEntry>? = null
+  @Volatile private var cachedRewinds: List<RewindYearCard>? = null
+  private var warmCacheRefreshJob: Job? = null
 
   private fun setPrioritiesAndPersist(next: Map<Long, MoviePriority>) {
-    priorityByTmdbId = next
+    _priorityByTmdbId = next
     remoteSource.scrobConfig.savePriorityMap(next)
   }
 
   private fun setShowPrioritiesAndPersist(next: Map<Long, MoviePriority>) {
-    showPriorityByTmdbId = next
+    _showPriorityByTmdbId = next
     remoteSource.scrobConfig.saveShowPriorityMap(next)
   }
 
   private fun setFavoritesAndPersist(next: Set<Pair<Long, String>>) {
-    favoriteKeys = next
+    _favoriteKeys = next
     remoteSource.scrobConfig.saveFavoriteKeys(next)
   }
 
@@ -272,21 +314,91 @@ class ScrobSyncRepository @Inject constructor(
   }
 
   private fun bumpVersion() {
-    cachedMasterDiaryAll = null
-    cachedWatchlistMovieEntries = null
+    diaryCacheDirty = true
+    watchlistCacheDirty = true
+    cachedRewinds = null
     _syncVersion.value = _syncVersion.value + 1L
+    scheduleWarmCacheRefresh()
   }
 
-  fun peekCachedDiaryEntries(): List<DiaryEntry>? = cachedMasterDiaryAll
+  private fun scheduleWarmCacheRefresh() {
+    warmCacheRefreshJob?.cancel()
+    warmCacheRefreshJob = bgScope.launch {
+      kotlinx.coroutines.delay(250)
+      if (watchlistCacheDirty) {
+        runCatching { loadWatchlistMovieEntries(forceRefreshMetadata = false) }
+      }
+      if (diaryCacheDirty) {
+        runCatching { loadMasterDiaryEntries(DiaryFilter.ALL) }
+      }
+    }
+  }
 
-  fun peekCachedWatchlistMovieEntries(): List<WatchlistMovieEntry>? = cachedWatchlistMovieEntries
+  fun peekCachedDiaryEntries(): List<DiaryEntry>? {
+    cachedMasterDiaryAll?.let { return it }
+    if (!diarySnapshotChecked) {
+      synchronized(diarySnapshotLock) {
+        cachedMasterDiaryAll?.let { return it }
+        if (!diarySnapshotChecked) {
+          diarySnapshotChecked = true
+          val restored = ShowboxdSnapshotStore.readDiaryEntries(remoteSource.scrobConfig.cacheDir)
+          if (restored != null) {
+            cachedMasterDiaryAll = restored
+            diaryCacheDirty = false
+            diaryLoadedAtMs = System.currentTimeMillis()
+            return restored
+          }
+        }
+      }
+    }
+    return cachedMasterDiaryAll
+  }
+
+  fun peekCachedWatchlistMovieEntries(): List<WatchlistMovieEntry>? {
+    cachedWatchlistMovieEntries?.let { return it }
+    if (!watchlistSnapshotChecked) {
+      synchronized(watchlistSnapshotLock) {
+        cachedWatchlistMovieEntries?.let { return it }
+        if (!watchlistSnapshotChecked) {
+          watchlistSnapshotChecked = true
+          val restored = ShowboxdSnapshotStore.readWatchlistMovies(remoteSource.scrobConfig.cacheDir)
+          if (restored != null) {
+            cachedWatchlistMovieEntries = restored
+            watchlistCacheDirty = false
+            watchlistLoadedAtMs = System.currentTimeMillis()
+            return restored
+          }
+        }
+      }
+    }
+    return cachedWatchlistMovieEntries
+  }
+
+  fun peekCachedRewinds(): List<RewindYearCard>? = cachedRewinds
+
+  fun isDiaryCacheFresh(maxAgeMs: Long = 60_000L): Boolean =
+    cachedMasterDiaryAll != null && !diaryCacheDirty && (System.currentTimeMillis() - diaryLoadedAtMs) in 0..maxAgeMs
+
+  fun isWatchlistMoviesCacheFresh(maxAgeMs: Long = 60_000L): Boolean =
+    cachedWatchlistMovieEntries != null && !watchlistCacheDirty && (System.currentTimeMillis() - watchlistLoadedAtMs) in 0..maxAgeMs
+
+  suspend fun prewarmSnapshotsFromDisk() {
+    withContext(Dispatchers.IO) {
+      val _p = priorityByTmdbId
+      val _sp = showPriorityByTmdbId
+      val _f = favoriteKeys
+      peekCachedDiaryEntries()
+      peekCachedWatchlistMovieEntries()
+    }
+  }
 
   suspend fun prewarmMoviesAndDiary() {
     withContext(Dispatchers.IO) {
-      if (cachedWatchlistMovieEntries == null) {
+      prewarmSnapshotsFromDisk()
+      if (cachedWatchlistMovieEntries == null || watchlistCacheDirty) {
         runCatching { loadWatchlistMovieEntries(forceRefreshMetadata = false) }
       }
-      if (cachedMasterDiaryAll == null) {
+      if (cachedMasterDiaryAll == null || diaryCacheDirty) {
         runCatching { loadMasterDiaryEntries(DiaryFilter.ALL) }
       }
     }
@@ -2775,6 +2887,12 @@ class ScrobSyncRepository @Inject constructor(
       }.also { result ->
         if (!forceRefreshMetadata) {
           cachedWatchlistMovieEntries = result
+          watchlistCacheDirty = false
+          watchlistSnapshotChecked = true
+          watchlistLoadedAtMs = System.currentTimeMillis()
+          bgScope.launch {
+            ShowboxdSnapshotStore.writeWatchlistMovies(remoteSource.scrobConfig.cacheDir, result)
+          }
         }
       }
     }
@@ -3054,6 +3172,17 @@ class ScrobSyncRepository @Inject constructor(
 
   fun toggleTop5Pin(tmdbId: Long): Boolean {
     val nowPinned = remoteSource.scrobConfig.togglePinnedTop5(tmdbId)
+    val pinnedSet = remoteSource.scrobConfig.getPinnedTop5Ids().toSet()
+    cachedWatchlistMovieEntries?.let { existing ->
+      val updated = existing.map { entry ->
+        val shouldPin = pinnedSet.contains(entry.movie.ids.tmdb.id)
+        if (entry.isPinnedTop5 == shouldPin) entry else entry.copy(isPinnedTop5 = shouldPin)
+      }
+      cachedWatchlistMovieEntries = updated
+      bgScope.launch {
+        ShowboxdSnapshotStore.writeWatchlistMovies(remoteSource.scrobConfig.cacheDir, updated)
+      }
+    }
     if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
       bgScope.launch {
         runCatching { remoteSource.scrob.setPinned(tmdbId, nowPinned) }
@@ -3629,14 +3758,44 @@ class ScrobSyncRepository @Inject constructor(
         } else {
           emptyMap()
         }
-        val seriesSummaries = loadShowSeasonRatingsSummary(showIds)
+        val allShowSeasonsByShow = if (showIds.isNotEmpty()) {
+          localSource.seasons.getAllByShowsIdsChunk(showIds).groupBy { it.idShowTrakt }
+        } else {
+          emptyMap()
+        }
+        val seriesSummaries = buildMap<Long, Float?> {
+          for (showId in showIds) {
+            val show = showsMap[showId] ?: continue
+            val seasons = allShowSeasonsByShow[showId].orEmpty().filter { it.seasonNumber > 0 }
+            if (seasons.isEmpty()) continue
+            var sum = 0.0
+            var ratedCount = 0
+            for (s in seasons) {
+              val r = seasonRatings[s.idTrakt]
+              if (r != null && r.rating > 0) {
+                sum += (r.rating / 2f)
+                ratedCount++
+              }
+            }
+            val allWatched = seasons.all { it.isWatched }
+            val isComplete = allWatched &&
+              (show.status == ShowStatus.ENDED || show.status == ShowStatus.CANCELED || ratedCount == seasons.size)
+            val avg = if (isComplete && ratedCount > 0) {
+              (((sum / ratedCount) * 10.0).roundToInt() / 10.0).toFloat()
+            } else {
+              null
+            }
+            put(showId, avg)
+          }
+        }
+        val seasonsToUnwatch = mutableListOf<SeasonDb>()
 
         for (seasonDb in ratedOrWatchedSeasons) {
           val show = showsMap[seasonDb.idShowTrakt] ?: continue
           val episodes = episodesBySeasonId[seasonDb.idTrakt].orEmpty()
           if (!isSeasonCompletedAndEnded(seasonDb, episodes, today)) {
             if (seasonDb.isWatched) {
-              runCatching { localSource.seasons.upsert(listOf(seasonDb.copy(isWatched = false))) }
+              seasonsToUnwatch.add(seasonDb.copy(isWatched = false))
             }
             continue
           }
@@ -3647,7 +3806,7 @@ class ScrobSyncRepository @Inject constructor(
             ?: show.updatedAt.takeIf { it > 0L }?.let { ZonedDateTime.ofInstant(Instant.ofEpochMilli(it), localZone) }
             ?: ZonedDateTime.now(localZone)
           val posterUrl = showPosterByTmdb[show.ids.tmdb.id]?.let { mappers.image.fromDatabase(it).fullFileUrl }.orEmpty()
-          val summary = seriesSummaries[show.traktId]
+          val seriesAvg = seriesSummaries[show.traktId]
           val dbExt = dbShowRatings[show.traktId]
           val showAudienceScore = when (audienceService) {
             AudienceRatingService.ROTTEN_TOMATOES -> dbExt?.rottenTomatoes?.trim().orEmpty()
@@ -3664,7 +3823,7 @@ class ScrobSyncRepository @Inject constructor(
               title = "${show.title} · Season ${seasonDb.seasonNumber}",
               subtitle = buildString {
                 append("TV Season ${seasonDb.seasonNumber}")
-                summary?.seriesAverageStars?.let { avg -> append(" · Series avg ★$avg") }
+                seriesAvg?.let { avg -> append(" · Series avg ★$avg") }
               },
               year = show.year,
               watchedAt = watchedZdt,
@@ -3674,16 +3833,27 @@ class ScrobSyncRepository @Inject constructor(
               show = show,
               seasonNumber = seasonDb.seasonNumber,
               season = mappers.season.fromDatabase(seasonDb),
-              seriesAverageStars = summary?.seriesAverageStars,
+              seriesAverageStars = seriesAvg,
               audienceScore = showAudienceScore,
             ),
           )
+        }
+        if (seasonsToUnwatch.isNotEmpty()) {
+          bgScope.launch {
+            runCatching { localSource.seasons.upsert(seasonsToUnwatch) }
+          }
         }
       }
 
       out.sortedByDescending { it.watchedAt.toInstant().toEpochMilli() }.also { sorted ->
         if (filter == DiaryFilter.ALL) {
           cachedMasterDiaryAll = sorted
+          diaryCacheDirty = false
+          diarySnapshotChecked = true
+          diaryLoadedAtMs = System.currentTimeMillis()
+          bgScope.launch {
+            ShowboxdSnapshotStore.writeDiaryEntries(remoteSource.scrobConfig.cacheDir, sorted)
+          }
         }
       }
     }
@@ -3798,6 +3968,8 @@ class ScrobSyncRepository @Inject constructor(
           totalWatched = maxOf(watchedByYear[year] ?: 0, items.size),
           items = items,
         )
+      }.also { computed ->
+        cachedRewinds = computed
       }
   }
 

@@ -25,25 +25,29 @@ import com.michaldrabik.ui_base.utilities.extensions.launchDelayed
 import com.michaldrabik.ui_base.utilities.extensions.rethrowCancellation
 import com.michaldrabik.ui_model.Tip
 import com.michaldrabik.ui_settings.helpers.AppLanguage
+import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @SuppressLint("StaticFieldLeak")
 @HiltViewModel
 class MainViewModel @Inject constructor(
-  private val initCase: MainInitialsCase,
+  private val initCase: Lazy<MainInitialsCase>,
   private val tipsCase: MainTipsCase,
-  private val traktCase: MainTraktCase,
-  private val backupCase: MainBackupCase,
-  private val clearingCase: MainClearingCase,
-  private val announcementsCase: MainAnnouncementsCase,
+  private val traktCase: Lazy<MainTraktCase>,
+  private val backupCase: Lazy<MainBackupCase>,
+  private val clearingCase: Lazy<MainClearingCase>,
+  private val announcementsCase: Lazy<MainAnnouncementsCase>,
   private val modesCase: MainModesCase,
-  private val linksCase: MainDeepLinksCase,
+  private val linksCase: Lazy<MainDeepLinksCase>,
   private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
@@ -55,24 +59,26 @@ class MainViewModel @Inject constructor(
   private val openLinkEvent = MutableStateFlow<Event<DeepLinkBundle>?>(null)
 
   fun initialize() {
-    viewModelScope.launch {
-      val isInitialRun = checkInitialRun()
-      with(initCase) {
-        saveInstallTimestamp()
+    viewModelScope.launch(Dispatchers.IO) {
+      delay(1_200)
+      val ic = initCase.get()
+      val isInitialRun = checkInitialRun(ic)
+      ic.saveInstallTimestamp()
+      withContext(Dispatchers.Main) {
+        checkApi13Locale(isInitialRun)
       }
-      checkApi13Locale(isInitialRun)
     }
   }
 
-  private suspend fun checkInitialRun(): Boolean {
-    val isInitialRun = initCase.isInitialRun()
+  private suspend fun checkInitialRun(ic: MainInitialsCase): Boolean {
+    val isInitialRun = ic.isInitialRun()
     if (isInitialRun) {
-      initCase.setInitialRun(false)
-      initCase.setInitialNotifications()
-      initCase.setInitialCountry()
+      ic.setInitialRun(false)
+      ic.setInitialNotifications()
+      ic.setInitialCountry()
     }
 
-    val showWhatsNew = initCase.showWhatsNew(isInitialRun)
+    val showWhatsNew = ic.showWhatsNew(isInitialRun)
 
     initialRunEvent.value = Event(isInitialRun)
     whatsNewEvent.value = Event(showWhatsNew)
@@ -80,11 +86,11 @@ class MainViewModel @Inject constructor(
     return isInitialRun
   }
 
-  fun setLanguage(appLanguage: AppLanguage) = initCase.setLanguage(appLanguage)
+  fun setLanguage(appLanguage: AppLanguage) = initCase.get().setLanguage(appLanguage)
 
   fun checkInitialLanguage() {
     viewModelScope.launch {
-      val initialLanguage = initCase.checkInitialLanguage()
+      val initialLanguage = initCase.get().checkInitialLanguage()
       initialLanguageEvent.value = Event(initialLanguage)
       maskState.value = true
     }
@@ -100,13 +106,13 @@ class MainViewModel @Inject constructor(
 
   fun refreshAnnouncements() {
     viewModelScope.launch {
-      announcementsCase.refreshAnnouncements()
+      announcementsCase.get().refreshAnnouncements()
     }
   }
 
   fun refreshTraktSyncSchedule() {
     viewModelScope.launch {
-      traktCase.run {
+      traktCase.get().run {
         refreshTraktSyncSchedule()
         refreshTraktQuickSync()
       }
@@ -114,7 +120,7 @@ class MainViewModel @Inject constructor(
   }
 
   fun refreshBackupExportSchedule() {
-    backupCase.run {
+    backupCase.get().run {
       refreshBackupExportSchedule()
     }
   }
@@ -140,10 +146,11 @@ class MainViewModel @Inject constructor(
         maskState.value = true
       }
       try {
+        val links = linksCase.get()
         val result = when (source) {
-          is DeepLinkSource.ImdbSource -> linksCase.findById(source.id)
-          is DeepLinkSource.TmdbSource -> linksCase.findById(source.id, source.type)
-          is DeepLinkSource.TraktSource -> linksCase.findById(source.id, source.type)
+          is DeepLinkSource.ImdbSource -> links.findById(source.id)
+          is DeepLinkSource.TmdbSource -> links.findById(source.id, source.type)
+          is DeepLinkSource.TraktSource -> links.findById(source.id, source.type)
         }
         loadingState.value = false
         maskState.value = false
@@ -158,7 +165,7 @@ class MainViewModel @Inject constructor(
   }
 
   override fun onCleared() {
-    clearingCase.clear()
+    clearingCase.get().clear()
     super.onCleared()
   }
 

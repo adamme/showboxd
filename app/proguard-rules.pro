@@ -21,3 +21,4 @@
 #-renamesourcefileattribute SourceFile
 
 -dontwarn okhttp3.internal.platform.ConscryptPlatform
+-keep public class com.michaldrabik.showly2.utilities.ShowboxdGlideModule { *; }

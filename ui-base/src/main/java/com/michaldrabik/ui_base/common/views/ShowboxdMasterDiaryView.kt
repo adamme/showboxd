@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
@@ -21,6 +22,11 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.engine.DiskCacheStrategy
+import com.bumptech.glide.load.engine.GlideException
+import com.bumptech.glide.request.RequestListener
+import com.bumptech.glide.request.target.Target
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
@@ -33,6 +39,7 @@ import com.michaldrabik.ui_base.databinding.DialogDiaryRatingFilterBinding
 import com.michaldrabik.ui_base.databinding.ItemShowboxdDiaryMonthHeaderBinding
 import com.michaldrabik.ui_base.databinding.ItemShowboxdMasterDiaryBinding
 import com.michaldrabik.ui_base.databinding.ViewShowboxdMasterDiaryBinding
+import com.michaldrabik.ui_base.utilities.InstantPosterCache
 import com.michaldrabik.ui_model.Movie
 import com.michaldrabik.ui_model.Show
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +55,63 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
   enum class RatingFilterMode { ANY, EXACT, AT_LEAST, UNRATED }
+
+  companion object {
+    private val sharedMonthFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
+
+    private class PrebuiltDiaryState(
+      val sourceEntries: List<DiaryEntry>,
+      val moviesCount: Int,
+      val seasonsCount: Int,
+      val groupedRows: List<DiaryRow>,
+    )
+
+    @Volatile
+    private var prebuiltDefault: PrebuiltDiaryState? = null
+
+    fun prewarmDefaultRows(entries: List<DiaryEntry>) {
+      if (entries.isEmpty()) return
+      var mCount = 0
+      var sCount = 0
+      for (e in entries) {
+        if (e.type == DiaryEntryType.MOVIE) mCount++ else sCount++
+      }
+      val rows = buildGroupedRowsStatic(entries)
+      prebuiltDefault = PrebuiltDiaryState(
+        sourceEntries = entries,
+        moviesCount = mCount,
+        seasonsCount = sCount,
+        groupedRows = rows,
+      )
+    }
+
+    private fun buildGroupedRowsStatic(entries: List<DiaryEntry>): List<DiaryRow> {
+      if (entries.isEmpty()) return emptyList()
+      val out = ArrayList<DiaryRow>(entries.size + 24)
+      var lastYear = Int.MIN_VALUE
+      var lastMonth = Int.MIN_VALUE
+      for (i in entries.indices) {
+        val entry = entries[i]
+        val zdt = entry.watchedAt
+        val y = zdt.year
+        val m = zdt.monthValue
+        if (y != lastYear || m != lastMonth) {
+          lastYear = y
+          lastMonth = m
+          val monthKey = "$y-$m"
+          val label = runCatching { sharedMonthFmt.format(zdt).uppercase(Locale.US) }
+            .getOrDefault("${zdt.month.name} $y")
+          out.add(DiaryRow.MonthHeader(monthKey = monthKey, label = label))
+        }
+        val next = entries.getOrNull(i + 1)
+        val nextSameMonth = next != null &&
+          next.watchedAt.year == y &&
+          next.watchedAt.monthValue == m
+        out.add(DiaryRow.EntryItem(entry = entry, showBottomDivider = nextSameMonth))
+      }
+      return out
+    }
+  }
 
   private val binding = ViewShowboxdMasterDiaryBinding.inflate(LayoutInflater.from(context), this, true)
 
@@ -65,7 +129,12 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
   private var onLogWatchClick: (() -> Unit)? = null
   var onRatingFilterUiChanged: ((label: String, isActive: Boolean) -> Unit)? = null
 
+  private val posterWidthPx = (34f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
+  private val posterHeightPx = (50f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
+
   private val adapter = DiaryAdapter(
+    posterWidthPx = posterWidthPx,
+    posterHeightPx = posterHeightPx,
     onRateClick = { entry -> onEntryRateClick?.invoke(entry) },
     onDetailsClick = { entry -> onEntryDetailsClick?.invoke(entry) },
   )
@@ -73,6 +142,9 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
   init {
     binding.diaryRecycler.layoutManager = LinearLayoutManager(context)
     binding.diaryRecycler.adapter = adapter
+    binding.diaryRecycler.setHasFixedSize(true)
+    binding.diaryRecycler.setItemViewCacheSize(24)
+    binding.diaryRecycler.itemAnimator = null
     binding.diaryRecycler.isNestedScrollingEnabled = false
 
     binding.diaryFilterChips.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -366,6 +438,26 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
   private fun applyDisplay() {
     syncRatingFilterChips()
 
+    val isDefaultUnfiltered = currentFilter == DiaryFilter.ALL &&
+      !heartedOnly &&
+      ratingFilterMode == RatingFilterMode.ANY &&
+      searchQuery.isEmpty()
+
+    if (isDefaultUnfiltered && allEntries.isNotEmpty()) {
+      val cached = prebuiltDefault?.takeIf { it.sourceEntries === allEntries }
+        ?: run {
+          prewarmDefaultRows(allEntries)
+          prebuiltDefault
+        }
+      if (cached != null) {
+        binding.diarySummaryText.text =
+          "${allEntries.size} entries · ${cached.moviesCount} films · ${cached.seasonsCount} TV seasons"
+        adapter.submitList(cached.groupedRows)
+        binding.diaryEmptyView.visibility = View.GONE
+        return
+      }
+    }
+
     val byType = when (currentFilter) {
       DiaryFilter.ALL -> allEntries
       DiaryFilter.MOVIES -> allEntries.filter { it.type == DiaryEntryType.MOVIE }
@@ -415,29 +507,8 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
     }
   }
 
-  private fun buildMonthGroupedRows(entries: List<DiaryEntry>): List<DiaryRow> {
-    if (entries.isEmpty()) return emptyList()
-    val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
-    val out = ArrayList<DiaryRow>(entries.size + 12)
-    var lastMonthKey: String? = null
-    for (i in entries.indices) {
-      val entry = entries[i]
-      val zdt = entry.watchedAt
-      val monthKey = "${zdt.year}-${zdt.monthValue}"
-      if (monthKey != lastMonthKey) {
-        lastMonthKey = monthKey
-        val label = runCatching { monthFmt.format(zdt).uppercase(Locale.US) }
-          .getOrDefault("${zdt.month.name} ${zdt.year}")
-        out.add(DiaryRow.MonthHeader(monthKey = monthKey, label = label))
-      }
-      val next = entries.getOrNull(i + 1)
-      val nextSameMonth = next != null &&
-        next.watchedAt.year == zdt.year &&
-        next.watchedAt.monthValue == zdt.monthValue
-      out.add(DiaryRow.EntryItem(entry = entry, showBottomDivider = nextSameMonth))
-    }
-    return out
-  }
+  private fun buildMonthGroupedRows(entries: List<DiaryEntry>): List<DiaryRow> =
+    buildGroupedRowsStatic(entries)
 
   private sealed class DiaryRow {
     abstract val rowId: String
@@ -458,6 +529,8 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
   }
 
   private class DiaryAdapter(
+    private val posterWidthPx: Int,
+    private val posterHeightPx: Int,
     private val onRateClick: (DiaryEntry) -> Unit,
     private val onDetailsClick: (DiaryEntry) -> Unit,
   ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -481,17 +554,50 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
 
     fun submitList(newItems: List<DiaryRow>) {
       val oldItems = items
+      if (oldItems === newItems) return
+      if (oldItems.isEmpty()) {
+        items = newItems
+        if (newItems.isNotEmpty()) {
+          notifyDataSetChanged()
+        }
+        return
+      }
+      if (newItems.isEmpty()) {
+        items = emptyList()
+        notifyDataSetChanged()
+        return
+      }
+      if (oldItems.size == newItems.size && rowsHaveSameUi(oldItems, newItems)) {
+        items = newItems
+        return
+      }
       val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
         override fun getOldListSize(): Int = oldItems.size
         override fun getNewListSize(): Int = newItems.size
         override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
           oldItems[oldItemPosition].rowId == newItems[newItemPosition].rowId
         override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-          oldItems[oldItemPosition] == newItems[newItemPosition]
+          rowSameUi(oldItems[oldItemPosition], newItems[newItemPosition])
       })
       items = newItems
       diff.dispatchUpdatesTo(this)
     }
+
+    private fun rowsHaveSameUi(a: List<DiaryRow>, b: List<DiaryRow>): Boolean {
+      if (a.size != b.size) return false
+      for (i in a.indices) {
+        if (!rowSameUi(a[i], b[i])) return false
+      }
+      return true
+    }
+
+    private fun rowSameUi(a: DiaryRow, b: DiaryRow): Boolean =
+      when {
+        a is DiaryRow.MonthHeader && b is DiaryRow.MonthHeader -> a == b
+        a is DiaryRow.EntryItem && b is DiaryRow.EntryItem ->
+          a.showBottomDivider == b.showBottomDivider && a.entry.hasSameUiContent(b.entry)
+        else -> false
+      }
 
     override fun getItemCount(): Int = items.size
 
@@ -527,14 +633,14 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
     private inner class EntryVH(
       private val b: ItemShowboxdMasterDiaryBinding,
     ) : RecyclerView.ViewHolder(b.root) {
+      private val colorYear = ContextCompat.getColor(b.root.context, R.color.showboxd_diary_year)
+      private val colorStarsRated = ContextCompat.getColor(b.root.context, R.color.showboxd_stars_green)
+      private val colorUnratedHint = ContextCompat.getColor(b.root.context, R.color.showboxd_diary_unrated)
+      private var boundPosterUrl: String? = null
+
       fun bind(row: DiaryRow.EntryItem) {
         val entry = row.entry
         b.diaryItemDayBox.text = entry.watchedAt.dayOfMonth.toString()
-
-        val ctx = b.root.context
-        val colorYear = androidx.core.content.ContextCompat.getColor(ctx, R.color.showboxd_diary_year)
-        val colorStarsRated = androidx.core.content.ContextCompat.getColor(ctx, R.color.showboxd_stars_green)
-        val colorUnratedHint = androidx.core.content.ContextCompat.getColor(ctx, R.color.showboxd_diary_unrated)
 
         val cleanTitle = entry.title.trim()
         val ssb = SpannableStringBuilder()
@@ -578,12 +684,49 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
           b.diaryItemAudienceScore.text = entry.audienceScore
         }
 
-        if (entry.posterUrl.isNotBlank()) {
-          Glide.with(b.diaryItemPoster)
-            .load(entry.posterUrl)
-            .centerCrop()
-            .into(b.diaryItemPoster)
+        val nextPoster = entry.posterUrl
+        if (nextPoster.isNotBlank()) {
+          if (boundPosterUrl != nextPoster) {
+            boundPosterUrl = nextPoster
+            val instantBmp = InstantPosterCache.get(InstantPosterCache.SLOT_DIARY, nextPoster)
+            if (instantBmp != null) {
+              Glide.with(b.diaryItemPoster).clear(b.diaryItemPoster)
+              b.diaryItemPoster.setImageBitmap(instantBmp)
+            } else {
+              val captureTop = bindingAdapterPosition in 0..28
+              val appFilesDir = b.root.context.applicationContext.filesDir
+              Glide.with(b.diaryItemPoster)
+                .load(nextPoster)
+                .diskCacheStrategy(DiskCacheStrategy.ALL)
+                .override(posterWidthPx, posterHeightPx)
+                .centerCrop()
+                .dontAnimate()
+                .addListener(object : RequestListener<Drawable?> {
+                  override fun onLoadFailed(
+                    e: GlideException?,
+                    model: Any?,
+                    target: Target<Drawable?>,
+                    isFirstResource: Boolean,
+                  ): Boolean = false
+
+                  override fun onResourceReady(
+                    resource: Drawable?,
+                    model: Any,
+                    target: Target<Drawable?>?,
+                    dataSource: DataSource,
+                    isFirstResource: Boolean,
+                  ): Boolean {
+                    if (captureTop) {
+                      InstantPosterCache.capture(appFilesDir, InstantPosterCache.SLOT_DIARY, nextPoster, resource)
+                    }
+                    return false
+                  }
+                })
+                .into(b.diaryItemPoster)
+            }
+          }
         } else {
+          boundPosterUrl = null
           Glide.with(b.diaryItemPoster).clear(b.diaryItemPoster)
           b.diaryItemPoster.setImageResource(R.drawable.bg_media_view_placeholder)
         }

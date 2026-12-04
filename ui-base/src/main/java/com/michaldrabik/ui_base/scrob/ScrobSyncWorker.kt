@@ -66,10 +66,10 @@ class ScrobSyncWorker @AssistedInject constructor(
             INPUT_IS_SILENT to isSilent,
           ),
         )
-        .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         .addTag(TAG_ID)
         .addTag(TAG_ONE_OFF)
       if (!isSilent) {
+        builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         builder.addTag(TAG_MANUAL)
       }
       val request = builder.build()
@@ -83,7 +83,7 @@ class ScrobSyncWorker @AssistedInject constructor(
     fun scheduleBackgroundIfStale(
       workManager: WorkManager,
       scrobConfig: ScrobConfigProvider,
-      minIntervalMs: Long = 60L * 1000L,
+      minIntervalMs: Long = 10L * 60L * 1000L,
     ) {
       if (!scrobConfig.isScrobConfigured) return
       schedulePeriodic(workManager, scrobConfig.scrobSyncScheduleName, cancelExisting = false)

@@ -61,7 +61,8 @@ class ProgressItemDiffCallback : DiffUtil.ItemCallback<ProgressListItem>() {
     oldItem.spoilers == newItem.spoilers &&
     oldItem.isOnHold == newItem.isOnHold &&
     oldItem.userRating == newItem.userRating &&
-    oldItem.isPinned == newItem.isPinned
+    oldItem.isPinned == newItem.isPinned &&
+    oldItem.seasonRatingsSummary == newItem.seasonRatingsSummary
 
   private fun areContentsTheSame(
     oldItem: ProgressListItem.Header,

@@ -2,6 +2,7 @@ package com.michaldrabik.ui_progress_movies.main
 
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
@@ -15,15 +16,22 @@ import android.widget.ImageView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.engine.DiskCacheStrategy
+import com.bumptech.glide.load.engine.GlideException
+import com.bumptech.glide.request.RequestListener
+import com.bumptech.glide.request.target.Target
 import com.google.android.material.card.MaterialCardView
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.scrob.RewindItem
 import com.michaldrabik.repository.scrob.RewindYearCard
 import com.michaldrabik.repository.scrob.WatchlistMovieEntry
+import com.michaldrabik.ui_base.utilities.InstantPosterCache
 import com.michaldrabik.ui_progress_movies.databinding.ItemBrowseMovieBinding
 import com.michaldrabik.ui_progress_movies.databinding.ItemRewindCardBinding
 import com.michaldrabik.ui_progress_movies.databinding.ItemTonightPosterBinding
+import kotlin.math.roundToInt
 import com.michaldrabik.ui_base.R as BaseR
 
 class TonightCarouselAdapter(
@@ -66,11 +74,22 @@ class TonightCarouselAdapter(
   }
 
   inner class VH(private val b: ItemTonightPosterBinding) : RecyclerView.ViewHolder(b.root) {
+    private var boundPoster: String? = null
+
     fun bind(entry: WatchlistMovieEntry, realIndex: Int) {
       val poster = ShowboxdMoviesHelper.resolvePosterUrl(entry.enriched.posterUrl)
       if (poster.isNotBlank()) {
-        Glide.with(b.tonightPosterImage).load(poster).centerCrop().into(b.tonightPosterImage)
+        if (boundPoster != poster) {
+          boundPoster = poster
+          Glide.with(b.tonightPosterImage)
+            .load(poster)
+            .diskCacheStrategy(DiskCacheStrategy.ALL)
+            .centerCrop()
+            .dontAnimate()
+            .into(b.tonightPosterImage)
+        }
       } else {
+        boundPoster = null
         Glide.with(b.tonightPosterImage).clear(b.tonightPosterImage)
         b.tonightPosterImage.setImageResource(BaseR.drawable.bg_media_view_placeholder)
       }
@@ -90,6 +109,23 @@ class BrowseMoviesAdapter(
 
   fun submitList(newItems: List<WatchlistMovieEntry>) {
     val oldItems = items
+    if (oldItems === newItems) return
+    if (oldItems.isEmpty()) {
+      items = newItems
+      if (newItems.isNotEmpty()) {
+        notifyDataSetChanged()
+      }
+      return
+    }
+    if (newItems.isEmpty()) {
+      items = emptyList()
+      notifyDataSetChanged()
+      return
+    }
+    if (oldItems.size == newItems.size && oldItems == newItems) {
+      items = newItems
+      return
+    }
     val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
       override fun getOldListSize(): Int = oldItems.size
       override fun getNewListSize(): Int = newItems.size
@@ -112,6 +148,10 @@ class BrowseMoviesAdapter(
   override fun onBindViewHolder(holder: VH, position: Int) = holder.bind(items[position])
 
   inner class VH(private val b: ItemBrowseMovieBinding) : RecyclerView.ViewHolder(b.root) {
+    private val posterW = (80f * b.root.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
+    private val posterH = (120f * b.root.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
+    private var boundPoster: String? = null
+
     fun bind(entry: WatchlistMovieEntry) {
       b.browseItemTitle.text = entry.movie.title
 
@@ -153,8 +193,47 @@ class BrowseMoviesAdapter(
 
       val poster = ShowboxdMoviesHelper.resolvePosterUrl(entry.enriched.posterUrl)
       if (poster.isNotBlank()) {
-        Glide.with(b.browseItemPoster).load(poster).centerCrop().into(b.browseItemPoster)
+        if (boundPoster != poster) {
+          boundPoster = poster
+          val instantBmp = InstantPosterCache.get(InstantPosterCache.SLOT_MOVIES, poster)
+          if (instantBmp != null) {
+            Glide.with(b.browseItemPoster).clear(b.browseItemPoster)
+            b.browseItemPoster.setImageBitmap(instantBmp)
+          } else {
+            val captureTop = bindingAdapterPosition in 0..16
+            val appFilesDir = b.root.context.applicationContext.filesDir
+            Glide.with(b.browseItemPoster)
+              .load(poster)
+              .diskCacheStrategy(DiskCacheStrategy.ALL)
+              .override(posterW, posterH)
+              .centerCrop()
+              .dontAnimate()
+              .addListener(object : RequestListener<Drawable?> {
+                override fun onLoadFailed(
+                  e: GlideException?,
+                  model: Any?,
+                  target: Target<Drawable?>,
+                  isFirstResource: Boolean,
+                ): Boolean = false
+
+                override fun onResourceReady(
+                  resource: Drawable?,
+                  model: Any,
+                  target: Target<Drawable?>?,
+                  dataSource: DataSource,
+                  isFirstResource: Boolean,
+                ): Boolean {
+                  if (captureTop) {
+                    InstantPosterCache.capture(appFilesDir, InstantPosterCache.SLOT_MOVIES, poster, resource)
+                  }
+                  return false
+                }
+              })
+              .into(b.browseItemPoster)
+          }
+        }
       } else {
+        boundPoster = null
         Glide.with(b.browseItemPoster).clear(b.browseItemPoster)
         b.browseItemPoster.setImageResource(BaseR.drawable.bg_media_view_placeholder)
       }

@@ -28,6 +28,7 @@ import com.michaldrabik.ui_model.EpisodeBundle
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_progress.R
 import com.michaldrabik.ui_progress.main.cases.ProgressMainEpisodesCase
+import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -46,7 +47,7 @@ import com.michaldrabik.ui_base.events.Event as EventSync
 class ProgressMainViewModel @Inject constructor(
   private val episodesCase: ProgressMainEpisodesCase,
   private val eventsManager: EventsManager,
-  private val workManager: WorkManager,
+  private val workManager: Lazy<WorkManager>,
   private val scrobConfig: ScrobConfigProvider,
   private val scrobSyncRepository: ScrobSyncRepository,
   private val userTraktManager: UserTraktManager,
@@ -67,6 +68,7 @@ class ProgressMainViewModel @Inject constructor(
   private var calendarMode = CalendarMode.PRESENT_FUTURE
   private var isTraktSyncRunning = false
   private var isScrobSyncRunning = false
+  private var workObserversAttached = false
   private var unprioJob: Job? = null
 
   private val traktWorkObserver = Observer<List<WorkInfo>> { work ->
@@ -98,22 +100,30 @@ class ProgressMainViewModel @Inject constructor(
         loadProgress()
       }
     }
-    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever(traktWorkObserver)
-    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observeForever(scrobWorkObserver)
-    if (scrobConfig.isScrobConfigured && !scrobConfig.hasSyncedWatchlistShows) {
-      ScrobSyncWorker.scheduleOneOff(
-        workManager = workManager,
-        forceReplace = false,
-        isSilent = true,
-        quickMode = true,
-        enrichWatchlist = false,
-      )
+    viewModelScope.launch {
+      delay(2_500)
+      val wm = workManager.get()
+      wm.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever(traktWorkObserver)
+      wm.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observeForever(scrobWorkObserver)
+      workObserversAttached = true
+      if (scrobConfig.isScrobConfigured && !scrobConfig.hasSyncedWatchlistShows) {
+        ScrobSyncWorker.scheduleOneOff(
+          workManager = wm,
+          forceReplace = false,
+          isSilent = true,
+          quickMode = true,
+          enrichWatchlist = false,
+        )
+      }
     }
   }
 
   override fun onCleared() {
-    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).removeObserver(traktWorkObserver)
-    workManager.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).removeObserver(scrobWorkObserver)
+    if (workObserversAttached) {
+      val wm = workManager.get()
+      wm.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).removeObserver(traktWorkObserver)
+      wm.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).removeObserver(scrobWorkObserver)
+    }
     super.onCleared()
   }
 
@@ -129,9 +139,15 @@ class ProgressMainViewModel @Inject constructor(
 
   fun triggerSync(): Boolean {
     var started = false
+    val wm = workManager.get()
+    if (!workObserversAttached) {
+      wm.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever(traktWorkObserver)
+      wm.getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observeForever(scrobWorkObserver)
+      workObserversAttached = true
+    }
     if (scrobConfig.isScrobConfigured) {
       ScrobSyncWorker.scheduleOneOff(
-        workManager = workManager,
+        workManager = wm,
         isSilent = false,
         quickMode = false,
         enrichWatchlist = true,
@@ -140,7 +156,7 @@ class ProgressMainViewModel @Inject constructor(
     }
     if (userTraktManager.isAuthorized()) {
       TraktSyncWorker.scheduleOneOff(
-        workManager = workManager,
+        workManager = wm,
         isImport = true,
         isExport = true,
         isSilent = false,

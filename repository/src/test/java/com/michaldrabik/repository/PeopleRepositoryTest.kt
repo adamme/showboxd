@@ -11,7 +11,10 @@ import com.michaldrabik.data_local.database.dao.PeopleShowsMoviesDao
 import com.michaldrabik.data_local.database.dao.ShowsDao
 import com.michaldrabik.data_local.database.model.Movie
 import com.michaldrabik.data_local.database.model.Show
+import com.michaldrabik.data_remote.scrob.ScrobApiClient
+import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.data_remote.tmdb.TmdbRemoteDataSource
+import com.michaldrabik.data_remote.tmdb.model.TmdbPerson
 import com.michaldrabik.data_remote.trakt.TraktRemoteDataSource
 import com.michaldrabik.data_remote.trakt.model.PersonCredit
 import com.michaldrabik.repository.common.BaseMockTest
@@ -44,6 +47,8 @@ class PeopleRepositoryTest : BaseMockTest() {
   @RelaxedMockK lateinit var person: PersonDb
   @RelaxedMockK lateinit var tmdbApi: TmdbRemoteDataSource
   @RelaxedMockK lateinit var traktApi: TraktRemoteDataSource
+  @RelaxedMockK lateinit var scrobApi: ScrobApiClient
+  @RelaxedMockK lateinit var scrobConfig: ScrobConfigProvider
   @RelaxedMockK lateinit var settingsRepository: SettingsRepository
 
   private lateinit var SUT: PeopleRepository
@@ -59,7 +64,32 @@ class PeopleRepositoryTest : BaseMockTest() {
     coEvery { database.peopleShowsMovies } returns peopleShowsMoviesDao
     coEvery { cloud.tmdb } returns tmdbApi
     coEvery { cloud.trakt } returns traktApi
+    coEvery { cloud.scrob } returns scrobApi
+    coEvery { cloud.scrobConfig } returns scrobConfig
   }
+
+  private fun tmdbActor(
+    id: Long,
+    name: String,
+    profilePath: String? = null,
+  ) = TmdbPerson(
+    id = id,
+    name = name,
+    place_of_birth = null,
+    homepage = null,
+    character = null,
+    department = "Acting",
+    roles = null,
+    jobs = null,
+    job = null,
+    deathday = null,
+    birthday = null,
+    biography = null,
+    imdb_id = null,
+    known_for_department = "Acting",
+    profile_path = profilePath,
+    total_episode_count = null,
+  )
 
   @After
   fun confirmSutVerified() {
@@ -84,8 +114,11 @@ class PeopleRepositoryTest : BaseMockTest() {
   @Test
   fun `Should return remote data for shows properly`() =
     runBlocking {
+      val actor = tmdbActor(id = 100L, name = "Bryan Cranston")
       coEvery { peopleShowsMoviesDao.getTimestampForShow(any()) } returns nowUtc().minusDays(10).toMillis()
       coEvery { peopleDao.getAllForShow(any()) } returns listOf(person)
+      coEvery { scrobConfig.hasTmdbKey } returns true
+      coEvery { tmdbApi.fetchShowPeople(12) } returns mapOf(TmdbPerson.Type.CAST to listOf(actor))
 
       SUT.loadAllForShow(Ids.EMPTY.copy(trakt = IdTrakt(11), tmdb = IdTmdb(12)))
 
@@ -96,6 +129,26 @@ class PeopleRepositoryTest : BaseMockTest() {
         peopleDao.upsert(any())
         peopleShowsMoviesDao.insertForShow(any(), 11)
       }
+    }
+
+  @Test
+  fun `Should fall back to Scrob for shows when TMDB key is missing`() =
+    runBlocking {
+      val actor = tmdbActor(id = 100L, name = "Bryan Cranston", profilePath = "/abc.jpg")
+      coEvery { peopleShowsMoviesDao.getTimestampForShow(any()) } returns 0L
+      coEvery { peopleDao.getAllForShow(any()) } returns emptyList()
+      coEvery { scrobConfig.hasTmdbKey } returns false
+      coEvery { scrobConfig.isScrobConfigured } returns true
+      coEvery { scrobApi.fetchShowPeople(12) } returns mapOf(TmdbPerson.Type.CAST to listOf(actor))
+
+      val result = SUT.loadAllForShow(Ids.EMPTY.copy(trakt = IdTrakt(11), tmdb = IdTmdb(12)))
+
+      assertThat(result[Department.ACTING]).hasSize(1)
+      assertThat(result[Department.ACTING]!!.first().name).isEqualTo("Bryan Cranston")
+      coVerify(exactly = 0) { tmdbApi.fetchShowPeople(any()) }
+      coVerify(exactly = 1) { scrobApi.fetchShowPeople(12) }
+      coVerify(exactly = 1) { peopleDao.getAllForShow(11) }
+      coVerify(exactly = 1) { peopleDao.upsert(any()) }
     }
 
   @Test
@@ -116,8 +169,11 @@ class PeopleRepositoryTest : BaseMockTest() {
   @Test
   fun `Should return remote data for movies properly`() =
     runBlocking {
+      val actor = tmdbActor(id = 200L, name = "Leonardo DiCaprio")
       coEvery { peopleShowsMoviesDao.getTimestampForMovie(any()) } returns nowUtc().minusDays(10).toMillis()
       coEvery { peopleDao.getAllForMovie(any()) } returns listOf(person)
+      coEvery { scrobConfig.hasTmdbKey } returns true
+      coEvery { tmdbApi.fetchMoviePeople(12) } returns mapOf(TmdbPerson.Type.CAST to listOf(actor))
 
       SUT.loadAllForMovie(Ids.EMPTY.copy(trakt = IdTrakt(11), tmdb = IdTmdb(12)))
 
@@ -128,6 +184,26 @@ class PeopleRepositoryTest : BaseMockTest() {
         peopleDao.upsert(any())
         peopleShowsMoviesDao.insertForMovie(any(), 11)
       }
+    }
+
+  @Test
+  fun `Should fall back to Scrob for movies when TMDB key is missing`() =
+    runBlocking {
+      val actor = tmdbActor(id = 200L, name = "Leonardo DiCaprio", profilePath = "/xyz.jpg")
+      coEvery { peopleShowsMoviesDao.getTimestampForMovie(any()) } returns 0L
+      coEvery { peopleDao.getAllForMovie(any()) } returns emptyList()
+      coEvery { scrobConfig.hasTmdbKey } returns false
+      coEvery { scrobConfig.isScrobConfigured } returns true
+      coEvery { scrobApi.fetchMoviePeople(12) } returns mapOf(TmdbPerson.Type.CAST to listOf(actor))
+
+      val result = SUT.loadAllForMovie(Ids.EMPTY.copy(trakt = IdTrakt(11), tmdb = IdTmdb(12)))
+
+      assertThat(result[Department.ACTING]).hasSize(1)
+      assertThat(result[Department.ACTING]!!.first().name).isEqualTo("Leonardo DiCaprio")
+      coVerify(exactly = 0) { tmdbApi.fetchMoviePeople(any()) }
+      coVerify(exactly = 1) { scrobApi.fetchMoviePeople(12) }
+      coVerify(exactly = 1) { peopleDao.getAllForMovie(11) }
+      coVerify(exactly = 1) { peopleDao.upsert(any()) }
     }
 
   @Test

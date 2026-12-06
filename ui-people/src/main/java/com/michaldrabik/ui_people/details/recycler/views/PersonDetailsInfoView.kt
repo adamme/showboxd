@@ -79,7 +79,8 @@ class PersonDetailsInfoView : ConstraintLayout {
     with(binding) {
       Glide.with(this@PersonDetailsInfoView).clear(viewPersonDetailsImage)
 
-      if (person.imagePath.isNullOrBlank()) {
+      val imagePath = person.imagePath
+      if (imagePath.isNullOrBlank()) {
         viewPersonDetailsImage.gone()
         viewPersonDetailsPlaceholder.visible()
         return
@@ -88,9 +89,14 @@ class PersonDetailsInfoView : ConstraintLayout {
       viewPersonDetailsImage.visible()
       viewPersonDetailsPlaceholder.gone()
 
+      val imageUrl = if (imagePath.startsWith("http", ignoreCase = true)) {
+        imagePath
+      } else {
+        "${Config.TMDB_IMAGE_BASE_ACTOR_URL}$imagePath"
+      }
       Glide
         .with(this@PersonDetailsInfoView)
-        .load("${Config.TMDB_IMAGE_BASE_ACTOR_URL}${person.imagePath}")
+        .load(imageUrl)
         .transform(CenterCrop(), GranularRoundedCorners(topLeftCornerRadius, cornerRadius, cornerRadius, cornerRadius))
         .transition(DrawableTransitionOptions.withCrossFade(Config.IMAGE_FADE_DURATION_MS))
         .withFailListener {

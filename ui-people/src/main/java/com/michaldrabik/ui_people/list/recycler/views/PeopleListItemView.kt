@@ -83,9 +83,14 @@ class PeopleListItemView : FrameLayout {
         viewPersonItemPlaceholder.visible()
         return
       }
+      val imageUrl = if (imagePath.startsWith("http", ignoreCase = true)) {
+        imagePath
+      } else {
+        "${Config.TMDB_IMAGE_BASE_PROFILE_THUMB_URL}$imagePath"
+      }
       Glide
         .with(this@PeopleListItemView)
-        .load("${Config.TMDB_IMAGE_BASE_PROFILE_THUMB_URL}$imagePath")
+        .load(imageUrl)
         .transform(centerCropTransformation, cornersTransformation)
         .transition(DrawableTransitionOptions.withCrossFade(Config.IMAGE_FADE_DURATION_MS))
         .withSuccessListener {

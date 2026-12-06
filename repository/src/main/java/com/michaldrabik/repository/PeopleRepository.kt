@@ -43,11 +43,19 @@ class PeopleRepository @Inject constructor(
       return mappers.person.fromDatabase(local, person.characters)
     }
 
+    if (!remoteSource.scrobConfig.hasTmdbKey) {
+      return local?.let { mappers.person.fromDatabase(it, person.characters) } ?: person
+    }
+
     val language = settingsRepository.language
-    val remotePerson = remoteSource.tmdb.fetchPersonDetails(person.ids.tmdb.id)
+    val remotePerson = runCatching {
+      remoteSource.tmdb.fetchPersonDetails(person.ids.tmdb.id)
+    }.getOrNull() ?: return local?.let { mappers.person.fromDatabase(it, person.characters) } ?: person
     var bioTranslation: String? = null
     if (language != Config.DEFAULT_LANGUAGE) {
-      val translations = remoteSource.tmdb.fetchPersonTranslations(person.ids.tmdb.id)
+      val translations = runCatching {
+        remoteSource.tmdb.fetchPersonTranslations(person.ids.tmdb.id)
+      }.getOrDefault(emptyMap())
       bioTranslation = translations[language]?.biography
     }
 
@@ -171,7 +179,7 @@ class PeopleRepository @Inject constructor(
       Department.SOUND,
     ).map { it.slug }
 
-    val remoteTmdbPeople = remoteSource.tmdb.fetchShowPeople(showIds.tmdb.id)
+    val remoteTmdbPeople = fetchShowPeopleWithFallback(showIds.tmdb.id)
 
     val remoteTmdbCrew = remoteTmdbPeople
       .getOrDefault(Type.CREW, emptyList())
@@ -199,6 +207,10 @@ class PeopleRepository @Inject constructor(
     val sound = remoteTmdbCrew[Department.SOUND]
       ?.take(CREW_DISPLAY_LIMIT)
       ?.distinctBy { it.ids.tmdb } ?: emptyList()
+
+    if (actors.isEmpty() && directors.isEmpty() && writers.isEmpty() && sound.isEmpty()) {
+      return emptyMap()
+    }
 
     val dbTmdbCast = actors.map {
       PersonShowMovie(
@@ -269,7 +281,7 @@ class PeopleRepository @Inject constructor(
       Department.SOUND,
     ).map { it.slug }
 
-    val remoteTmdbPeople = remoteSource.tmdb.fetchMoviePeople(movieIds.tmdb.id)
+    val remoteTmdbPeople = fetchMoviePeopleWithFallback(movieIds.tmdb.id)
 
     val remoteTmdbCrew = remoteTmdbPeople
       .getOrDefault(Type.CREW, emptyList())
@@ -297,6 +309,10 @@ class PeopleRepository @Inject constructor(
     val sound = remoteTmdbCrew[Department.SOUND]
       ?.take(CREW_DISPLAY_LIMIT)
       ?.distinctBy { it.ids.tmdb } ?: emptyList()
+
+    if (actors.isEmpty() && directors.isEmpty() && writers.isEmpty() && sound.isEmpty()) {
+      return emptyMap()
+    }
 
     val dbTmdbCast = actors.map {
       PersonShowMovie(
@@ -343,5 +359,39 @@ class PeopleRepository @Inject constructor(
     val movieActors = actors.map { it.copy(department = Department.ACTING) }
     return (movieActors + directors + writers + sound)
       .groupBy { it.department }
+  }
+
+  private suspend fun fetchShowPeopleWithFallback(tmdbId: Long): Map<Type, List<com.michaldrabik.data_remote.tmdb.model.TmdbPerson>> {
+    if (tmdbId <= 0L) return emptyMap()
+    if (remoteSource.scrobConfig.hasTmdbKey) {
+      val tmdbResult = runCatching { remoteSource.tmdb.fetchShowPeople(tmdbId) }.getOrNull()
+      if (tmdbResult != null && (tmdbResult[Type.CAST].orEmpty().isNotEmpty() || tmdbResult[Type.CREW].orEmpty().isNotEmpty())) {
+        return tmdbResult
+      }
+    }
+    if (remoteSource.scrobConfig.isScrobConfigured) {
+      val scrobResult = runCatching { remoteSource.scrob.fetchShowPeople(tmdbId) }.getOrNull()
+      if (scrobResult != null && (scrobResult[Type.CAST].orEmpty().isNotEmpty() || scrobResult[Type.CREW].orEmpty().isNotEmpty())) {
+        return scrobResult
+      }
+    }
+    return runCatching { remoteSource.tmdb.fetchShowPeople(tmdbId) }.getOrDefault(emptyMap())
+  }
+
+  private suspend fun fetchMoviePeopleWithFallback(tmdbId: Long): Map<Type, List<com.michaldrabik.data_remote.tmdb.model.TmdbPerson>> {
+    if (tmdbId <= 0L) return emptyMap()
+    if (remoteSource.scrobConfig.hasTmdbKey) {
+      val tmdbResult = runCatching { remoteSource.tmdb.fetchMoviePeople(tmdbId) }.getOrNull()
+      if (tmdbResult != null && (tmdbResult[Type.CAST].orEmpty().isNotEmpty() || tmdbResult[Type.CREW].orEmpty().isNotEmpty())) {
+        return tmdbResult
+      }
+    }
+    if (remoteSource.scrobConfig.isScrobConfigured) {
+      val scrobResult = runCatching { remoteSource.scrob.fetchMoviePeople(tmdbId) }.getOrNull()
+      if (scrobResult != null && (scrobResult[Type.CAST].orEmpty().isNotEmpty() || scrobResult[Type.CREW].orEmpty().isNotEmpty())) {
+        return scrobResult
+      }
+    }
+    return runCatching { remoteSource.tmdb.fetchMoviePeople(tmdbId) }.getOrDefault(emptyMap())
   }
 }

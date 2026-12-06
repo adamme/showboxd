@@ -327,6 +327,146 @@ class ScrobApiClient @Inject constructor(
     return parseMediaItem(obj, defaultType = "movie")
   }
 
+  suspend fun fetchMoviePeople(tmdbId: Long): Map<com.michaldrabik.data_remote.tmdb.model.TmdbPerson.Type, List<com.michaldrabik.data_remote.tmdb.model.TmdbPerson>> {
+    if (!config.isScrobConfigured || tmdbId <= 0) return emptyMap()
+    val obj = getJson("/media/movie/$tmdbId") as? JSONObject ?: return emptyMap()
+    return parsePeopleFromDetail(obj, isSeries = false)
+  }
+
+  suspend fun fetchShowPeople(tmdbId: Long): Map<com.michaldrabik.data_remote.tmdb.model.TmdbPerson.Type, List<com.michaldrabik.data_remote.tmdb.model.TmdbPerson>> {
+    if (!config.isScrobConfigured || tmdbId <= 0) return emptyMap()
+    val obj = getJson("/shows/$tmdbId") as? JSONObject ?: return emptyMap()
+    return parsePeopleFromDetail(obj, isSeries = true)
+  }
+
+  private fun parsePeopleFromDetail(
+    obj: JSONObject,
+    isSeries: Boolean,
+  ): Map<com.michaldrabik.data_remote.tmdb.model.TmdbPerson.Type, List<com.michaldrabik.data_remote.tmdb.model.TmdbPerson>> {
+    fun toTmdbProfilePath(raw: String): String? {
+      val clean = raw.trim()
+      if (clean.isEmpty() || clean.equals("null", ignoreCase = true)) return null
+      val tmdbMarker = Regex("^https?://image\\.tmdb\\.org/t/p/[^/]+(/.+)$")
+      val match = tmdbMarker.find(clean)
+      return match?.groupValues?.getOrNull(1) ?: clean
+    }
+
+    fun departmentForJob(job: String): String =
+      when (job) {
+        "Director" -> "Directing"
+        "Writer", "Story", "Screenplay" -> "Writing"
+        "Music", "Original Music Composer" -> "Sound"
+        else -> ""
+      }
+
+    val castArr = obj.optJSONArray("cast") ?: JSONArray()
+    val cast = buildList {
+      for (i in 0 until castArr.length()) {
+        val c = castArr.optJSONObject(i) ?: continue
+        val personId = c.optLong("tmdb_id", c.optLong("id", 0L))
+        val name = c.optCleanString("name")
+        if (personId <= 0L || name.isBlank()) continue
+        val character = c.optCleanString("character")
+        val profile = toTmdbProfilePath(c.optCleanString("profile_path"))
+        add(
+          com.michaldrabik.data_remote.tmdb.model.TmdbPerson(
+            id = personId,
+            name = name,
+            place_of_birth = null,
+            homepage = null,
+            character = character.takeIf { it.isNotBlank() },
+            department = "Acting",
+            roles = if (isSeries && character.isNotBlank()) {
+              listOf(com.michaldrabik.data_remote.tmdb.model.TmdbPerson.Role(character))
+            } else {
+              null
+            },
+            jobs = null,
+            job = null,
+            deathday = null,
+            birthday = null,
+            biography = null,
+            imdb_id = null,
+            known_for_department = "Acting",
+            profile_path = profile,
+            total_episode_count = null,
+          ),
+        )
+      }
+    }
+
+    val crewArr = obj.optJSONArray("crew") ?: JSONArray()
+    val crew = mutableListOf<com.michaldrabik.data_remote.tmdb.model.TmdbPerson>()
+    val seenCrew = HashSet<Pair<Long, String>>()
+    for (i in 0 until crewArr.length()) {
+      val c = crewArr.optJSONObject(i) ?: continue
+      val personId = c.optLong("tmdb_id", c.optLong("id", 0L))
+      val name = c.optCleanString("name")
+      val job = c.optCleanString("job")
+      val dept = c.optCleanString("department").ifBlank { departmentForJob(job) }
+      if (personId <= 0L || name.isBlank() || job.isBlank() || dept.isBlank()) continue
+      if (!seenCrew.add(personId to job)) continue
+      val profile = toTmdbProfilePath(c.optCleanString("profile_path"))
+      crew.add(
+        com.michaldrabik.data_remote.tmdb.model.TmdbPerson(
+          id = personId,
+          name = name,
+          place_of_birth = null,
+          homepage = null,
+          character = null,
+          department = dept,
+          roles = null,
+          jobs = if (isSeries) listOf(com.michaldrabik.data_remote.tmdb.model.TmdbPerson.Job(job)) else null,
+          job = job,
+          deathday = null,
+          birthday = null,
+          biography = null,
+          imdb_id = null,
+          known_for_department = dept,
+          profile_path = profile,
+          total_episode_count = null,
+        ),
+      )
+    }
+
+    val directorsArr = obj.optJSONArray("directors")
+    if (directorsArr != null) {
+      for (i in 0 until directorsArr.length()) {
+        val d = directorsArr.optJSONObject(i) ?: continue
+        val personId = d.optLong("tmdb_id", d.optLong("id", 0L))
+        val name = d.optCleanString("name")
+        if (personId <= 0L || name.isBlank()) continue
+        if (!seenCrew.add(personId to "Director")) continue
+        val profile = toTmdbProfilePath(d.optCleanString("profile_path"))
+        crew.add(
+          com.michaldrabik.data_remote.tmdb.model.TmdbPerson(
+            id = personId,
+            name = name,
+            place_of_birth = null,
+            homepage = null,
+            character = null,
+            department = "Directing",
+            roles = null,
+            jobs = if (isSeries) listOf(com.michaldrabik.data_remote.tmdb.model.TmdbPerson.Job("Director")) else null,
+            job = "Director",
+            deathday = null,
+            birthday = null,
+            biography = null,
+            imdb_id = null,
+            known_for_department = "Directing",
+            profile_path = profile,
+            total_episode_count = null,
+          ),
+        )
+      }
+    }
+
+    return mapOf(
+      com.michaldrabik.data_remote.tmdb.model.TmdbPerson.Type.CAST to cast,
+      com.michaldrabik.data_remote.tmdb.model.TmdbPerson.Type.CREW to crew,
+    )
+  }
+
   suspend fun fetchShowDetail(tmdbId: Long): ScrobShowDetail? {
     if (!config.isScrobConfigured || tmdbId <= 0) return null
     val obj = getJson("/shows/$tmdbId") as? JSONObject ?: return null

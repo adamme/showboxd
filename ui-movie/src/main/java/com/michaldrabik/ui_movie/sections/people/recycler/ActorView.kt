@@ -49,14 +49,20 @@ class ActorView : FrameLayout {
 
   private fun loadImage(actor: Person) {
     with(binding) {
-      if (actor.imagePath.isNullOrBlank()) {
+      val imagePath = actor.imagePath
+      if (imagePath.isNullOrBlank()) {
         actorMoviePlaceholder.visible()
         actorMovieImage.gone()
         return
       }
+      val imageUrl = if (imagePath.startsWith("http", ignoreCase = true)) {
+        imagePath
+      } else {
+        "$TMDB_IMAGE_BASE_ACTOR_URL$imagePath"
+      }
       Glide
         .with(this@ActorView)
-        .load("$TMDB_IMAGE_BASE_ACTOR_URL${actor.imagePath}")
+        .load(imageUrl)
         .diskCacheStrategy(DATA)
         .transform(CenterCrop(), RoundedCorners(cornerRadius))
         .transition(withCrossFade(IMAGE_FADE_DURATION_MS))

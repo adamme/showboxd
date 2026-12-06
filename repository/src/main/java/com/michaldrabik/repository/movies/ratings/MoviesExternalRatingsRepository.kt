@@ -18,16 +18,80 @@ class MoviesExternalRatingsRepository @Inject constructor(
   private val mappers: Mappers,
 ) {
 
+  suspend fun loadCachedRatings(movie: Movie): Ratings? {
+    val primaryVal = if (movie.rating > 0f) String.format(Locale.ENGLISH, "%.1f", movie.rating) else null
+    val local = localSource.movieRatings.getById(movie.traktId)
+    val cacheMap = remoteSource.scrobConfig.getMetadataCacheMap()
+    val cacheKey = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
+    val cached = cacheMap[cacheKey]
+
+    val traktVal = local?.trakt?.takeIf { it.isNotBlank() }
+      ?: cached?.optString("tmdbScore")?.trim()?.takeIf { it.isNotBlank() }
+      ?: primaryVal
+    val imdbVal = local?.imdb?.takeIf { it.isNotBlank() }
+      ?: cached?.optString("imdbScore")?.trim()?.takeIf { it.isNotBlank() }
+    val metaVal = local?.metascore?.takeIf { it.isNotBlank() }
+      ?: cached?.optString("metascore")?.trim()?.takeIf { it.isNotBlank() }
+    val rtVal = local?.rottenTomatoes?.takeIf { it.isNotBlank() }
+      ?: cached?.optString("rtAudienceScore")?.trim()?.takeIf { it.isNotBlank() }
+    val rtUrl = local?.rottenTomatoesUrl?.takeIf { it.isNotBlank() }
+      ?: cached?.optString("rtUrl")?.trim()?.takeIf { it.isNotBlank() }
+
+    val hasAnyExternal = !imdbVal.isNullOrBlank() || !metaVal.isNullOrBlank() || !rtVal.isNullOrBlank()
+    if (!hasAnyExternal && local == null) return null
+
+    val isFresh = local != null && (nowUtcMillis() - local.updatedAt < ConfigVariant.RATINGS_CACHE_DURATION)
+    val allExternalPresent = !imdbVal.isNullOrBlank() && !metaVal.isNullOrBlank() && !rtVal.isNullOrBlank()
+    val settleMissing = isFresh || allExternalPresent
+
+    return Ratings(
+      trakt = Ratings.Value(traktVal, false),
+      imdb = Ratings.Value(imdbVal, imdbVal.isNullOrBlank() && !settleMissing),
+      metascore = Ratings.Value(metaVal, metaVal.isNullOrBlank() && !settleMissing),
+      rottenTomatoes = Ratings.Value(rtVal, rtVal.isNullOrBlank() && !settleMissing),
+      rottenTomatoesUrl = rtUrl,
+    )
+  }
+
   suspend fun loadRatings(movie: Movie): Ratings {
+    val primaryVal = if (movie.rating > 0f) String.format(Locale.ENGLISH, "%.1f", movie.rating) else null
     val localRatings = localSource.movieRatings.getById(movie.traktId)
-    localRatings?.let {
-      val hasAnyExternal = !it.imdb.isNullOrBlank() && (!it.metascore.isNullOrBlank() || !it.rottenTomatoes.isNullOrBlank())
-      if (hasAnyExternal && nowUtcMillis() - it.updatedAt < ConfigVariant.RATINGS_CACHE_DURATION) {
-        return mappers.ratings.fromDatabase(it)
+    val cacheMap = remoteSource.scrobConfig.getMetadataCacheMap()
+    val cacheKey = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
+    val cached = cacheMap[cacheKey]
+
+    val cachedImdb = localRatings?.imdb?.takeIf { it.isNotBlank() }
+      ?: cached?.optString("imdbScore")?.trim()?.takeIf { it.isNotBlank() }
+    val cachedMeta = localRatings?.metascore?.takeIf { it.isNotBlank() }
+      ?: cached?.optString("metascore")?.trim()?.takeIf { it.isNotBlank() }
+    val cachedRt = localRatings?.rottenTomatoes?.takeIf { it.isNotBlank() }
+      ?: cached?.optString("rtAudienceScore")?.trim()?.takeIf { it.isNotBlank() }
+    val cachedRtUrl = localRatings?.rottenTomatoesUrl?.takeIf { it.isNotBlank() }
+      ?: cached?.optString("rtUrl")?.trim()?.takeIf { it.isNotBlank() }
+    val cachedTrakt = localRatings?.trakt?.takeIf { it.isNotBlank() }
+      ?: cached?.optString("tmdbScore")?.trim()?.takeIf { it.isNotBlank() }
+      ?: primaryVal
+
+    val hasCompleteCache = !cachedImdb.isNullOrBlank() && !cachedMeta.isNullOrBlank() && !cachedRt.isNullOrBlank()
+    val isFreshRow = localRatings != null && (nowUtcMillis() - localRatings.updatedAt < ConfigVariant.RATINGS_CACHE_DURATION)
+    if (isFreshRow || hasCompleteCache) {
+      val resolved = Ratings(
+        trakt = Ratings.Value(cachedTrakt, false),
+        imdb = Ratings.Value(cachedImdb, false),
+        metascore = Ratings.Value(cachedMeta, false),
+        rottenTomatoes = Ratings.Value(cachedRt, false),
+        rottenTomatoesUrl = cachedRtUrl,
+      )
+      if (localRatings == null ||
+        localRatings.imdb.isNullOrBlank() && !cachedImdb.isNullOrBlank() ||
+        localRatings.metascore.isNullOrBlank() && !cachedMeta.isNullOrBlank() ||
+        localRatings.rottenTomatoes.isNullOrBlank() && !cachedRt.isNullOrBlank()
+      ) {
+        localSource.movieRatings.upsert(mappers.ratings.toMovieDatabase(movie.ids.trakt, resolved))
       }
+      return resolved
     }
 
-    val primaryVal = if (movie.rating > 0f) String.format(Locale.ENGLISH, "%.1f", movie.rating) else null
     val traktRatings = if (movie.traktId > 0L) {
       runCatching {
         remoteSource.trakt
@@ -39,10 +103,12 @@ class MoviesExternalRatingsRepository @Inject constructor(
       null
     }
 
-    val needsEnricher = traktRatings == null ||
-      traktRatings.imdb?.value.isNullOrBlank() ||
-      traktRatings.metascore?.value.isNullOrBlank() ||
-      traktRatings.rottenTomatoes?.value.isNullOrBlank()
+    val mergedImdb = traktRatings?.imdb?.value?.takeIf { it.isNotBlank() } ?: cachedImdb
+    val mergedMeta = traktRatings?.metascore?.value?.takeIf { it.isNotBlank() } ?: cachedMeta
+    val mergedRt = traktRatings?.rottenTomatoes?.value?.takeIf { it.isNotBlank() } ?: cachedRt
+    val mergedRtUrl = traktRatings?.rottenTomatoesUrl?.takeIf { it.isNotBlank() } ?: cachedRtUrl
+
+    val needsEnricher = mergedImdb.isNullOrBlank() || mergedMeta.isNullOrBlank() || mergedRt.isNullOrBlank()
 
     val remoteRatings = if (needsEnricher) {
       val scores = remoteSource.enricher.fetchExternalScores(
@@ -54,19 +120,25 @@ class MoviesExternalRatingsRepository @Inject constructor(
         existingTmdbRating = movie.rating,
       )
       Ratings(
-        trakt = traktRatings?.trakt?.takeIf { !it.value.isNullOrBlank() }
-          ?: Ratings.Value(scores.tmdbScore ?: primaryVal, false),
-        imdb = traktRatings?.imdb?.takeIf { !it.value.isNullOrBlank() }
-          ?: Ratings.Value(scores.imdbScore, false),
-        metascore = traktRatings?.metascore?.takeIf { !it.value.isNullOrBlank() }
-          ?: Ratings.Value(scores.metascore, false),
-        rottenTomatoes = traktRatings?.rottenTomatoes?.takeIf { !it.value.isNullOrBlank() }
-          ?: Ratings.Value(scores.rottenTomatoesScore, false),
-        rottenTomatoesUrl = traktRatings?.rottenTomatoesUrl?.takeIf { !it.isNullOrBlank() }
-          ?: scores.rottenTomatoesUrl,
+        trakt = Ratings.Value(
+          traktRatings?.trakt?.value?.takeIf { it.isNotBlank() }
+            ?: scores.tmdbScore?.takeIf { it.isNotBlank() }
+            ?: cachedTrakt,
+          false,
+        ),
+        imdb = Ratings.Value(mergedImdb ?: scores.imdbScore, false),
+        metascore = Ratings.Value(mergedMeta ?: scores.metascore, false),
+        rottenTomatoes = Ratings.Value(mergedRt ?: scores.rottenTomatoesScore, false),
+        rottenTomatoesUrl = mergedRtUrl ?: scores.rottenTomatoesUrl,
       )
     } else {
-      traktRatings!!
+      Ratings(
+        trakt = Ratings.Value(traktRatings?.trakt?.value?.takeIf { it.isNotBlank() } ?: cachedTrakt, false),
+        imdb = Ratings.Value(mergedImdb, false),
+        metascore = Ratings.Value(mergedMeta, false),
+        rottenTomatoes = Ratings.Value(mergedRt, false),
+        rottenTomatoesUrl = mergedRtUrl,
+      )
     }
 
     val dbRatings = mappers.ratings.toMovieDatabase(movie.ids.trakt, remoteRatings)

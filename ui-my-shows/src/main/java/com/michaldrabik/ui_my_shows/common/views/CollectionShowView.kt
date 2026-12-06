@@ -171,9 +171,16 @@ class CollectionShowView : ShowView<CollectionListItem.ShowItem> {
   }
 
   private fun bindRating(item: CollectionListItem.ShowItem) {
-    var rating = String.format(ENGLISH, "%.1f", item.show.rating)
-
     with(binding) {
+      var rating = item.audienceRating?.takeIf { it.isNotBlank() }
+      if (rating == null) {
+        collectionShowStarIcon.gone()
+        collectionShowRating.gone()
+        return
+      }
+      collectionShowStarIcon.visible()
+      collectionShowRating.visible()
+
       if (item.spoilers.isSpoilerRatingsHidden) {
         collectionShowRating.tag = rating
         rating = Config.SPOILERS_RATINGS_HIDE_SYMBOL

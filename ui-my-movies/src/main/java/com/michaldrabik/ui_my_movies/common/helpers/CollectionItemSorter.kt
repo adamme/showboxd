@@ -31,7 +31,9 @@ class CollectionItemSorter @Inject constructor() {
         compareBy { getTitle(it) }
       }
       RATING -> {
-        compareBy { it.movie.rating }
+        compareBy<CollectionListItem.MovieItem> { parseAudienceRating(it.audienceRating) == null }
+          .thenBy { parseAudienceRating(it.audienceRating) ?: -1.0 }
+          .thenBy { getTitle(it) }
       }
       RUNTIME -> {
         compareBy { it.movie.runtime }
@@ -63,7 +65,9 @@ class CollectionItemSorter @Inject constructor() {
         compareByDescending { getTitle(it) }
       }
       RATING -> {
-        compareByDescending { it.movie.rating }
+        compareByDescending<CollectionListItem.MovieItem> { parseAudienceRating(it.audienceRating) != null }
+          .thenByDescending { parseAudienceRating(it.audienceRating) ?: -1.0 }
+          .thenBy { getTitle(it) }
       }
       RUNTIME -> {
         compareByDescending { it.movie.runtime }
@@ -87,6 +91,9 @@ class CollectionItemSorter @Inject constructor() {
         throw IllegalStateException("Invalid sort order")
       }
     }
+
+  private fun parseAudienceRating(raw: String?): Double? =
+    raw?.trim()?.trimEnd('%')?.toDoubleOrNull()
 
   private fun getTitle(item: CollectionListItem.MovieItem): String {
     val translatedTitle =

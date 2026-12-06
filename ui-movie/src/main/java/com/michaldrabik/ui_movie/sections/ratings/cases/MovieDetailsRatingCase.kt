@@ -18,6 +18,11 @@ class MovieDetailsRatingCase @Inject constructor(
       ratingsRepository.movies.loadRatings(listOf(movie)).firstOrNull()
     }
 
+  suspend fun loadCachedExternalRatings(movie: Movie) =
+    withContext(dispatchers.IO) {
+      ratingsRepository.movies.external.loadCachedRatings(movie)
+    }
+
   suspend fun loadExternalRatings(movie: Movie) =
     withContext(dispatchers.IO) {
       ratingsRepository.movies.external.loadRatings(movie)

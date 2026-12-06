@@ -49,7 +49,8 @@ class CollectionItemDiffCallback : DiffUtil.ItemCallback<CollectionListItem>() {
       oldItem.spoilers == newItem.spoilers &&
       oldItem.userRating == newItem.userRating &&
       oldItem.priority == newItem.priority &&
-      oldItem.isPinned == newItem.isPinned
+      oldItem.isPinned == newItem.isPinned &&
+      oldItem.audienceRating == newItem.audienceRating
 
   private fun areContentsTheSame(
     oldItem: CollectionListItem.FiltersItem,

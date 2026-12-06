@@ -33,7 +33,9 @@ class MyShowsItemSorter @Inject constructor() {
         compareBy { getTitle(it) }
       }
       RATING -> {
-        compareBy { it.show.rating }
+        compareBy<MyShowsItem> { parseAudienceRating(it.audienceRating) == null }
+          .thenBy { parseAudienceRating(it.audienceRating) ?: -1.0 }
+          .thenBy { getTitle(it) }
       }
       USER_RATING -> {
         compareByDescending<MyShowsItem> { it.userRating != null }
@@ -63,7 +65,9 @@ class MyShowsItemSorter @Inject constructor() {
         compareByDescending { getTitle(it) }
       }
       RATING -> {
-        compareByDescending { it.show.rating }
+        compareByDescending<MyShowsItem> { parseAudienceRating(it.audienceRating) != null }
+          .thenByDescending { parseAudienceRating(it.audienceRating) ?: -1.0 }
+          .thenBy { getTitle(it) }
       }
       USER_RATING -> {
         compareByDescending<MyShowsItem> { it.userRating != null }
@@ -86,6 +90,9 @@ class MyShowsItemSorter @Inject constructor() {
         throw IllegalStateException("Invalid sort order")
       }
     }
+
+  private fun parseAudienceRating(raw: String?): Double? =
+    raw?.trim()?.trimEnd('%')?.toDoubleOrNull()
 
   private fun getTitle(item: MyShowsItem): String {
     val translatedTitle =

@@ -17,7 +17,8 @@ class WatchlistItemSorterTest {
 
   private fun item(
     title: String,
-    priority: MoviePriority,
+    priority: MoviePriority = MoviePriority.UNPRIORITIZED,
+    audienceRating: String? = null,
   ) = CollectionListItem.ShowItem(
     show = Show.EMPTY.copy(title = title),
     image = Image.createUnknown(ImageType.POSTER),
@@ -28,6 +29,7 @@ class WatchlistItemSorterTest {
       isSpoilerTapToReveal = false,
     ),
     priority = priority,
+    audienceRating = audienceRating,
   )
 
   @Test
@@ -69,6 +71,25 @@ class WatchlistItemSorterTest {
       "Alpha",
       "Bravo",
       "Zebra",
+    ).inOrder()
+  }
+
+  @Test
+  fun `sort RATING descending orders resolved audience scores including percentages before missing scores`() {
+    val items = listOf(
+      item("Unscored", audienceRating = null),
+      item("LowRt", audienceRating = "72%"),
+      item("HighRt", audienceRating = "95%"),
+      item("MidRt", audienceRating = "88%"),
+    )
+
+    val sorted = items.sortedWith(sorter.sort(SortOrder.RATING, SortType.DESCENDING))
+
+    assertThat(sorted.map { it.show.title }).containsExactly(
+      "HighRt",
+      "MidRt",
+      "LowRt",
+      "Unscored",
     ).inOrder()
   }
 }

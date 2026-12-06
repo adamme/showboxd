@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.michaldrabik.common.Config
 import com.michaldrabik.repository.images.ShowImagesProvider
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.ui_base.common.ListViewMode
 import com.michaldrabik.ui_base.events.EventsManager
 import com.michaldrabik.ui_base.events.ReloadData
@@ -29,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -42,6 +44,7 @@ class HiddenViewModel @Inject constructor(
   private val translationsCase: HiddenTranslationsCase,
   private val imagesProvider: ShowImagesProvider,
   private val eventsManager: EventsManager,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) : ViewModel(),
   ChannelsDelegate by DefaultChannelsDelegate() {
 
@@ -56,6 +59,9 @@ class HiddenViewModel @Inject constructor(
 
   init {
     viewModelScope.launch { eventsManager.events.collect { onEvent(it) } }
+    viewModelScope.launch {
+      scrobSyncRepository.syncVersion.drop(1).collect { loadShows() }
+    }
   }
 
   fun onParentState(state: FollowedShowsUiState) {

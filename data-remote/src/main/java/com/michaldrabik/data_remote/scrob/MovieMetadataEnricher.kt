@@ -220,7 +220,13 @@ class MovieMetadataEnricher @Inject constructor(
     val rottenTomatoesScore: String? = null,
     val rottenTomatoesUrl: String? = null,
     val resolvedImdbId: String? = null,
-  )
+  ) {
+    fun hasAnyScore(): Boolean =
+      !tmdbScore.isNullOrBlank() ||
+        !imdbScore.isNullOrBlank() ||
+        !metascore.isNullOrBlank() ||
+        !rottenTomatoesScore.isNullOrBlank()
+  }
 
   data class AudienceScoreFetchResult(
     val tmdbScore: String? = null,

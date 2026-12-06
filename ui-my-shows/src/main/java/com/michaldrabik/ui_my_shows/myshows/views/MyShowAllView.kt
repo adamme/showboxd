@@ -136,7 +136,14 @@ class MyShowAllView : ShowView<MyShowsItem> {
 
   private fun bindRating(item: MyShowsItem) {
     with(binding) {
-      var rating = String.format(ENGLISH, "%.1f", item.show.rating)
+      var rating = item.audienceRating?.takeIf { it.isNotBlank() }
+      if (rating == null) {
+        collectionShowStarIcon.gone()
+        collectionShowRating.gone()
+        return
+      }
+      collectionShowStarIcon.visible()
+      collectionShowRating.visible()
 
       if (item.spoilers.isSpoilerRatingsHidden) {
         collectionShowRating.tag = rating

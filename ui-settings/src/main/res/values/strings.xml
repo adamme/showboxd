@@ -68,7 +68,7 @@
   <string name="textSettingsMoviesEnabledTitle">Movies</string>
   <string name="textSettingsMoviesEnabledSummary">Enable/disable movies support. App will restart.</string>
   <string name="textSettingsAudienceRatingTitle">Audience Rating Source</string>
-  <string name="textSettingsAudienceRatingSummary">Service used for movie ratings across Collection and Browse.</string>
+  <string name="textSettingsAudienceRatingSummary">Service used for movie &amp; show ratings across Watchlist, Collection, and Diary.</string>
   <string name="textSettingsWidgets">Widgets</string>
   <string name="textSettingsWidgetsLabelsTitle">Titles</string>
   <string name="textSettingsWidgetsLabelsSummary">Display translucent widgets titles.</string>

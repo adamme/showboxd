@@ -103,6 +103,7 @@ class ShowDetailsViewModel @Inject constructor(
         val isMyShow = async { myShowsCase.isMyShows(show) }
         val isWatchLater = async { watchlistCase.isWatchlist(show) }
         val isArchived = async { hiddenCase.isHidden(show) }
+        launch { runCatching { ratingsCase.loadExternalRatings(show) } }
         val isFollowed = FollowedState(
           isMyShows = isMyShow.await(),
           isWatchlist = isWatchLater.await(),

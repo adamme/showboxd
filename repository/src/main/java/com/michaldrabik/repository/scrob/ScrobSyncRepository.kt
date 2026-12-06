@@ -171,6 +171,7 @@ data class PendingRatePrompt(
 data class UnprioritizedShowEntry(
   val show: Show,
   val posterUrl: String,
+  val audienceScore: String? = null,
 )
 
 data class ScrobSyncSummary(
@@ -243,8 +244,9 @@ class ScrobSyncRepository @Inject constructor(
   private var audienceBackfillJob: Job? = null
   private var audienceBackfillService: AudienceRatingService? = null
   private var showOverviewHydrationJob: Job? = null
-  private val attemptedAudienceBackfill = ConcurrentHashMap<Pair<Long, AudienceRatingService>, Long>()
-  private val attemptedShowAudienceBackfill = ConcurrentHashMap<Pair<Long, AudienceRatingService>, Long>()
+  private val attemptedAudienceBackfill = ConcurrentHashMap<Long, Long>()
+  private val attemptedShowAudienceBackfill = ConcurrentHashMap<Long, Long>()
+  private val inFlightCandidatePrefetch = ConcurrentHashMap.newKeySet<String>()
 
   private val prefsStateLock = Any()
   private val diarySnapshotLock = Any()
@@ -512,6 +514,7 @@ class ScrobSyncRepository @Inject constructor(
       if (cachedMasterDiaryAll == null || diaryCacheDirty) {
         runCatching { loadMasterDiaryEntries(DiaryFilter.ALL) }
       }
+      triggerAudienceScoreBackfill()
     }
   }
 
@@ -2696,7 +2699,8 @@ class ScrobSyncRepository @Inject constructor(
       bgScope.launch {
         runCatching {
           remoteSource.scrob.fetchMovieDetail(candidate.tmdbId)?.let { rich ->
-            ensureLocalMovie(rich)
+            val enrichedMovie = ensureLocalMovie(rich)
+            prefetchSingleMovieExternalRatings(enrichedMovie)
             bumpVersion()
           }
           val wl = remoteSource.scrob.ensureShowboxdLists(useCachedIfAvailable = true).watchlist
@@ -2708,6 +2712,13 @@ class ScrobSyncRepository @Inject constructor(
             remoteSource.scrob.setMoviePriority(candidate.tmdbId, priority)
           }
         }.onFailure { Timber.w(it, "Background Scrob watchlist movie sync failed") }
+      }
+    } else {
+      bgScope.launch {
+        runCatching {
+          prefetchSingleMovieExternalRatings(movie)
+          bumpVersion()
+        }
       }
     }
     movie
@@ -2925,7 +2936,171 @@ class ScrobSyncRepository @Inject constructor(
         )
       }
     }
-    byKey.values.toList()
+    val results = byKey.values.toList()
+    prefetchSearchCandidatesScoresAsync(results.take(8))
+    results
+  }
+
+  private fun prefetchSearchCandidatesScoresAsync(candidates: List<SearchCandidate>) {
+    if (candidates.isEmpty()) return
+    bgScope.launch {
+      val sem = Semaphore(4)
+      candidates.forEach { cand ->
+        val dedupKey = "${cand.mediaType}:${cand.tmdbId}:${cand.imdbId}:${cand.title}:${cand.year}"
+        if (!inFlightCandidatePrefetch.add(dedupKey)) return@forEach
+        launch {
+          try {
+            sem.withPermit {
+              val yearInt = cand.year.take(4).toIntOrNull() ?: 0
+              if (cand.mediaType == "series") {
+                val traktId = when {
+                  cand.tmdbId > 0L -> localSource.shows.getByTmdbId(cand.tmdbId)?.idTrakt
+                    ?: deterministicShowId(cand.tmdbId, cand.title, yearInt)
+                  cand.imdbId.isNotBlank() -> localSource.shows.getById(cand.imdbId)?.idTrakt
+                  else -> null
+                } ?: return@withPermit
+                val existing = localSource.showRatings.getById(traktId)
+                if (existing != null &&
+                  !existing.imdb.isNullOrBlank() &&
+                  !existing.metascore.isNullOrBlank() &&
+                  !existing.rottenTomatoes.isNullOrBlank()
+                ) {
+                  return@withPermit
+                }
+                val scores = remoteSource.enricher.fetchExternalScores(
+                  isSeries = true,
+                  tmdbId = cand.tmdbId,
+                  imdbId = cand.imdbId,
+                  title = cand.title,
+                  year = yearInt,
+                )
+                if (scores.hasAnyScore()) {
+                  val now = nowUtcMillis()
+                  localSource.showRatings.upsert(
+                    ShowRatings(
+                      idTrakt = traktId,
+                      trakt = scores.tmdbScore?.takeIf { it.isNotBlank() } ?: existing?.trakt,
+                      imdb = scores.imdbScore?.takeIf { it.isNotBlank() } ?: existing?.imdb,
+                      metascore = scores.metascore?.takeIf { it.isNotBlank() } ?: existing?.metascore,
+                      rottenTomatoes = scores.rottenTomatoesScore?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoes,
+                      rottenTomatoesUrl = scores.rottenTomatoesUrl?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoesUrl,
+                      createdAt = existing?.createdAt ?: now,
+                      updatedAt = now,
+                    ),
+                  )
+                }
+              } else {
+                val traktId = when {
+                  cand.tmdbId > 0L -> localSource.movies.getByTmdbId(cand.tmdbId)?.idTrakt
+                    ?: deterministicMovieId(cand.tmdbId, cand.title, yearInt)
+                  cand.imdbId.isNotBlank() -> localSource.movies.getById(cand.imdbId)?.idTrakt
+                  else -> null
+                } ?: return@withPermit
+                val existing = localSource.movieRatings.getById(traktId)
+                if (existing != null &&
+                  !existing.imdb.isNullOrBlank() &&
+                  !existing.metascore.isNullOrBlank() &&
+                  !existing.rottenTomatoes.isNullOrBlank()
+                ) {
+                  return@withPermit
+                }
+                val scores = remoteSource.enricher.fetchExternalScores(
+                  isSeries = false,
+                  tmdbId = cand.tmdbId,
+                  imdbId = cand.imdbId,
+                  title = cand.title,
+                  year = yearInt,
+                )
+                if (scores.hasAnyScore()) {
+                  val now = nowUtcMillis()
+                  localSource.movieRatings.upsert(
+                    MovieRatings(
+                      idTrakt = traktId,
+                      trakt = scores.tmdbScore?.takeIf { it.isNotBlank() } ?: existing?.trakt,
+                      imdb = scores.imdbScore?.takeIf { it.isNotBlank() } ?: existing?.imdb,
+                      metascore = scores.metascore?.takeIf { it.isNotBlank() } ?: existing?.metascore,
+                      rottenTomatoes = scores.rottenTomatoesScore?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoes,
+                      rottenTomatoesUrl = scores.rottenTomatoesUrl?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoesUrl,
+                      createdAt = existing?.createdAt ?: now,
+                      updatedAt = now,
+                    ),
+                  )
+                }
+              }
+            }
+          } catch (_: Throwable) {
+          } finally {
+            inFlightCandidatePrefetch.remove(dedupKey)
+          }
+        }
+      }
+    }
+  }
+
+  private suspend fun prefetchSingleMovieExternalRatings(movie: Movie) {
+    val existing = localSource.movieRatings.getById(movie.traktId)
+    if (existing != null &&
+      !existing.imdb.isNullOrBlank() &&
+      !existing.metascore.isNullOrBlank() &&
+      !existing.rottenTomatoes.isNullOrBlank()
+    ) {
+      return
+    }
+    val scores = remoteSource.enricher.fetchExternalScores(
+      isSeries = false,
+      tmdbId = movie.ids.tmdb.id,
+      imdbId = movie.ids.imdb.id,
+      title = movie.title,
+      year = movie.year,
+      existingTmdbRating = movie.rating,
+    )
+    if (!scores.hasAnyScore()) return
+    val now = nowUtcMillis()
+    localSource.movieRatings.upsert(
+      MovieRatings(
+        idTrakt = movie.traktId,
+        trakt = scores.tmdbScore?.takeIf { it.isNotBlank() } ?: existing?.trakt,
+        imdb = scores.imdbScore?.takeIf { it.isNotBlank() } ?: existing?.imdb,
+        metascore = scores.metascore?.takeIf { it.isNotBlank() } ?: existing?.metascore,
+        rottenTomatoes = scores.rottenTomatoesScore?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoes,
+        rottenTomatoesUrl = scores.rottenTomatoesUrl?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoesUrl,
+        createdAt = existing?.createdAt ?: now,
+        updatedAt = now,
+      ),
+    )
+  }
+
+  private suspend fun prefetchSingleShowExternalRatings(show: Show) {
+    val existing = localSource.showRatings.getById(show.traktId)
+    if (existing != null &&
+      !existing.imdb.isNullOrBlank() &&
+      !existing.metascore.isNullOrBlank() &&
+      !existing.rottenTomatoes.isNullOrBlank()
+    ) {
+      return
+    }
+    val scores = remoteSource.enricher.fetchExternalScores(
+      isSeries = true,
+      tmdbId = show.ids.tmdb.id,
+      imdbId = show.ids.imdb.id,
+      title = show.title,
+      year = show.year,
+      existingTmdbRating = show.rating,
+    )
+    if (!scores.hasAnyScore()) return
+    val now = nowUtcMillis()
+    localSource.showRatings.upsert(
+      ShowRatings(
+        idTrakt = show.traktId,
+        trakt = scores.tmdbScore?.takeIf { it.isNotBlank() } ?: existing?.trakt,
+        imdb = scores.imdbScore?.takeIf { it.isNotBlank() } ?: existing?.imdb,
+        metascore = scores.metascore?.takeIf { it.isNotBlank() } ?: existing?.metascore,
+        rottenTomatoes = scores.rottenTomatoesScore?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoes,
+        rottenTomatoesUrl = scores.rottenTomatoesUrl?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoesUrl,
+        createdAt = existing?.createdAt ?: now,
+        updatedAt = now,
+      ),
+    )
   }
 
   suspend fun matchCandidateDuplicates(
@@ -3043,12 +3218,16 @@ class ScrobSyncRepository @Inject constructor(
       bgScope.launch {
         runCatching {
           val detail = remoteSource.scrob.fetchShowDetail(candidate.tmdbId)
-          if (detail != null) {
+          val targetShow = if (detail != null) {
             val richShow = ensureLocalShow(detail.media)
             if (detail.seasons.isNotEmpty()) {
               syncShowSeasonsFromScrob(richShow, detail.seasons, mutableListOf())
             }
+            richShow
+          } else {
+            show
           }
+          prefetchSingleShowExternalRatings(targetShow)
           if (toWatchlist) {
             val wl = remoteSource.scrob.ensureShowboxdLists(useCachedIfAvailable = true).watchlist
               ?: remoteSource.scrob.ensureShowboxdLists(useCachedIfAvailable = false).watchlist
@@ -3058,6 +3237,13 @@ class ScrobSyncRepository @Inject constructor(
           }
           bumpVersion()
         }.onFailure { Timber.w(it, "Background Scrob add series sync failed") }
+      }
+    } else {
+      bgScope.launch {
+        runCatching {
+          prefetchSingleShowExternalRatings(show)
+          bumpVersion()
+        }
       }
     }
     show
@@ -3280,7 +3466,7 @@ class ScrobSyncRepository @Inject constructor(
         bumpVersion()
       }
 
-      fun hasScore(movie: Movie, cached: org.json.JSONObject?, db: MovieRatings?): Boolean =
+      fun hasActiveScore(movie: Movie, cached: org.json.JSONObject?, db: MovieRatings?): Boolean =
         when (service) {
           AudienceRatingService.ROTTEN_TOMATOES ->
             !db?.rottenTomatoes.isNullOrBlank() ||
@@ -3297,17 +3483,29 @@ class ScrobSyncRepository @Inject constructor(
               !(cached?.optString("metascore")?.trim()).isNullOrBlank()
         }
 
-      val candidates = orderedMovies.filter { movie ->
-        val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
-        val cached = cacheMap[key]
-        val db = dbRatingsMap[movie.traktId]
-        val effectiveImdb = movie.ids.imdb.id.ifBlank { cached?.optString("imdbId").orEmpty() }
-        val releasedOrHasImdb = (movie.year in 1901..today.year) ||
-          (movie.year <= 0 && effectiveImdb.isNotBlank())
-        val prevAttempt = attemptedAudienceBackfill[movie.traktId to service]
-        val recentlyAttempted = prevAttempt != null && (nowMs - prevAttempt) < retryCooldownMs
-        releasedOrHasImdb && !hasScore(movie, cached, db) && !recentlyAttempted
+      fun hasAllScores(cached: org.json.JSONObject?, db: MovieRatings?): Boolean {
+        val hasImdb = !db?.imdb.isNullOrBlank() || !(cached?.optString("imdbScore")?.trim()).isNullOrBlank()
+        val hasMeta = !db?.metascore.isNullOrBlank() || !(cached?.optString("metascore")?.trim()).isNullOrBlank()
+        val hasRt = !db?.rottenTomatoes.isNullOrBlank() || !(cached?.optString("rtAudienceScore")?.trim()).isNullOrBlank()
+        return hasImdb && hasMeta && hasRt
       }
+
+      val candidates = orderedMovies
+        .filter { movie ->
+          val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
+          val cached = cacheMap[key]
+          val db = dbRatingsMap[movie.traktId]
+          val effectiveImdb = movie.ids.imdb.id.ifBlank { cached?.optString("imdbId").orEmpty() }
+          val releasedOrHasImdb = (movie.year in 1901..today.year) ||
+            (movie.year <= 0 && effectiveImdb.isNotBlank())
+          val prevAttempt = attemptedAudienceBackfill[movie.traktId]
+          val recentlyAttempted = prevAttempt != null && (nowMs - prevAttempt) < retryCooldownMs
+          releasedOrHasImdb && !hasAllScores(cached, db) && !recentlyAttempted
+        }
+        .sortedBy { movie ->
+          val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
+          if (!hasActiveScore(movie, cacheMap[key], dbRatingsMap[movie.traktId])) 0 else 1
+        }
       if (candidates.isNotEmpty()) {
         val chunks = buildList {
           add(candidates.take(15))
@@ -3328,8 +3526,8 @@ class ScrobSyncRepository @Inject constructor(
                   val cached = cacheMap[key]
                   val effectiveImdb = movie.ids.imdb.id.ifBlank { cached?.optString("imdbId").orEmpty() }
                   val res = runCatching {
-                    remoteSource.enricher.fetchAudienceScoreForService(
-                      service = service,
+                    remoteSource.enricher.fetchExternalScores(
+                      isSeries = false,
                       tmdbId = movie.ids.tmdb.id,
                       imdbId = effectiveImdb,
                       title = movie.title,
@@ -3337,7 +3535,7 @@ class ScrobSyncRepository @Inject constructor(
                       existingTmdbRating = movie.rating,
                     )
                   }.getOrNull()
-                  attemptedAudienceBackfill[movie.traktId to service] = System.currentTimeMillis()
+                  attemptedAudienceBackfill[movie.traktId] = System.currentTimeMillis()
                   if (res == null || !res.hasAnyScore()) return@withPermit
 
                   val existing = dbRatingsMap[movie.traktId]
@@ -3348,8 +3546,8 @@ class ScrobSyncRepository @Inject constructor(
                       trakt = res.tmdbScore?.takeIf { it.isNotBlank() } ?: existing?.trakt,
                       imdb = res.imdbScore?.takeIf { it.isNotBlank() } ?: existing?.imdb,
                       metascore = res.metascore?.takeIf { it.isNotBlank() } ?: existing?.metascore,
-                      rottenTomatoes = res.rtAudienceScore?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoes,
-                      rottenTomatoesUrl = res.rtUrl?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoesUrl,
+                      rottenTomatoes = res.rottenTomatoesScore?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoes,
+                      rottenTomatoesUrl = res.rottenTomatoesUrl?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoesUrl,
                       createdAt = existing?.createdAt ?: now,
                       updatedAt = now,
                     ),
@@ -3361,8 +3559,8 @@ class ScrobSyncRepository @Inject constructor(
                       res.tmdbScore?.takeIf { it.isNotBlank() }?.let { patched.put("tmdbScore", it) }
                       res.imdbScore?.takeIf { it.isNotBlank() }?.let { patched.put("imdbScore", it) }
                       res.metascore?.takeIf { it.isNotBlank() }?.let { patched.put("metascore", it) }
-                      res.rtAudienceScore?.takeIf { it.isNotBlank() }?.let { patched.put("rtAudienceScore", it) }
-                      res.rtUrl?.takeIf { it.isNotBlank() }?.let { patched.put("rtUrl", it) }
+                      res.rottenTomatoesScore?.takeIf { it.isNotBlank() }?.let { patched.put("rtAudienceScore", it) }
+                      res.rottenTomatoesUrl?.takeIf { it.isNotBlank() }?.let { patched.put("rtUrl", it) }
                       res.resolvedImdbId?.takeIf { it.isNotBlank() }?.let {
                         if (patched.optString("imdbId").isBlank()) patched.put("imdbId", it)
                       }
@@ -3391,17 +3589,59 @@ class ScrobSyncRepository @Inject constructor(
     service: AudienceRatingService,
     retryCooldownMs: Long,
   ) {
-    val seasonRatings = localSource.ratings.getAllByType("season")
-    if (seasonRatings.isEmpty()) return
-    val ratedSeasons = localSource.seasons.getAll(seasonRatings.map { it.idTrakt }.distinct())
-    val showIds = ratedSeasons.map { it.idShowTrakt }.distinct()
-    if (showIds.isEmpty()) return
+    fun prioSortOrder(p: MoviePriority?): Int = when (p) {
+      MoviePriority.HIGH -> 0
+      MoviePriority.MEDIUM -> 1
+      MoviePriority.LOW -> 2
+      else -> 3
+    }
 
-    val shows = localSource.shows.getAll(showIds).map { mappers.show.fromDatabase(it) }
+    val watchlistShows = localSource.watchlistShows.getAll()
+      .groupBy { it.idTrakt }
+      .values
+      .mapNotNull { rows -> rows.maxByOrNull { it.createdAt } }
+      .map { mappers.show.fromDatabase(it) }
+      .sortedWith(
+        compareBy<Show> { prioSortOrder(showPriorityByTmdbId[it.ids.tmdb.id]) }
+          .thenByDescending { it.year },
+      )
+
+    val myShows = localSource.myShows.getAll()
+      .groupBy { it.idTrakt }
+      .values
+      .mapNotNull { rows -> rows.maxByOrNull { it.updatedAt } }
+      .map { mappers.show.fromDatabase(it) }
+      .sortedByDescending { it.updatedAt }
+
+    val seasonRatings = localSource.ratings.getAllByType("season")
+    val ratedShows = if (seasonRatings.isNotEmpty()) {
+      val ratedSeasons = localSource.seasons.getAll(seasonRatings.map { it.idTrakt }.distinct())
+      val ratedShowIds = ratedSeasons.map { it.idShowTrakt }.distinct()
+      if (ratedShowIds.isNotEmpty()) {
+        localSource.shows.getAll(ratedShowIds).map { mappers.show.fromDatabase(it) }
+      } else {
+        emptyList()
+      }
+    } else {
+      emptyList()
+    }
+
+    val archiveShows = localSource.archiveShows.getAll()
+      .distinctBy { it.idTrakt }
+      .map { mappers.show.fromDatabase(it) }
+
+    val seenShowIds = HashSet<Long>(watchlistShows.size + myShows.size + ratedShows.size + archiveShows.size)
+    val orderedShows = ArrayList<Show>(watchlistShows.size + myShows.size + ratedShows.size + archiveShows.size)
+    for (s in watchlistShows) if (seenShowIds.add(s.traktId)) orderedShows.add(s)
+    for (s in myShows) if (seenShowIds.add(s.traktId)) orderedShows.add(s)
+    for (s in ratedShows) if (seenShowIds.add(s.traktId)) orderedShows.add(s)
+    for (s in archiveShows) if (seenShowIds.add(s.traktId)) orderedShows.add(s)
+    if (orderedShows.isEmpty()) return
+
     val dbRatingsMap = localSource.showRatings.getAll().associateBy { it.idTrakt }.toMutableMap()
     val nowMs = System.currentTimeMillis()
 
-    fun hasScore(show: Show, db: ShowRatings?): Boolean =
+    fun hasActiveScore(show: Show, db: ShowRatings?): Boolean =
       when (service) {
         AudienceRatingService.ROTTEN_TOMATOES -> !db?.rottenTomatoes.isNullOrBlank()
         AudienceRatingService.IMDB -> !db?.imdb.isNullOrBlank()
@@ -3409,54 +3649,73 @@ class ScrobSyncRepository @Inject constructor(
         AudienceRatingService.METASCORE -> !db?.metascore.isNullOrBlank()
       }
 
-    val candidates = shows.filter { show ->
-      val prevAttempt = attemptedShowAudienceBackfill[show.traktId to service]
-      val recentlyAttempted = prevAttempt != null && (nowMs - prevAttempt) < retryCooldownMs
-      !hasScore(show, dbRatingsMap[show.traktId]) && !recentlyAttempted
-    }
+    fun hasAllScores(db: ShowRatings?): Boolean =
+      !db?.imdb.isNullOrBlank() &&
+        !db?.metascore.isNullOrBlank() &&
+        !db?.rottenTomatoes.isNullOrBlank()
+
+    val candidates = orderedShows
+      .filter { show ->
+        val prevAttempt = attemptedShowAudienceBackfill[show.traktId]
+        val recentlyAttempted = prevAttempt != null && (nowMs - prevAttempt) < retryCooldownMs
+        !hasAllScores(dbRatingsMap[show.traktId]) && !recentlyAttempted
+      }
+      .sortedBy { show ->
+        if (!hasActiveScore(show, dbRatingsMap[show.traktId])) 0 else 1
+      }
     if (candidates.isEmpty()) return
 
-    val sem = Semaphore(6)
-    var dbUpdatedCount = 0
-    coroutineScope {
-      candidates.map { show ->
-        async {
-          sem.withPermit {
-            val res = runCatching {
-              remoteSource.enricher.fetchAudienceScoreForService(
-                service = service,
-                tmdbId = show.ids.tmdb.id,
-                imdbId = show.ids.imdb.id,
-                title = show.title,
-                year = show.year,
-                existingTmdbRating = show.rating,
-                isSeries = true,
-              )
-            }.getOrNull()
-            attemptedShowAudienceBackfill[show.traktId to service] = System.currentTimeMillis()
-            if (res == null || !res.hasAnyScore()) return@withPermit
+    val chunks = buildList {
+      add(candidates.take(15))
+      if (candidates.size > 15) {
+        addAll(candidates.drop(15).chunked(25))
+      }
+    }
 
-            val existing = dbRatingsMap[show.traktId]
-            val now = nowUtcMillis()
-            localSource.showRatings.upsert(
-              ShowRatings(
+    val sem = Semaphore(6)
+    for (chunk in chunks) {
+      var dbUpdatedCount = 0
+      coroutineScope {
+        chunk.map { show ->
+          async {
+            sem.withPermit {
+              val res = runCatching {
+                remoteSource.enricher.fetchExternalScores(
+                  isSeries = true,
+                  tmdbId = show.ids.tmdb.id,
+                  imdbId = show.ids.imdb.id,
+                  title = show.title,
+                  year = show.year,
+                  existingTmdbRating = show.rating,
+                )
+              }.getOrNull()
+              attemptedShowAudienceBackfill[show.traktId] = System.currentTimeMillis()
+              if (res == null || !res.hasAnyScore()) return@withPermit
+
+              val existing = dbRatingsMap[show.traktId]
+              val now = nowUtcMillis()
+              val updatedRow = ShowRatings(
                 idTrakt = show.traktId,
                 trakt = res.tmdbScore?.takeIf { it.isNotBlank() } ?: existing?.trakt,
                 imdb = res.imdbScore?.takeIf { it.isNotBlank() } ?: existing?.imdb,
                 metascore = res.metascore?.takeIf { it.isNotBlank() } ?: existing?.metascore,
-                rottenTomatoes = res.rtAudienceScore?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoes,
-                rottenTomatoesUrl = res.rtUrl?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoesUrl,
+                rottenTomatoes = res.rottenTomatoesScore?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoes,
+                rottenTomatoesUrl = res.rottenTomatoesUrl?.takeIf { it.isNotBlank() } ?: existing?.rottenTomatoesUrl,
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
-              ),
-            )
-            dbUpdatedCount++
+              )
+              localSource.showRatings.upsert(updatedRow)
+              synchronized(dbRatingsMap) {
+                dbRatingsMap[show.traktId] = updatedRow
+                dbUpdatedCount++
+              }
+            }
           }
-        }
-      }.awaitAll()
-    }
-    if (dbUpdatedCount > 0) {
-      bumpVersion()
+        }.awaitAll()
+      }
+      if (dbUpdatedCount > 0) {
+        bumpVersion()
+      }
     }
   }
 
@@ -3736,9 +3995,20 @@ class ScrobSyncRepository @Inject constructor(
         .sortedBy { it.title.lowercase() }
       if (wlShows.isEmpty()) return@withContext emptyList()
       val showPosterByTmdb = localSource.showImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
+      val dbShowRatings = localSource.showRatings.getAll().associateBy { it.idTrakt }
+      val audienceService = remoteSource.scrobConfig.audienceRatingService
       wlShows.map { show ->
         val posterUrl = showPosterByTmdb[show.ids.tmdb.id]?.let { mappers.image.fromDatabase(it).fullFileUrl }.orEmpty()
-        UnprioritizedShowEntry(show = show, posterUrl = posterUrl)
+        val dbExt = dbShowRatings[show.traktId]
+        val audienceScore = when (audienceService) {
+          AudienceRatingService.ROTTEN_TOMATOES -> dbExt?.rottenTomatoes?.trim().orEmpty()
+          AudienceRatingService.IMDB -> dbExt?.imdb?.trim().orEmpty()
+          AudienceRatingService.TMDB -> dbExt?.trakt?.trim().orEmpty().ifBlank {
+            if (show.rating > 0f) String.format(Locale.ENGLISH, "%.1f", show.rating) else ""
+          }
+          AudienceRatingService.METASCORE -> dbExt?.metascore?.trim().orEmpty()
+        }.takeIf { it.isNotBlank() }
+        UnprioritizedShowEntry(show = show, posterUrl = posterUrl, audienceScore = audienceScore)
       }
     }
 

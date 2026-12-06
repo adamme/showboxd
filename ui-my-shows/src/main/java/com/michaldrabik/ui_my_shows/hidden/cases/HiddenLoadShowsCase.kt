@@ -16,6 +16,7 @@ import com.michaldrabik.ui_model.SpoilersSettings
 import com.michaldrabik.ui_model.TraktRating
 import com.michaldrabik.ui_model.Translation
 import com.michaldrabik.ui_model.UpcomingFilter
+import com.michaldrabik.ui_my_shows.common.helpers.ShowAudienceRatingResolver
 import com.michaldrabik.ui_my_shows.common.recycler.CollectionListItem
 import com.michaldrabik.ui_my_shows.hidden.helpers.HiddenItemSorter
 import dagger.hilt.android.scopes.ViewModelScoped
@@ -36,12 +37,14 @@ class HiddenLoadShowsCase @Inject constructor(
   private val settingsRepository: SettingsRepository,
   private val imagesProvider: ShowImagesProvider,
   private val dateFormatProvider: DateFormatProvider,
+  private val audienceRatingResolver: ShowAudienceRatingResolver,
 ) {
 
   suspend fun loadShows(searchQuery: String): List<CollectionListItem> =
     withContext(dispatchers.IO) {
       val language = translationsRepository.getLanguage()
       val ratings = ratingsCase.loadRatings()
+      val audienceCtx = audienceRatingResolver.loadContext()
       val dateFormat = dateFormatProvider.loadFullDayFormat()
       val translations =
         if (language == Config.DEFAULT_LANGUAGE) {
@@ -69,6 +72,7 @@ class HiddenLoadShowsCase @Inject constructor(
             dateFormat = dateFormat,
             sortOrder = sortOrder,
             spoilers = spoilers,
+            audienceCtx = audienceCtx,
           )
         }.awaitAll()
         .filterByQuery(searchQuery)
@@ -122,6 +126,7 @@ class HiddenLoadShowsCase @Inject constructor(
     dateFormat: DateTimeFormatter,
     sortOrder: SortOrder,
     spoilers: SpoilersSettings,
+    audienceCtx: ShowAudienceRatingResolver.Context,
   ) = async {
     val image = imagesProvider.findCachedImage(show, ImageType.POSTER)
     CollectionListItem.ShowItem(
@@ -137,6 +142,7 @@ class HiddenLoadShowsCase @Inject constructor(
         isSpoilerRatingsHidden = spoilers.isHiddenShowsRatingsHidden,
         isSpoilerTapToReveal = spoilers.isTapToReveal,
       ),
+      audienceRating = audienceRatingResolver.resolve(show, audienceCtx),
     )
   }
 }

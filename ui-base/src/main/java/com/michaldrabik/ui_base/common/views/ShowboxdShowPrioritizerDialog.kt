@@ -57,6 +57,7 @@ object ShowboxdShowPrioritizerDialog {
       b.showPrioritizerMeta.text = listOfNotNull(
         show.network.takeIf { it.isNotBlank() },
         context.getString(show.status.displayName),
+        entry.audienceScore?.takeIf { it.isNotBlank() }?.let { "🍿 $it" },
       ).joinToString(" · ")
       b.showPrioritizerPlot.text = show.overview.ifBlank { "No overview available." }
       val rawPoster = entry.posterUrl.trim()

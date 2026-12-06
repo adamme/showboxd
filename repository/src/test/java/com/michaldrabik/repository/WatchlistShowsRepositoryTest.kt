@@ -3,6 +3,7 @@ package com.michaldrabik.repository
 import com.google.common.truth.Truth.assertThat
 import com.michaldrabik.data_local.database.dao.ArchiveShowsDao
 import com.michaldrabik.data_local.database.dao.MyShowsDao
+import com.michaldrabik.data_local.database.dao.ShowsDao
 import com.michaldrabik.data_local.database.dao.WatchlistShowsDao
 import com.michaldrabik.data_local.database.model.WatchlistShow
 import com.michaldrabik.repository.common.BaseMockTest
@@ -27,6 +28,7 @@ class WatchlistShowsRepositoryTest : BaseMockTest() {
   @MockK lateinit var seeLaterShowsDao: WatchlistShowsDao
   @MockK lateinit var myShowsDao: MyShowsDao
   @MockK lateinit var archivedShowsDao: ArchiveShowsDao
+  @RelaxedMockK lateinit var showsDao: ShowsDao
 
   @RelaxedMockK lateinit var showDb: ShowDb
 
@@ -35,11 +37,12 @@ class WatchlistShowsRepositoryTest : BaseMockTest() {
   @Before
   override fun setUp() {
     super.setUp()
-    SUT = WatchlistShowsRepository(database, transactions, mappers)
+    SUT = WatchlistShowsRepository(database, cloud, transactions, mappers)
 
     coEvery { database.watchlistShows } returns seeLaterShowsDao
     coEvery { database.myShows } returns myShowsDao
     coEvery { database.archiveShows } returns archivedShowsDao
+    coEvery { database.shows } returns showsDao
   }
 
   @After

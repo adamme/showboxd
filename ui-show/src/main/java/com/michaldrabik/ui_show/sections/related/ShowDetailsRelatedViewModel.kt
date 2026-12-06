@@ -2,6 +2,7 @@ package com.michaldrabik.ui_show.sections.related
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.michaldrabik.repository.RatingsRepository
 import com.michaldrabik.repository.images.ShowImagesProvider
 import com.michaldrabik.ui_base.utilities.extensions.SUBSCRIBE_STOP_TIMEOUT
 import com.michaldrabik.ui_base.utilities.extensions.findReplace
@@ -28,6 +29,7 @@ class ShowDetailsRelatedViewModel @Inject constructor(
   private val relatedCase: ShowDetailsRelatedCase,
   private val myShowsCase: ShowDetailsMyShowsCase,
   private val imagesProvider: ShowImagesProvider,
+  private val ratingsRepository: RatingsRepository,
 ) : ViewModel(),
   ChannelsDelegate by DefaultChannelsDelegate() {
 
@@ -57,6 +59,19 @@ class ShowDetailsRelatedViewModel @Inject constructor(
           )
         }
         relatedItemsState.value = related
+        launch(kotlinx.coroutines.Dispatchers.IO) {
+          val sem = kotlinx.coroutines.sync.Semaphore(4)
+          related.take(8).forEach { item ->
+            launch {
+              sem.acquire()
+              try {
+                runCatching { ratingsRepository.shows.external.loadRatings(item.show) }
+              } finally {
+                sem.release()
+              }
+            }
+          }
+        }
       } catch (error: Throwable) {
         relatedItemsState.value = emptyList()
         Timber.e(error)

@@ -16,6 +16,7 @@ import com.michaldrabik.ui_model.SortOrder
 import com.michaldrabik.ui_model.SpoilersSettings
 import com.michaldrabik.ui_model.TraktRating
 import com.michaldrabik.ui_model.Translation
+import com.michaldrabik.ui_my_shows.common.helpers.ShowAudienceRatingResolver
 import com.michaldrabik.ui_my_shows.common.recycler.CollectionListItem
 import com.michaldrabik.ui_my_shows.watchlist.helpers.WatchlistItemFilter
 import com.michaldrabik.ui_my_shows.watchlist.helpers.WatchlistItemSorter
@@ -39,6 +40,7 @@ class WatchlistLoadShowsCase @Inject constructor(
   private val imagesProvider: ShowImagesProvider,
   private val dateFormatProvider: DateFormatProvider,
   private val scrobSyncRepository: ScrobSyncRepository,
+  private val audienceRatingResolver: ShowAudienceRatingResolver,
 ) {
 
   suspend fun loadShows(
@@ -48,6 +50,7 @@ class WatchlistLoadShowsCase @Inject constructor(
     withContext(dispatchers.IO) {
       val language = translationsRepository.getLanguage()
       val ratings = ratingsCase.loadRatings()
+      val audienceCtx = audienceRatingResolver.loadContext()
       val dateFormat = dateFormatProvider.loadFullDayFormat()
       val pinnedIds = scrobSyncRepository.getPinnedShowIds()
       val translations =
@@ -86,6 +89,7 @@ class WatchlistLoadShowsCase @Inject constructor(
             ),
             priority = scrobSyncRepository.getShowPriorityForTmdb(show.ids.tmdb.id),
             isPinned = pinnedIds.contains(show.ids.tmdb.id),
+            audienceRating = audienceRatingResolver.resolve(show, audienceCtx),
           )
         }
         .filter { item ->

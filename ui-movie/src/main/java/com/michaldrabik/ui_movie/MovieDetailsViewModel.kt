@@ -102,6 +102,7 @@ class MovieDetailsViewModel @Inject constructor(
         val isMyMovie = async { myMoviesCase.getMyMovie(movie) }
         val isWatchlist = async { watchlistCase.isWatchlist(movie) }
         val isHidden = async { hiddenCase.isHidden(movie) }
+        launch { runCatching { ratingsCase.loadExternalRatings(movie) } }
 
         val myMovie = isMyMovie.await()
         val isFollowed = FollowedState(

@@ -34,6 +34,7 @@ sealed class CollectionListItem(
     val spoilers: Spoilers,
     val priority: MoviePriority = MoviePriority.UNPRIORITIZED,
     val isPinned: Boolean = false,
+    val audienceRating: String? = null,
   ) : CollectionListItem(
       show = show,
       image = image,

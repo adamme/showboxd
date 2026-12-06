@@ -20,6 +20,11 @@ class ShowDetailsRatingCase @Inject constructor(
       ratingsRepository.shows.loadRatings(listOf(show)).firstOrNull()
     }
 
+  suspend fun loadCachedExternalRatings(show: Show) =
+    withContext(dispatchers.IO) {
+      ratingsRepository.shows.external.loadCachedRatings(show)
+    }
+
   suspend fun loadExternalRatings(show: Show) =
     withContext(dispatchers.IO) {
       ratingsRepository.shows.external.loadRatings(show)

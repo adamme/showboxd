@@ -44,14 +44,19 @@ class MovieDetailsRatingsViewModel @Inject constructor(
       )
 
       try {
-        ratingsState.value = ratingsSpoilersCase.hideSpoilerRatings(movie, traktRatings)
-        val ratings = ratingsCase.loadExternalRatings(movie)
-        ratingsState.value = ratingsSpoilersCase.hideSpoilerRatings(movie, ratings)
+        val cached = ratingsCase.loadCachedExternalRatings(movie)
+        val initialRatings = cached ?: traktRatings
+        ratingsState.value = ratingsSpoilersCase.hideSpoilerRatings(movie, initialRatings)
+        if (cached == null || cached.isAnyLoading()) {
+          val ratings = ratingsCase.loadExternalRatings(movie)
+          ratingsState.value = ratingsSpoilersCase.hideSpoilerRatings(movie, ratings)
+        }
       } catch (error: Throwable) {
-        val settledFallback = traktRatings.copy(
-          imdb = Ratings.Value(null, false),
-          metascore = Ratings.Value(null, false),
-          rottenTomatoes = Ratings.Value(null, false),
+        val current = ratingsState.value ?: traktRatings
+        val settledFallback = current.copy(
+          imdb = Ratings.Value(current.imdb?.value, false),
+          metascore = Ratings.Value(current.metascore?.value, false),
+          rottenTomatoes = Ratings.Value(current.rottenTomatoes?.value, false),
         )
         ratingsState.value = ratingsSpoilersCase.hideSpoilerRatings(movie, settledFallback)
         rethrowCancellation(error)

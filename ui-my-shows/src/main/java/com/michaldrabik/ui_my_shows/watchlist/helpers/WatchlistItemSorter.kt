@@ -38,7 +38,9 @@ class WatchlistItemSorter @Inject constructor() {
         compareBy { getTitle(it) }
       }
       RATING -> {
-        compareBy { it.show.rating }
+        compareBy<CollectionListItem.ShowItem> { parseAudienceRating(it.audienceRating) == null }
+          .thenBy { parseAudienceRating(it.audienceRating) ?: -1.0 }
+          .thenBy { getTitle(it) }
       }
       USER_RATING -> {
         compareByDescending<CollectionListItem.ShowItem> { it.userRating != null }
@@ -69,7 +71,9 @@ class WatchlistItemSorter @Inject constructor() {
         compareByDescending { getTitle(it) }
       }
       RATING -> {
-        compareByDescending { it.show.rating }
+        compareByDescending<CollectionListItem.ShowItem> { parseAudienceRating(it.audienceRating) != null }
+          .thenByDescending { parseAudienceRating(it.audienceRating) ?: -1.0 }
+          .thenBy { getTitle(it) }
       }
       USER_RATING -> {
         compareByDescending<CollectionListItem.ShowItem> { it.userRating != null }
@@ -91,6 +95,9 @@ class WatchlistItemSorter @Inject constructor() {
         throw IllegalStateException("Invalid sort order")
       }
     }
+
+  private fun parseAudienceRating(raw: String?): Double? =
+    raw?.trim()?.trimEnd('%')?.toDoubleOrNull()
 
   private fun priorityRankDescending(priority: MoviePriority): Int =
     when (priority) {

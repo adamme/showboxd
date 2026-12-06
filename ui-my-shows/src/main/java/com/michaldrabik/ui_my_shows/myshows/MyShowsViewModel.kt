@@ -43,6 +43,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -73,6 +74,9 @@ class MyShowsViewModel @Inject constructor(
 
   init {
     viewModelScope.launch { eventsManager.events.collect { onEvent(it) } }
+    viewModelScope.launch {
+      scrobSyncRepository.syncVersion.drop(1).collect { loadShows() }
+    }
   }
 
   fun onParentState(state: FollowedShowsUiState) {
@@ -101,6 +105,7 @@ class MyShowsViewModel @Inject constructor(
       val spoilers = settingsRepository.spoilers.getAll()
 
       val rawShows = loadShowsCase.loadAllShows()
+      val audienceCtx = loadShowsCase.loadAudienceRatingContext()
       val postersByTmdb = imagesProvider.loadCachedImagesByTmdb(POSTER)
       val isDefaultLanguage = translationsCase.getLanguage() == Config.DEFAULT_LANGUAGE
       val seasonSummaries = scrobSyncRepository.loadShowSeasonRatingsSummary(
@@ -123,6 +128,7 @@ class MyShowsViewModel @Inject constructor(
               userRating = ratings[show.ids.trakt]?.rating,
               seasonRatingsSummary = summary?.seasonRatingsSummary,
               seriesAverageStars = summary?.seriesAverageStars,
+              audienceRating = loadShowsCase.resolveAudienceRating(show, audienceCtx),
               sortOrder = sortOrder,
               spoilers = MyShowsItem.Spoilers(
                 isSpoilerHidden = spoilers.isMyShowsHidden,

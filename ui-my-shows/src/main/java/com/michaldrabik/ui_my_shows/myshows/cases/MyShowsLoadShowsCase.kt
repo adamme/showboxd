@@ -13,6 +13,7 @@ import com.michaldrabik.ui_model.MyShowsSection.UPCOMING
 import com.michaldrabik.ui_model.MyShowsSection.WATCHING
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.ShowStatus.RETURNING
+import com.michaldrabik.ui_my_shows.common.helpers.ShowAudienceRatingResolver
 import com.michaldrabik.ui_my_shows.myshows.helpers.MyShowsItemSorter
 import com.michaldrabik.ui_my_shows.myshows.recycler.MyShowsItem
 import dagger.hilt.android.scopes.ViewModelScoped
@@ -26,7 +27,18 @@ class MyShowsLoadShowsCase @Inject constructor(
   private val showsRepository: ShowsRepository,
   private val settingsRepository: SettingsRepository,
   private val localSource: LocalDataSource,
+  private val audienceRatingResolver: ShowAudienceRatingResolver,
 ) {
+
+  suspend fun loadAudienceRatingContext() =
+    withContext(dispatchers.IO) {
+      audienceRatingResolver.loadContext()
+    }
+
+  fun resolveAudienceRating(
+    show: Show,
+    ctx: ShowAudienceRatingResolver.Context,
+  ): String? = audienceRatingResolver.resolve(show, ctx)
 
   suspend fun loadAllShows() =
     withContext(dispatchers.IO) {

@@ -3,6 +3,7 @@ package com.michaldrabik.ui_search
 import androidx.lifecycle.viewModelScope
 import com.google.common.truth.Truth.assertThat
 import com.michaldrabik.common.Mode
+import com.michaldrabik.repository.RatingsRepository
 import com.michaldrabik.repository.images.MovieImagesProvider
 import com.michaldrabik.repository.images.ShowImagesProvider
 import com.michaldrabik.ui_base.utilities.events.MessageEvent
@@ -30,6 +31,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.confirmVerified
 import io.mockk.impl.annotations.MockK
+import io.mockk.impl.annotations.RelaxedMockK
 import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,6 +57,7 @@ class SearchViewModelTest : BaseMockTest() {
   @MockK lateinit var suggestionsCase: SearchSuggestionsCase
   @MockK lateinit var showsImagesProvider: ShowImagesProvider
   @MockK lateinit var moviesImagesProvider: MovieImagesProvider
+  @RelaxedMockK lateinit var ratingsRepository: RatingsRepository
 
   private lateinit var SUT: SearchViewModel
 
@@ -77,6 +80,7 @@ class SearchViewModelTest : BaseMockTest() {
       suggestionsCase,
       showsImagesProvider,
       moviesImagesProvider,
+      ratingsRepository,
     )
   }
 

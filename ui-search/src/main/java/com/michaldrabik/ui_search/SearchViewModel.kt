@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.michaldrabik.common.Config
 import com.michaldrabik.common.Config.SEARCH_RECENTS_AMOUNT
 import com.michaldrabik.common.Mode
+import com.michaldrabik.repository.RatingsRepository
 import com.michaldrabik.repository.images.MovieImagesProvider
 import com.michaldrabik.repository.images.ShowImagesProvider
 import com.michaldrabik.ui_base.utilities.events.Event
@@ -47,6 +48,7 @@ class SearchViewModel @Inject constructor(
   private val suggestionsCase: SearchSuggestionsCase,
   private val showsImagesProvider: ShowImagesProvider,
   private val moviesImagesProvider: MovieImagesProvider,
+  private val ratingsRepository: RatingsRepository,
 ) : ViewModel(),
   ChannelsDelegate by DefaultChannelsDelegate() {
 
@@ -131,6 +133,25 @@ class SearchViewModel @Inject constructor(
         recentSearchesCase.saveRecentSearch(trimmed)
 
         setResultsState(items, isMoviesEnabled)
+        launch(kotlinx.coroutines.Dispatchers.IO) {
+          val sem = kotlinx.coroutines.sync.Semaphore(4)
+          items.take(8).forEach { resItem ->
+            launch {
+              sem.acquire()
+              try {
+                runCatching {
+                  if (resItem.isShow) {
+                    ratingsRepository.shows.external.loadRatings(resItem.show)
+                  } else if (resItem.isMovie) {
+                    ratingsRepository.movies.external.loadRatings(resItem.movie)
+                  }
+                }
+              } finally {
+                sem.release()
+              }
+            }
+          }
+        }
       } catch (t: Throwable) {
         onError()
       } finally {

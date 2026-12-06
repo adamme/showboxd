@@ -22,9 +22,6 @@ import com.michaldrabik.ui_base.utilities.extensions.removeDiacritics
 import com.michaldrabik.ui_model.Image
 import com.michaldrabik.ui_model.ImageFamily
 import com.michaldrabik.ui_model.ImageType
-import com.michaldrabik.ui_model.ProgressNextEpisodeType
-import com.michaldrabik.ui_model.ProgressNextEpisodeType.LAST_WATCHED
-import com.michaldrabik.ui_model.ProgressNextEpisodeType.OLDEST
 import com.michaldrabik.ui_model.ProgressType
 import com.michaldrabik.ui_model.ShowStatus
 import com.michaldrabik.ui_progress.R
@@ -136,7 +133,6 @@ class ProgressItemsCase @Inject constructor(
       val nowUtcMs = nowUtc.toMillis()
       val dateFormat = dateFormatProvider.loadFullHourFormat()
       val language = translationsRepository.getLanguage()
-      val nextEpisodeType = settingsRepository.progressNextEpisodeType
       val progressUpcomingDays = settingsRepository.progressUpcomingDays
       val isUpcomingEnabled = progressUpcomingDays > 0
       val upcomingLimit = nowUtc.plusDays(progressUpcomingDays).toMillis()
@@ -165,7 +161,7 @@ class ProgressItemsCase @Inject constructor(
 
       val items = myShows.mapNotNull { show ->
         val showEps = episodesByShow[show.traktId].orEmpty()
-        val nextEpisode = findNextEpisodeInMemory(showEps, nextEpisodeType, upcomingLimit)
+        val nextEpisode = findNextEpisodeInMemory(showEps, upcomingLimit)
           ?: return@mapNotNull null
         if (nextEpisode.firstAired == null) return@mapNotNull null
         val isUpcoming = nextEpisode.firstAired?.isAfter(nowUtc) == true
@@ -261,31 +257,9 @@ class ProgressItemsCase @Inject constructor(
 
   private fun findNextEpisodeInMemory(
     showEps: List<Episode>,
-    nextEpisodeType: ProgressNextEpisodeType,
     upcomingLimit: Long,
   ): Episode? {
     if (showEps.isEmpty()) return null
-    val minAiredThreshold = when (nextEpisodeType) {
-      LAST_WATCHED -> {
-        val lastWatched = showEps
-          .filter { it.isWatched }
-          .maxByOrNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() ?: Long.MIN_VALUE }
-        if (lastWatched != null) {
-          val lastKey = (lastWatched.seasonNumber * 10000) + lastWatched.episodeNumber
-          return showEps
-            .asSequence()
-            .filter { ep ->
-              !ep.isWatched &&
-                ((ep.seasonNumber * 10000) + ep.episodeNumber) > lastKey &&
-                (ep.firstAired?.toMillis() ?: Long.MAX_VALUE) <= upcomingLimit
-            }.minWithOrNull(compareBy<Episode> { it.seasonNumber }.thenBy { it.episodeNumber })
-        }
-        Unit
-      }
-      OLDEST -> Unit
-    }
-    @Suppress("UNUSED_EXPRESSION")
-    minAiredThreshold
     return showEps
       .asSequence()
       .filter { ep ->

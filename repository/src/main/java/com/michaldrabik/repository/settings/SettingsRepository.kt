@@ -17,7 +17,7 @@ import com.michaldrabik.repository.utilities.StringPreference
 import com.michaldrabik.ui_model.ProgressDateSelectionType
 import com.michaldrabik.ui_model.ProgressDateSelectionType.ALWAYS_ASK
 import com.michaldrabik.ui_model.ProgressNextEpisodeType
-import com.michaldrabik.ui_model.ProgressNextEpisodeType.LAST_WATCHED
+import com.michaldrabik.ui_model.ProgressNextEpisodeType.OLDEST
 import com.michaldrabik.ui_model.ProgressType
 import com.michaldrabik.ui_model.Settings
 import dagger.Lazy
@@ -127,7 +127,7 @@ class SettingsRepository @Inject constructor(
   var progressNextEpisodeType by EnumPreference(
     preferences,
     PROGRESS_NEXT_EPISODE_TYPE,
-    LAST_WATCHED,
+    OLDEST,
     ProgressNextEpisodeType::class.java,
   )
   var progressDateSelectionType by EnumPreference(

@@ -207,7 +207,7 @@ class RatingsBottomSheet : BaseBottomSheetFragment(R.layout.view_rate_sheet) {
           }
         }
 
-        // Borderless Heart icon state (filled soft rose-blush vs unfilled muted slate)
+        // Borderless Heart icon state (filled Letterboxd orange vs unfilled muted slate)
         val heartColor = ContextCompat.getColor(
           requireContext(),
           if (isHearted) R.color.showboxd_heart_filled else R.color.showboxd_heart_empty,

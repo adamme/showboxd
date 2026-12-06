@@ -65,7 +65,7 @@
 
   <color name="showboxd_stars_green">#00B844</color>
   <color name="showboxd_stars_inactive">#CBD5E1</color>
-  <color name="showboxd_heart_filled">#E0637E</color>
+  <color name="showboxd_heart_filled">#FFA210</color>
   <color name="showboxd_heart_empty">#94A3B8</color>
 
   <color name="showboxd_surface_subtle">#E8ECF2</color>

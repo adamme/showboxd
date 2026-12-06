@@ -50,7 +50,7 @@
 
   <color name="showboxd_stars_green">#00E054</color>
   <color name="showboxd_stars_inactive">#374350</color>
-  <color name="showboxd_heart_filled">#E87A90</color>
+  <color name="showboxd_heart_filled">#FFA210</color>
   <color name="showboxd_heart_empty">#647080</color>
 
   <color name="showboxd_surface_subtle">#252932</color>

@@ -110,7 +110,7 @@ class MovieDetailsViewModel @Inject constructor(
           isWatchlist = isWatchlist.await(),
           isHidden = isHidden.await(),
           withAnimation = false,
-          watchedAt = myMovie?.updatedAt?.let { dateFromMillis(it) },
+          watchedAt = (myMovie?.createdAt?.takeIf { it > 0L } ?: myMovie?.updatedAt?.takeIf { it > 0L })?.let { dateFromMillis(it) },
         )
 
         progressJob.cancel()
@@ -196,6 +196,17 @@ class MovieDetailsViewModel @Inject constructor(
       try {
         ratingState.value = RatingState(rateLoading = true)
         val rating = ratingsCase.loadRating(movie)
+        val myMovie = myMoviesCase.getMyMovie(movie)
+        if (myMovie != null) {
+          val watchedMs = myMovie.createdAt.takeIf { it > 0L } ?: myMovie.updatedAt.takeIf { it > 0L }
+          followedState.value = FollowedState(
+            isMyMovie = true,
+            isWatchlist = false,
+            isHidden = false,
+            withAnimation = false,
+            watchedAt = watchedMs?.let { dateFromMillis(it) },
+          )
+        }
         heartedState.value = scrobSyncRepository.isHearted(movie.ids.tmdb.id, "movie")
         ratingState.value =
           RatingState(rateLoading = false, userRating = rating ?: TraktRating.EMPTY)

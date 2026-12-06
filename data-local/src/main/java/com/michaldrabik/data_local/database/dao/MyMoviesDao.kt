@@ -58,7 +58,7 @@ interface MyMoviesDao : MyMoviesLocalDataSource {
       "movies.votes, " +
       "movies.comment_count, " +
       "movies.genres, " +
-      "movies.created_at, " +
+      "movies_my_movies.created_at, " +
       "movies_my_movies.updated_at " +
       "FROM movies " +
       "INNER JOIN movies_my_movies USING(id_trakt) WHERE id_trakt IN (:ids)",
@@ -94,7 +94,7 @@ interface MyMoviesDao : MyMoviesLocalDataSource {
       "movies.votes, " +
       "movies.comment_count, " +
       "movies.genres, " +
-      "movies.created_at, " +
+      "movies_my_movies.created_at, " +
       "movies_my_movies.updated_at " +
       "FROM movies " +
       "INNER JOIN movies_my_movies USING(id_trakt) WHERE id_trakt == :traktId",

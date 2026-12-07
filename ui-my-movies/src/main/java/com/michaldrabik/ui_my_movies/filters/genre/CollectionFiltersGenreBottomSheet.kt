@@ -24,7 +24,7 @@ import com.michaldrabik.ui_base.utilities.extensions.visibleIf
 import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_model.Genre
 import com.michaldrabik.ui_my_movies.R
-import com.michaldrabik.ui_my_movies.databinding.ViewFiltersGenresBinding
+import com.michaldrabik.ui_my_movies.databinding.ViewMoviesFiltersGenresBinding
 import com.michaldrabik.ui_my_movies.filters.CollectionFiltersOrigin
 import com.michaldrabik.ui_my_movies.filters.CollectionFiltersUiEvent.ApplyFilters
 import com.michaldrabik.ui_my_movies.filters.CollectionFiltersUiEvent.CloseFilters
@@ -32,7 +32,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import com.michaldrabik.ui_base.R as BaseR
 
 @AndroidEntryPoint
-internal class CollectionFiltersGenreBottomSheet : BaseBottomSheetFragment(R.layout.view_filters_genres) {
+internal class CollectionFiltersGenreBottomSheet : BaseBottomSheetFragment(R.layout.view_movies_filters_genres) {
 
   companion object {
     private const val ARG_ORIGIN = "ARG_ORIGIN"
@@ -42,7 +42,7 @@ internal class CollectionFiltersGenreBottomSheet : BaseBottomSheetFragment(R.lay
   }
 
   private val viewModel by viewModels<CollectionFiltersGenreViewModel>()
-  private val binding by viewBinding(ViewFiltersGenresBinding::bind)
+  private val binding by viewBinding(ViewMoviesFiltersGenresBinding::bind)
 
   override fun getTheme(): Int = R.style.CustomBottomSheetDialog
 

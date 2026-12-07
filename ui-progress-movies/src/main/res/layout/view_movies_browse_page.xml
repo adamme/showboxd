@@ -94,14 +94,6 @@
           />
 
         <com.google.android.material.chip.Chip
-          android:id="@+id/chipBrowseHigh"
-          style="@style/Widget.Showboxd.Chip.Choice"
-          android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
-          android:text="High"
-          />
-
-        <com.google.android.material.chip.Chip
           android:id="@+id/chipBrowseWatchNow"
           style="@style/Widget.Showboxd.Chip.Choice"
           android:layout_width="wrap_content"
@@ -118,6 +110,16 @@
           />
 
       </com.google.android.material.chip.ChipGroup>
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/chipBrowseHigh"
+        style="@style/Widget.Showboxd.Chip.Choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="5dp"
+        android:checkable="false"
+        android:text="Priority ▾"
+        />
 
       <com.google.android.material.chip.Chip
         android:id="@+id/chipBrowseGenres"

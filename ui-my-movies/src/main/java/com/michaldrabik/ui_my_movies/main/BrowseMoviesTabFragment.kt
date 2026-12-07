@@ -66,6 +66,8 @@ class BrowseMoviesTabFragment :
   private var localQuery: String = ""
   private var parentQuery: String = ""
   private var browseFilter: BrowseFilterMode = BrowseFilterMode.ALL
+  private var priorityFilter: MoviePriority? = null
+  private var minAudienceRating: Int = 0
   private var selectedGenres: List<Genre> = emptyList()
   private var loadJob: Job? = null
 
@@ -113,6 +115,7 @@ class BrowseMoviesTabFragment :
     super.onResume()
     selectedGenres = settingsRepository.filters.watchlistMoviesGenres
     updateGenreChipUi()
+    updatePriorityRatingChipUi()
     reloadData(force = false)
   }
 
@@ -204,14 +207,55 @@ class BrowseMoviesTabFragment :
         browseSearchInput.setText("")
       }
 
+      browseFilter = when (scrobConfig.moviesBrowseFilterMode) {
+        "WATCH_NOW" -> BrowseFilterMode.WATCH_NOW
+        "HIDE_UNRELEASED" -> BrowseFilterMode.HIDE_UNRELEASED
+        else -> BrowseFilterMode.ALL
+      }
+      priorityFilter = when (scrobConfig.moviesBrowsePriorityFilter) {
+        "HIGH" -> MoviePriority.HIGH
+        "MEDIUM" -> MoviePriority.MEDIUM
+        "LOW" -> MoviePriority.LOW
+        else -> null
+      }
+      minAudienceRating = scrobConfig.moviesBrowseMinRating
+
+      val initialChipId = when (browseFilter) {
+        BrowseFilterMode.WATCH_NOW -> ProgressMoviesR.id.chipBrowseWatchNow
+        BrowseFilterMode.HIDE_UNRELEASED -> ProgressMoviesR.id.chipBrowseHideUnreleased
+        else -> ProgressMoviesR.id.chipBrowseAll
+      }
+      browseFilterChips.check(initialChipId)
+
       browseFilterChips.setOnCheckedStateChangeListener { _, checkedIds ->
         browseFilter = when (checkedIds.firstOrNull()) {
-          ProgressMoviesR.id.chipBrowseHigh -> BrowseFilterMode.HIGH
           ProgressMoviesR.id.chipBrowseWatchNow -> BrowseFilterMode.WATCH_NOW
           ProgressMoviesR.id.chipBrowseHideUnreleased -> BrowseFilterMode.HIDE_UNRELEASED
           else -> BrowseFilterMode.ALL
         }
+        scrobConfig.moviesBrowseFilterMode = when (browseFilter) {
+          BrowseFilterMode.WATCH_NOW -> "WATCH_NOW"
+          BrowseFilterMode.HIDE_UNRELEASED -> "HIDE_UNRELEASED"
+          else -> "ALL"
+        }
         renderList()
+      }
+
+      updatePriorityRatingChipUi()
+      chipBrowseHigh.onClick {
+        ShowboxdMoviesHelper.showPriorityAndRatingFilterDialog(
+          context = requireContext(),
+          currentPriority = priorityFilter,
+          currentMinRating = minAudienceRating,
+          ratingService = scrobConfig.audienceRatingService,
+        ) { chosenPriority, chosenMinRating ->
+          priorityFilter = chosenPriority
+          minAudienceRating = chosenMinRating
+          scrobConfig.moviesBrowsePriorityFilter = chosenPriority?.name ?: "ALL"
+          scrobConfig.moviesBrowseMinRating = chosenMinRating
+          updatePriorityRatingChipUi()
+          renderList()
+        }
       }
 
       selectedGenres = settingsRepository.filters.watchlistMoviesGenres
@@ -225,6 +269,28 @@ class BrowseMoviesTabFragment :
         (parentFragment as? FollowedMoviesFragment)?.openGenresDialog()
       }
     }
+  }
+
+  private fun updatePriorityRatingChipUi() {
+    val chip = _binding?.chipBrowseHigh ?: return
+    val active = priorityFilter != null || minAudienceRating > 0
+    chip.text = ShowboxdMoviesHelper.formatPriorityRatingChipLabel(
+      priority = priorityFilter,
+      minRating = minAudienceRating,
+      service = scrobConfig.audienceRatingService,
+    )
+    chip.setChipBackgroundColorResource(
+      if (active) BaseR.color.showboxd_chip_checked_bg else BaseR.color.showboxd_chip_unchecked_bg,
+    )
+    chip.setChipStrokeColorResource(
+      if (active) BaseR.color.showboxd_chip_checked_stroke else BaseR.color.showboxd_chip_unchecked_stroke,
+    )
+    chip.setTextColor(
+      ContextCompat.getColor(
+        requireContext(),
+        if (active) BaseR.color.showboxd_chip_checked_text else BaseR.color.showboxd_chip_unchecked_text,
+      ),
+    )
   }
 
   private fun updateGenreChipUi() {
@@ -276,7 +342,15 @@ class BrowseMoviesTabFragment :
     val b = _binding ?: return
     val effectiveQuery = parentQuery.ifBlank { localQuery }
     val genreSlugs = selectedGenres.map { it.slug.lowercase() }.toSet()
-    val filtered = ShowboxdMoviesHelper.filterAndSortBrowse(allEntries, effectiveQuery, browseFilter, genreSlugs)
+    val filtered = ShowboxdMoviesHelper.filterAndSortBrowse(
+      allEntries = allEntries,
+      query = effectiveQuery,
+      filterMode = browseFilter,
+      selectedGenreSlugs = genreSlugs,
+      priorityFilter = priorityFilter,
+      minAudienceRating = minAudienceRating,
+      ratingService = scrobConfig.audienceRatingService,
+    )
     browseAdapter?.submitList(filtered)
 
     val highCount = allEntries.count { it.priority == MoviePriority.HIGH }

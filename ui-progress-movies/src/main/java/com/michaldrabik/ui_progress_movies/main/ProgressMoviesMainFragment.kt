@@ -99,6 +99,8 @@ class ProgressMoviesMainFragment :
 
   private var browseQuery = ""
   private var browseFilter = BrowseFilterMode.ALL
+  private var browsePriorityFilter: MoviePriority? = null
+  private var browseMinAudienceRating: Int = 0
 
   private var lastRandomPickId: Long? = null
   private var randomRollCount = 0
@@ -437,14 +439,75 @@ class ProgressMoviesMainFragment :
         browseSearchInput.setText("")
       }
 
+      browseFilter = when (scrobConfig.moviesBrowseFilterMode) {
+        "WATCH_NOW" -> BrowseFilterMode.WATCH_NOW
+        "HIDE_UNRELEASED" -> BrowseFilterMode.HIDE_UNRELEASED
+        else -> BrowseFilterMode.ALL
+      }
+      browsePriorityFilter = when (scrobConfig.moviesBrowsePriorityFilter) {
+        "HIGH" -> MoviePriority.HIGH
+        "MEDIUM" -> MoviePriority.MEDIUM
+        "LOW" -> MoviePriority.LOW
+        else -> null
+      }
+      browseMinAudienceRating = scrobConfig.moviesBrowseMinRating
+
+      val initialChipId = when (browseFilter) {
+        BrowseFilterMode.WATCH_NOW -> R.id.chipBrowseWatchNow
+        BrowseFilterMode.HIDE_UNRELEASED -> R.id.chipBrowseHideUnreleased
+        else -> R.id.chipBrowseAll
+      }
+      browseFilterChips.check(initialChipId)
+
       browseFilterChips.setOnCheckedStateChangeListener { _, checkedIds ->
         browseFilter = when (checkedIds.firstOrNull()) {
-          R.id.chipBrowseHigh -> BrowseFilterMode.HIGH
           R.id.chipBrowseWatchNow -> BrowseFilterMode.WATCH_NOW
           R.id.chipBrowseHideUnreleased -> BrowseFilterMode.HIDE_UNRELEASED
           else -> BrowseFilterMode.ALL
         }
+        scrobConfig.moviesBrowseFilterMode = when (browseFilter) {
+          BrowseFilterMode.WATCH_NOW -> "WATCH_NOW"
+          BrowseFilterMode.HIDE_UNRELEASED -> "HIDE_UNRELEASED"
+          else -> "ALL"
+        }
         renderBrowseList()
+      }
+
+      fun updatePrioChip() {
+        val active = browsePriorityFilter != null || browseMinAudienceRating > 0
+        chipBrowseHigh.text = ShowboxdMoviesHelper.formatPriorityRatingChipLabel(
+          priority = browsePriorityFilter,
+          minRating = browseMinAudienceRating,
+          service = scrobConfig.audienceRatingService,
+        )
+        chipBrowseHigh.setChipBackgroundColorResource(
+          if (active) BaseR.color.showboxd_chip_checked_bg else BaseR.color.showboxd_chip_unchecked_bg,
+        )
+        chipBrowseHigh.setChipStrokeColorResource(
+          if (active) BaseR.color.showboxd_chip_checked_stroke else BaseR.color.showboxd_chip_unchecked_stroke,
+        )
+        chipBrowseHigh.setTextColor(
+          ContextCompat.getColor(
+            requireContext(),
+            if (active) BaseR.color.showboxd_chip_checked_text else BaseR.color.showboxd_chip_unchecked_text,
+          ),
+        )
+      }
+      updatePrioChip()
+      chipBrowseHigh.onClick {
+        ShowboxdMoviesHelper.showPriorityAndRatingFilterDialog(
+          context = requireContext(),
+          currentPriority = browsePriorityFilter,
+          currentMinRating = browseMinAudienceRating,
+          ratingService = scrobConfig.audienceRatingService,
+        ) { chosenPriority, chosenMinRating ->
+          browsePriorityFilter = chosenPriority
+          browseMinAudienceRating = chosenMinRating
+          scrobConfig.moviesBrowsePriorityFilter = chosenPriority?.name ?: "ALL"
+          scrobConfig.moviesBrowseMinRating = chosenMinRating
+          updatePrioChip()
+          renderBrowseList()
+        }
       }
     }
   }
@@ -613,7 +676,14 @@ class ProgressMoviesMainFragment :
   }
 
   private fun renderBrowseList() {
-    val filtered = ShowboxdMoviesHelper.filterAndSortBrowse(allWatchlistEntries, browseQuery, browseFilter)
+    val filtered = ShowboxdMoviesHelper.filterAndSortBrowse(
+      allEntries = allWatchlistEntries,
+      query = browseQuery,
+      filterMode = browseFilter,
+      priorityFilter = browsePriorityFilter,
+      minAudienceRating = browseMinAudienceRating,
+      ratingService = scrobConfig.audienceRatingService,
+    )
     browseAdapter?.submitList(filtered)
 
     val highCount = allWatchlistEntries.count { it.priority == MoviePriority.HIGH }

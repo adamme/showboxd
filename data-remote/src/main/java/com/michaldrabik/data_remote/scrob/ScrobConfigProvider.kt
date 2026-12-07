@@ -64,6 +64,9 @@ class ScrobConfigProvider private constructor(
     private const val KEY_NOTIFY_MOVIE_HOUR = "SHOWBOXD_NOTIFY_MOVIE_HOUR"
     private const val KEY_NOTIFY_MOVIE_MINUTE = "SHOWBOXD_NOTIFY_MOVIE_MINUTE"
     private const val KEY_AUDIENCE_RATING_SERVICE = "SHOWBOXD_AUDIENCE_RATING_SERVICE"
+    private const val KEY_MOVIES_BROWSE_FILTER_MODE = "SHOWBOXD_MOVIES_BROWSE_FILTER_MODE"
+    private const val KEY_MOVIES_BROWSE_PRIORITY_FILTER = "SHOWBOXD_MOVIES_BROWSE_PRIORITY_FILTER"
+    private const val KEY_MOVIES_BROWSE_MIN_RATING = "SHOWBOXD_MOVIES_BROWSE_MIN_RATING"
     private const val KEY_LIST_FAVORITES_ID = "SHOWBOXD_LIST_FAVORITES_ID"
     private const val KEY_LIST_HIGH_ID = "SHOWBOXD_LIST_HIGH_ID"
     private const val KEY_LIST_MEDIUM_ID = "SHOWBOXD_LIST_MEDIUM_ID"
@@ -598,5 +601,23 @@ class ScrobConfigProvider private constructor(
     get() = AudienceRatingService.fromKey(prefs.getString(KEY_AUDIENCE_RATING_SERVICE, null))
     set(value) {
       prefs.edit().putString(KEY_AUDIENCE_RATING_SERVICE, value.key).apply()
+    }
+
+  var moviesBrowseFilterMode: String
+    get() = prefs.getString(KEY_MOVIES_BROWSE_FILTER_MODE, "ALL") ?: "ALL"
+    set(value) {
+      prefs.edit().putString(KEY_MOVIES_BROWSE_FILTER_MODE, value).apply()
+    }
+
+  var moviesBrowsePriorityFilter: String
+    get() = prefs.getString(KEY_MOVIES_BROWSE_PRIORITY_FILTER, "ALL") ?: "ALL"
+    set(value) {
+      prefs.edit().putString(KEY_MOVIES_BROWSE_PRIORITY_FILTER, value).apply()
+    }
+
+  var moviesBrowseMinRating: Int
+    get() = prefs.getInt(KEY_MOVIES_BROWSE_MIN_RATING, 0).coerceIn(0, 100)
+    set(value) {
+      prefs.edit().putInt(KEY_MOVIES_BROWSE_MIN_RATING, value.coerceIn(0, 100)).apply()
     }
 }

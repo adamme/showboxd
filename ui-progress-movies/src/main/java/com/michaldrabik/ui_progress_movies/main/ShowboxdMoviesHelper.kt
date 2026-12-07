@@ -3,9 +3,13 @@ package com.michaldrabik.ui_progress_movies.main
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.bumptech.glide.Glide
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
@@ -119,11 +123,156 @@ object ShowboxdMoviesHelper {
         BaseR.drawable.bg_prio_low to ContextCompat.getColor(context, BaseR.color.showboxd_prio_low_text_checked)
     }
 
+  fun resolveAudienceScorePercent(
+    service: AudienceRatingService,
+    entry: WatchlistMovieEntry,
+  ): Int? {
+    val raw = resolveAudienceScore(service, entry).trim()
+    if (raw.isEmpty()) return null
+    val numStr = Regex("""\d+(?:\.\d+)?""").find(raw)?.value ?: return null
+    val num = numStr.toDoubleOrNull() ?: return null
+    return when {
+      raw.contains("%") || raw.contains("/100") || num > 10.0 -> kotlin.math.round(num).toInt().coerceIn(0, 100)
+      else -> kotlin.math.round(num * 10.0).toInt().coerceIn(0, 100)
+    }
+  }
+
+  fun formatRatingThreshold(
+    minRating: Int,
+    service: AudienceRatingService,
+  ): String {
+    if (minRating <= 0) return "Any"
+    return when (service) {
+      AudienceRatingService.ROTTEN_TOMATOES -> "$minRating%+"
+      AudienceRatingService.METASCORE -> "$minRating+"
+      AudienceRatingService.IMDB, AudienceRatingService.TMDB -> {
+        val tenScale = minRating / 10.0
+        if (minRating % 10 == 0) "${tenScale.toInt()}.0+" else String.format(java.util.Locale.US, "%.1f+", tenScale)
+      }
+    }
+  }
+
+  fun formatPriorityRatingChipLabel(
+    priority: MoviePriority?,
+    minRating: Int,
+    service: AudienceRatingService,
+  ): String {
+    val parts = mutableListOf<String>()
+    priority?.let { parts.add(it.label) }
+    if (minRating > 0) parts.add(formatRatingThreshold(minRating, service))
+    return if (parts.isEmpty()) "Priority ▾" else "${parts.joinToString(" · ")} ▾"
+  }
+
+  fun showPriorityAndRatingFilterDialog(
+    context: Context,
+    currentPriority: MoviePriority?,
+    currentMinRating: Int,
+    ratingService: AudienceRatingService,
+    onApply: (MoviePriority?, Int) -> Unit,
+  ) {
+    val dp = context.resources.displayMetrics.density
+    fun Int.dpPx() = (this * dp).toInt()
+
+    var pickedPriority: MoviePriority? = currentPriority
+    var pickedMinRating: Int = currentMinRating
+
+    val container = LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(20.dpPx(), 12.dpPx(), 20.dpPx(), 4.dpPx())
+    }
+
+    val prioHeader = TextView(context).apply {
+      text = "Priority"
+      textSize = 13f
+      setTextColor(ContextCompat.getColor(context, BaseR.color.showboxd_chip_unchecked_text))
+      setPadding(0, 0, 0, 6.dpPx())
+    }
+    container.addView(prioHeader)
+
+    val prioGroup = ChipGroup(context).apply {
+      isSingleSelection = true
+      isSelectionRequired = true
+      chipSpacingHorizontal = 6.dpPx()
+    }
+    val prioOptions: List<Pair<String, MoviePriority?>> = listOf(
+      "Any" to null,
+      "High" to MoviePriority.HIGH,
+      "Medium" to MoviePriority.MEDIUM,
+      "Low" to MoviePriority.LOW,
+    )
+    prioOptions.forEach { (label, prio) ->
+      val chip = Chip(context, null, com.google.android.material.R.attr.chipStyle).apply {
+        id = View.generateViewId()
+        text = label
+        isCheckable = true
+        isCheckedIconVisible = false
+        setEnsureMinTouchTargetSize(false)
+        setChipBackgroundColorResource(BaseR.color.selector_showboxd_pewter_chip_bg)
+        setChipStrokeColorResource(BaseR.color.selector_showboxd_pewter_chip_stroke)
+        chipStrokeWidth = 1f * dp
+        setTextColor(ContextCompat.getColorStateList(context, BaseR.color.selector_showboxd_pewter_chip_text))
+        isChecked = prio == currentPriority
+        setOnClickListener { pickedPriority = prio }
+      }
+      prioGroup.addView(chip)
+    }
+    container.addView(prioGroup)
+
+    val ratingHeader = TextView(context).apply {
+      text = "Audience Rating (${ratingService.label})"
+      textSize = 13f
+      setTextColor(ContextCompat.getColor(context, BaseR.color.showboxd_chip_unchecked_text))
+      setPadding(0, 14.dpPx(), 0, 6.dpPx())
+    }
+    container.addView(ratingHeader)
+
+    val ratingGroup = ChipGroup(context).apply {
+      isSingleSelection = true
+      isSelectionRequired = true
+      chipSpacingHorizontal = 6.dpPx()
+      chipSpacingVertical = 4.dpPx()
+    }
+    val ratingSteps = listOf(0, 60, 70, 75, 80, 85, 90)
+    ratingSteps.forEach { step ->
+      val chip = Chip(context, null, com.google.android.material.R.attr.chipStyle).apply {
+        id = View.generateViewId()
+        text = formatRatingThreshold(step, ratingService)
+        isCheckable = true
+        isCheckedIconVisible = false
+        setEnsureMinTouchTargetSize(false)
+        setChipBackgroundColorResource(BaseR.color.selector_showboxd_pewter_chip_bg)
+        setChipStrokeColorResource(BaseR.color.selector_showboxd_pewter_chip_stroke)
+        chipStrokeWidth = 1f * dp
+        setTextColor(ContextCompat.getColorStateList(context, BaseR.color.selector_showboxd_pewter_chip_text))
+        isChecked = step == currentMinRating
+        setOnClickListener { pickedMinRating = step }
+      }
+      ratingGroup.addView(chip)
+    }
+    container.addView(ratingGroup)
+
+    MaterialAlertDialogBuilder(context, BaseR.style.AlertDialog)
+      .setBackground(ContextCompat.getDrawable(context, BaseR.drawable.bg_dialog))
+      .setTitle("Priority & Audience Rating")
+      .setView(container)
+      .setPositiveButton("Apply") { _, _ ->
+        onApply(pickedPriority, pickedMinRating)
+      }
+      .setNeutralButton("Clear") { _, _ ->
+        onApply(null, 0)
+      }
+      .setNegativeButton(BaseR.string.textCancel, null)
+      .show()
+  }
+
   fun filterAndSortBrowse(
     allEntries: List<WatchlistMovieEntry>,
     query: String,
     filterMode: BrowseFilterMode,
     selectedGenreSlugs: Set<String> = emptySet(),
+    priorityFilter: MoviePriority? = null,
+    minAudienceRating: Int = 0,
+    ratingService: AudienceRatingService = AudienceRatingService.ROTTEN_TOMATOES,
   ): List<WatchlistMovieEntry> {
     val q = query.trim().lowercase()
     return allEntries
@@ -141,6 +290,17 @@ object ShowboxdMoviesHelper {
           BrowseFilterMode.HIGH -> entry.priority == MoviePriority.HIGH
           BrowseFilterMode.WATCH_NOW -> entry.isWatchNow
           BrowseFilterMode.HIDE_UNRELEASED -> entry.enriched.stage != LifecycleStage.COMING_SOON
+        }
+      }
+      .filter { entry ->
+        priorityFilter == null || entry.priority == priorityFilter
+      }
+      .filter { entry ->
+        if (minAudienceRating <= 0) {
+          true
+        } else {
+          val score = resolveAudienceScorePercent(ratingService, entry)
+          score != null && score >= minAudienceRating
         }
       }
       .filter { entry ->
@@ -169,6 +329,9 @@ object ShowboxdMoviesHelper {
       .sortedWith(
         compareBy<WatchlistMovieEntry> { browseSectionRank(it.enriched.stage) }
           .thenBy { entry ->
+            if (entry.enriched.stage == LifecycleStage.COMING_SOON) comingSoonSortKey(entry) else 0L
+          }
+          .thenBy { entry ->
             if (browseSectionRank(entry.enriched.stage) == 2 && entry.isPinnedTop5) 0 else 1
           }
           .thenBy { priorityRank(it.priority) }
@@ -177,6 +340,15 @@ object ShowboxdMoviesHelper {
           .thenBy { it.movie.title.lowercase() },
       )
       .toList()
+  }
+
+  private fun comingSoonSortKey(entry: WatchlistMovieEntry): Long {
+    val parsed = MovieMetadataEnricher.parseLocalDate(entry.enriched.releaseDate)
+      ?: entry.movie.released
+    if (parsed != null) return parsed.toEpochDay()
+    val yr = effectiveYear(entry)
+    if (yr > 0) return java.time.LocalDate.of(yr, 12, 31).toEpochDay()
+    return Long.MAX_VALUE
   }
 
   private fun browseSectionRank(stage: LifecycleStage): Int =

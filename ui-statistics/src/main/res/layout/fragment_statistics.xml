@@ -135,10 +135,25 @@
           android:layout_marginStart="@dimen/spaceMedium"
           android:layout_marginTop="@dimen/spaceNormal"
           android:layout_marginEnd="@dimen/spaceMedium"
-          app:layout_constraintBottom_toTopOf="@id/statisticsTopGenres"
+          app:layout_constraintBottom_toTopOf="@id/statisticsRatingsBreakdown"
           app:layout_constraintEnd_toEndOf="parent"
           app:layout_constraintStart_toStartOf="parent"
           app:layout_constraintTop_toBottomOf="@id/statisticsTotalTimeSpent"
+          />
+
+        <com.michaldrabik.ui_statistics.views.StatisticsRatingsBreakdownView
+          android:id="@+id/statisticsRatingsBreakdown"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/spaceMedium"
+          android:layout_marginTop="@dimen/spaceNormal"
+          android:layout_marginEnd="@dimen/spaceMedium"
+          android:visibility="gone"
+          app:layout_constraintBottom_toTopOf="@id/statisticsTopGenres"
+          app:layout_constraintEnd_toEndOf="parent"
+          app:layout_constraintStart_toStartOf="parent"
+          app:layout_constraintTop_toBottomOf="@id/statisticsTotalEpisodes"
+          tools:visibility="visible"
           />
 
         <com.michaldrabik.ui_statistics.views.StatisticsTopGenresView
@@ -151,7 +166,7 @@
           app:layout_constraintBottom_toTopOf="@+id/statisticsRatings"
           app:layout_constraintEnd_toEndOf="parent"
           app:layout_constraintStart_toStartOf="parent"
-          app:layout_constraintTop_toBottomOf="@id/statisticsTotalEpisodes"
+          app:layout_constraintTop_toBottomOf="@id/statisticsRatingsBreakdown"
           />
 
         <com.michaldrabik.ui_statistics.views.ratings.StatisticsRatingsView

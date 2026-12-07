@@ -163,6 +163,9 @@ class StatisticsFragment : BaseFragment<StatisticsViewModel>(R.layout.fragment_s
           }
         }
 
+        statisticsRatingsBreakdown.bind(ratingBreakdown)
+        statisticsRatingsBreakdown.visibleIf(ratingBreakdown.totalRated > 0)
+
         statisticsTopGenres.bind(topGenres ?: emptyList())
         statisticsTopGenres.visibleIf(!topGenres.isNullOrEmpty())
 

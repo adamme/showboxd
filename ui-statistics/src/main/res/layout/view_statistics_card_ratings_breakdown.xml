@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  app:cardBackgroundColor="?attr/colorCardBackground"
+  tools:parentTag="com.google.android.material.card.MaterialCardView"
+  tools:theme="@style/AppTheme"
+  >
+
+  <LinearLayout
+    android:id="@+id/viewRatingsBreakdownContent"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="@dimen/spaceMedium"
+    android:paddingTop="@dimen/spaceNormal"
+    android:paddingEnd="@dimen/spaceMedium"
+    android:paddingBottom="@dimen/spaceNormal"
+    >
+
+    <TextView
+      android:id="@+id/viewRatingsBreakdownTitle"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:drawablePadding="@dimen/spaceSmall"
+      android:gravity="center_vertical"
+      android:text="Ratings Breakdown"
+      android:textColor="?android:attr/textColorPrimary"
+      android:textSize="@dimen/statisticsHeaderSize"
+      android:textStyle="bold"
+      app:drawableStartCompat="@drawable/ic_stars_round"
+      app:drawableTint="?android:attr/textColorPrimary"
+      tools:drawableStart="@drawable/ic_stars_round"
+      />
+
+    <TextView
+      android:id="@+id/viewRatingsBreakdownSubtitle"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="4dp"
+      android:textColor="?android:attr/textColorSecondary"
+      android:textSize="13sp"
+      tools:text="42 rated · 3.9 ★ avg"
+      />
+
+    <LinearLayout
+      android:id="@+id/viewRatingsBreakdownRows"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="@dimen/spaceSmall"
+      android:orientation="vertical"
+      />
+
+  </LinearLayout>
+
+</merge>

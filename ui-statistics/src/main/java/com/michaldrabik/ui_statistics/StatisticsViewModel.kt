@@ -65,6 +65,7 @@ class StatisticsViewModel @Inject constructor(
   private val totalCompletedSeriesState = MutableStateFlow(0)
   private val topGenresState = MutableStateFlow<List<Genre>?>(null)
   private val ratingsState = MutableStateFlow<List<StatisticsRatingItem>?>(null)
+  private val ratingBreakdownState = MutableStateFlow(RatingBreakdownData())
 
   private var takeLimit = 5
   private var userSelectedYear = false
@@ -72,6 +73,9 @@ class StatisticsViewModel @Inject constructor(
   private var cachedAllEpisodes: List<Episode> = emptyList()
   private var cachedEpisodes: List<Episode> = emptyList()
   private var cachedMovies: List<Movie> = emptyList()
+  private var cachedMovieRatings: Map<Long, Int> = emptyMap()
+  private var cachedSeasonRatings: Map<Long, Int> = emptyMap()
+  private var cachedShowRatings: Map<Long, Int> = emptyMap()
   private var cachedLanguage: String = Config.DEFAULT_LANGUAGE
 
   fun loadData(
@@ -104,6 +108,15 @@ class StatisticsViewModel @Inject constructor(
         cachedEpisodes = watchedOnly
       }
       cachedMovies = moviesRepository.myMovies.loadAll()
+      cachedMovieRatings = runCatching {
+        localSource.ratings.getAllByType("movie").associate { it.idTrakt to it.rating }
+      }.getOrDefault(emptyMap())
+      cachedSeasonRatings = runCatching {
+        localSource.ratings.getAllByType("season").associate { it.idTrakt to it.rating }
+      }.getOrDefault(emptyMap())
+      cachedShowRatings = runCatching {
+        localSource.ratings.getAllByType("show").associate { it.idTrakt to it.rating }
+      }.getOrDefault(emptyMap())
 
       val years = buildSet {
         cachedEpisodes.forEach { ep ->
@@ -281,6 +294,8 @@ class StatisticsViewModel @Inject constructor(
       emptyList()
     }
 
+    val ratingBreakdown = computeRatingBreakdown(tab, moviesInYear, episodesInYear, showsInYear)
+
     mostWatchedShowsState.value = showListItems
     mostWatchedTotalCountState.value = showTotalCount
     totalTimeSpentMinutesState.value = activeMinutes
@@ -293,8 +308,59 @@ class StatisticsViewModel @Inject constructor(
     totalCompletedSeriesState.value = seriesDoneCount
     topGenresState.value = activeGenres
     ratingsState.value = recentlyWatched
+    ratingBreakdownState.value = ratingBreakdown
     isEmptyState.value = tabEmpty
     isLoadedState.value = true
+  }
+
+  private fun computeRatingBreakdown(
+    tab: StatisticsTab,
+    moviesInYear: List<Movie>,
+    episodesInYear: List<Episode>,
+    showsInYear: List<Show>,
+  ): RatingBreakdownData {
+    val counts = mutableMapOf<Int, Int>()
+    var sumTenScale = 0L
+    var total = 0
+
+    fun record(rating10: Int?) {
+      if (rating10 == null || rating10 !in 1..10) return
+      counts[rating10] = (counts[rating10] ?: 0) + 1
+      sumTenScale += rating10
+      total++
+    }
+
+    if (tab != StatisticsTab.SHOWS) {
+      moviesInYear.forEach { mv ->
+        record(cachedMovieRatings[mv.traktId])
+      }
+    }
+
+    if (tab != StatisticsTab.MOVIES) {
+      val showsWithRatedSeasons = mutableSetOf<Long>()
+      val seenSeasonIds = mutableSetOf<Long>()
+      episodesInYear.forEach { ep ->
+        if (ep.seasonNumber > 0 && seenSeasonIds.add(ep.idSeason)) {
+          val seasonRating = cachedSeasonRatings[ep.idSeason]
+          if (seasonRating != null && seasonRating in 1..10) {
+            record(seasonRating)
+            showsWithRatedSeasons.add(ep.idShowTrakt)
+          }
+        }
+      }
+      showsInYear.forEach { show ->
+        if (show.traktId !in showsWithRatedSeasons) {
+          record(cachedShowRatings[show.traktId])
+        }
+      }
+    }
+
+    val avg = if (total > 0) (sumTenScale.toFloat() / total.toFloat()) / 2f else null
+    return RatingBreakdownData(
+      countsByRating = counts,
+      totalRated = total,
+      averageStars = avg,
+    )
   }
 
   private fun computeCompletedCounts(
@@ -465,6 +531,13 @@ class StatisticsViewModel @Inject constructor(
     val completedSeries: Int,
   )
 
+  private val ratingsBundleState = stdCombine(
+    ratingsState,
+    ratingBreakdownState,
+  ) { ratings, breakdown ->
+    ratings to breakdown
+  }
+
   val uiState = combine(
     headerState,
     watchedCountsState,
@@ -474,8 +547,8 @@ class StatisticsViewModel @Inject constructor(
     yoyTextState,
     yoyDeltaMinutesState,
     topGenresState,
-    ratingsState,
-  ) { header, counts, shows, showsTotal, minutes, yoyText, yoyDelta, genres, ratings ->
+    ratingsBundleState,
+  ) { header, counts, shows, showsTotal, minutes, yoyText, yoyDelta, genres, (ratings, ratingBreakdown) ->
     StatisticsUiState(
       selectedTab = header.tab,
       selectedYear = header.year,
@@ -494,6 +567,7 @@ class StatisticsViewModel @Inject constructor(
       totalCompletedSeries = counts.completedSeries,
       topGenres = genres,
       ratings = ratings,
+      ratingBreakdown = ratingBreakdown,
     )
   }.stateIn(
     scope = viewModelScope,

@@ -10,6 +10,12 @@ enum class StatisticsTab(val label: String) {
   SHOWS("Shows"),
 }
 
+data class RatingBreakdownData(
+  val countsByRating: Map<Int, Int> = emptyMap(),
+  val totalRated: Int = 0,
+  val averageStars: Float? = null,
+)
+
 data class StatisticsUiState(
   val selectedTab: StatisticsTab = StatisticsTab.TOTAL,
   val selectedYear: Int? = null,
@@ -28,4 +34,5 @@ data class StatisticsUiState(
   val totalCompletedSeries: Int = 0,
   val topGenres: List<Genre>? = null,
   val ratings: List<StatisticsRatingItem>? = null,
+  val ratingBreakdown: RatingBreakdownData = RatingBreakdownData(),
 )

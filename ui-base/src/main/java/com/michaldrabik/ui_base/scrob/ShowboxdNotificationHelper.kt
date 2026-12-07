@@ -33,6 +33,7 @@ class ShowboxdNotificationHelper @Inject constructor(
   companion object {
     const val EXTRA_OPEN_BROWSE = "EXTRA_OPEN_BROWSE"
     const val EXTRA_OPEN_SHOW_PRIORITIZER = "EXTRA_OPEN_SHOW_PRIORITIZER"
+    const val EXTRA_OPEN_REWIND = "EXTRA_OPEN_REWIND"
     const val EXTRA_OPEN_RATE_DIARY = "EXTRA_OPEN_RATE_DIARY"
     const val EXTRA_RATE_MEDIA_TYPE = "EXTRA_RATE_MEDIA_TYPE"
     const val EXTRA_RATE_TARGET_TRAKT_ID = "EXTRA_RATE_TARGET_TRAKT_ID"
@@ -83,6 +84,7 @@ class ShowboxdNotificationHelper @Inject constructor(
     showTraktId: Long? = null,
     openBrowse: Boolean = false,
     openShowPrioritizer: Boolean = false,
+    openRewind: Boolean = false,
     openRateDiary: Boolean = false,
     rateMediaType: String? = null,
     rateTargetTraktId: Long? = null,
@@ -96,6 +98,9 @@ class ShowboxdNotificationHelper @Inject constructor(
       }
       if (openShowPrioritizer) {
         putExtra(EXTRA_OPEN_SHOW_PRIORITIZER, true)
+      }
+      if (openRewind) {
+        putExtra(EXTRA_OPEN_REWIND, true)
       }
       if (openRateDiary && rateTargetTraktId != null && rateTargetTraktId != 0L && !rateMediaType.isNullOrBlank()) {
         putExtra(EXTRA_OPEN_RATE_DIARY, true)
@@ -224,6 +229,7 @@ class ShowboxdNotificationHelper @Inject constructor(
         title = title,
         body = body,
         requestCode = BASE_REWIND_ID + year + idx,
+        openRewind = true,
       ).build()
       nm.notify(BASE_REWIND_ID + (year % 100) + idx, notif)
     }
@@ -237,6 +243,7 @@ class ShowboxdNotificationHelper @Inject constructor(
         title = title,
         body = body,
         requestCode = DEC31_ID,
+        openRewind = true,
       ).build()
       nm.notify(DEC31_ID, notif)
     }
@@ -284,6 +291,7 @@ class ShowboxdNotificationHelper @Inject constructor(
     showTraktId: Long? = null,
     openBrowse: Boolean = false,
     openShowPrioritizer: Boolean = false,
+    openRewind: Boolean = false,
     openRateDiary: Boolean = false,
     rateMediaType: String? = null,
     rateTargetTraktId: Long? = null,
@@ -304,6 +312,7 @@ class ShowboxdNotificationHelper @Inject constructor(
           showTraktId = showTraktId,
           openBrowse = openBrowse,
           openShowPrioritizer = openShowPrioritizer,
+          openRewind = openRewind,
           openRateDiary = openRateDiary,
           rateMediaType = rateMediaType,
           rateTargetTraktId = rateTargetTraktId,

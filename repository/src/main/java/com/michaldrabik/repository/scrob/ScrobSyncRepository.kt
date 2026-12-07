@@ -4576,6 +4576,10 @@ class ScrobSyncRepository @Inject constructor(
   private fun parseIsoDateToUtcNoon(rawDate: String?): ZonedDateTime? {
     val clean = rawDate?.trim().orEmpty()
     if (clean.length < 10) return null
+    if (clean.length > 10 && clean.contains('T')) {
+      runCatching { return ZonedDateTime.parse(clean).withZoneSameInstant(ZoneOffset.UTC) }
+      runCatching { return java.time.Instant.parse(clean).atZone(ZoneOffset.UTC) }
+    }
     return runCatching {
       LocalDate.parse(clean.take(10)).atTime(12, 0).atZone(ZoneOffset.UTC)
     }.getOrNull()

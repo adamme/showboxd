@@ -12,6 +12,7 @@ import com.michaldrabik.data_remote.scrob.ScrobApiClient
 import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.ui_base.Logger
+import com.michaldrabik.ui_base.scrob.ScrobSyncAlarmReceiver
 import com.michaldrabik.ui_base.scrob.ScrobSyncWorker
 import com.michaldrabik.ui_base.scrob.ShowboxdNotificationHelper
 import com.michaldrabik.ui_base.utilities.events.MessageEvent
@@ -29,6 +30,7 @@ import com.michaldrabik.ui_settings.sections.trakt.SettingsTraktUiEvent.StartAut
 import com.michaldrabik.ui_settings.sections.trakt.cases.SettingsTraktCase
 import com.michaldrabik.ui_settings.sections.trakt.cases.SettingsTraktMainCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -38,6 +40,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SettingsTraktViewModel @Inject constructor(
+  @ApplicationContext private val appContext: Context,
   private val mainCase: SettingsTraktMainCase,
   private val traktCase: SettingsTraktCase,
   private val scrobConfig: ScrobConfigProvider,
@@ -79,7 +82,7 @@ class SettingsTraktViewModel @Inject constructor(
 
   private suspend fun initializeScrobAfterLogin() {
     runCatching { scrobClient.ensureShowboxdLists(useCachedIfAvailable = false) }
-    ScrobSyncWorker.schedulePeriodic(workManager, scrobConfig.scrobSyncScheduleName)
+    ScrobSyncWorker.schedulePeriodic(workManager, scrobConfig.scrobSyncScheduleName, context = appContext)
     ScrobSyncWorker.scheduleOneOff(
       workManager = workManager,
       forceReplace = true,
@@ -159,6 +162,7 @@ class SettingsTraktViewModel @Inject constructor(
     viewModelScope.launch {
       scrobConfig.clearScrobSession()
       workManager.cancelUniqueWork(ScrobSyncWorker.TAG_PERIODIC)
+      ScrobSyncAlarmReceiver.cancel(appContext)
       messageChannel.send(MessageEvent.Info(R.string.textSettingsScrobLogoutSuccess))
       refreshSettings()
     }
@@ -185,7 +189,7 @@ class SettingsTraktViewModel @Inject constructor(
   fun setScrobSyncSchedule(scheduleKey: String) {
     viewModelScope.launch {
       scrobConfig.scrobSyncScheduleName = scheduleKey
-      ScrobSyncWorker.schedulePeriodic(workManager, scheduleKey)
+      ScrobSyncWorker.schedulePeriodic(workManager, scheduleKey, context = appContext)
       refreshSettings()
     }
   }

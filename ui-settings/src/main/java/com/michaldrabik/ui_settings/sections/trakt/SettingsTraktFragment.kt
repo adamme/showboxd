@@ -117,6 +117,7 @@ class SettingsTraktFragment :
         }
 
         settingsScrobSyncScheduleSummary.text = when (scrobSyncSchedule) {
+          "MINUTES_5" -> "Every 5 minutes"
           "MINUTES_15" -> "Every 15 minutes"
           "HOURS_1" -> "Every hour"
           "HOURS_6" -> "Every 6 hours"
@@ -324,8 +325,8 @@ class SettingsTraktFragment :
   }
 
   private fun showScrobScheduleDialog(current: String) {
-    val keys = arrayOf("OFF", "MINUTES_15", "HOURS_1", "HOURS_6", "HOURS_12", "DAYS_1", "DAYS_7")
-    val labels = arrayOf("Off", "Every 15 minutes", "Every hour", "Every 6 hours", "Every 12 hours", "Daily", "Weekly")
+    val keys = arrayOf("OFF", "MINUTES_5", "MINUTES_15", "HOURS_1", "HOURS_6", "HOURS_12", "DAYS_1", "DAYS_7")
+    val labels = arrayOf("Off", "Every 5 minutes", "Every 15 minutes", "Every hour", "Every 6 hours", "Every 12 hours", "Daily", "Weekly")
     val selected = keys.indexOf(current).coerceAtLeast(0)
     MaterialAlertDialogBuilder(requireContext(), R.style.AlertDialog)
       .setBackground(ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog))

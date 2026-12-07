@@ -91,8 +91,12 @@ class DiaryMainFragment :
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    currentTab = savedInstanceState?.getInt(ARG_DIARY_TAB, TAB_ALL)
-      ?.coerceIn(TAB_ALL, TAB_REWIND)
+    val argTab = arguments?.getInt(ARG_DIARY_TAB, -1)?.takeIf { it in TAB_ALL..TAB_REWIND }
+    if (argTab != null) {
+      arguments?.remove(ARG_DIARY_TAB)
+    }
+    currentTab = argTab
+      ?: savedInstanceState?.getInt(ARG_DIARY_TAB, TAB_ALL)?.coerceIn(TAB_ALL, TAB_REWIND)
       ?: TAB_ALL
   }
 
@@ -152,6 +156,11 @@ class DiaryMainFragment :
   override fun onResume() {
     super.onResume()
     showNavigation()
+    val argTab = arguments?.getInt(ARG_DIARY_TAB, -1)?.takeIf { it in TAB_ALL..TAB_REWIND }
+    if (argTab != null) {
+      arguments?.remove(ARG_DIARY_TAB)
+      selectTab(argTab)
+    }
     reloadDiary(force = false)
     consumePendingRateSheetArgument()
   }

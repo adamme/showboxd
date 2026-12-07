@@ -58,6 +58,7 @@ class AnnouncementManager @Inject constructor(
     WorkManager
       .getInstance(context)
       .cancelAllWorkByTag(ANNOUNCEMENT_WORK_TAG)
+    showAnnouncementScheduler.cancelAllAlarms()
 
     Timber.d("Current time: ${logFormatter.format(now)} UTC")
 

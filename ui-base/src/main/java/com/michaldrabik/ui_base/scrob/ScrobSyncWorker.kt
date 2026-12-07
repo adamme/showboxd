@@ -50,6 +50,7 @@ class ScrobSyncWorker @AssistedInject constructor(
       isSilent: Boolean = false,
       quickMode: Boolean = false,
       enrichWatchlist: Boolean = !quickMode,
+      expedited: Boolean = !isSilent,
     ) {
       val builder = OneTimeWorkRequestBuilder<ScrobSyncWorker>()
         .setConstraints(
@@ -68,8 +69,10 @@ class ScrobSyncWorker @AssistedInject constructor(
         )
         .addTag(TAG_ID)
         .addTag(TAG_ONE_OFF)
-      if (!isSilent) {
+      if (expedited) {
         builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+      }
+      if (!isSilent) {
         builder.addTag(TAG_MANUAL)
       }
       val request = builder.build()
@@ -83,10 +86,11 @@ class ScrobSyncWorker @AssistedInject constructor(
     fun scheduleBackgroundIfStale(
       workManager: WorkManager,
       scrobConfig: ScrobConfigProvider,
-      minIntervalMs: Long = 45_000L,
+      minIntervalMs: Long = 15_000L,
+      context: Context? = null,
     ) {
       if (!scrobConfig.isScrobConfigured) return
-      schedulePeriodic(workManager, scrobConfig.scrobSyncScheduleName, cancelExisting = false)
+      schedulePeriodic(workManager, scrobConfig.scrobSyncScheduleName, cancelExisting = false, context = context)
       val elapsed = System.currentTimeMillis() - scrobConfig.lastScrobSyncAt
       if (scrobConfig.lastScrobSyncAt <= 0L || elapsed >= minIntervalMs) {
         scheduleOneOff(
@@ -95,6 +99,7 @@ class ScrobSyncWorker @AssistedInject constructor(
           isSilent = true,
           quickMode = scrobConfig.lastScrobSyncAt > 0L,
           enrichWatchlist = false,
+          expedited = true,
         )
       }
     }
@@ -103,12 +108,15 @@ class ScrobSyncWorker @AssistedInject constructor(
       workManager: WorkManager,
       scheduleKey: String,
       cancelExisting: Boolean = true,
+      context: Context? = null,
     ) {
       if (scheduleKey == "OFF") {
         workManager.cancelUniqueWork(TAG_PERIODIC)
+        context?.let { ScrobSyncAlarmReceiver.cancel(it) }
         return
       }
       val minutes = when (scheduleKey) {
+        "MINUTES_5" -> 15L
         "MINUTES_15" -> 15L
         "HOURS_1" -> 60L
         "HOURS_6" -> 360L
@@ -117,6 +125,7 @@ class ScrobSyncWorker @AssistedInject constructor(
         "DAYS_7" -> 10080L
         else -> return
       }
+      context?.let { ScrobSyncAlarmReceiver.scheduleNext(it, scheduleKey) }
       if (cancelExisting) {
         workManager.cancelUniqueWork(TAG_PERIODIC)
       }
@@ -158,7 +167,9 @@ class ScrobSyncWorker @AssistedInject constructor(
         enrichWatchlist = enrichWatchlist,
         quickMode = quickMode,
       )
+      runCatching { announcementManager.refreshShowsAnnouncements() }
       runCatching { announcementManager.refreshMoviesAnnouncements() }
+      runCatching { ScrobSyncAlarmReceiver.scheduleNext(applicationContext, scrobConfig.scrobSyncScheduleName) }
       notificationHelper.notifyFromSyncSummary(summary)
       eventsManager.sendEvent(ScrobSyncComplete)
       Result.success()

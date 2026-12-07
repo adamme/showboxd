@@ -140,10 +140,16 @@ class MainActivity :
   override fun onStart() {
     super.onStart()
     lifecycleScope.launch(Dispatchers.IO) {
-      delay(3_500)
+      delay(250)
       val wm = workManager.get()
+      ScrobSyncWorker.scheduleBackgroundIfStale(
+        workManager = wm,
+        scrobConfig = scrobConfig,
+        minIntervalMs = 15_000L,
+        context = applicationContext,
+      )
+      delay(3_250)
       ShowsMoviesSyncWorker.schedule(wm)
-      ScrobSyncWorker.scheduleBackgroundIfStale(wm, scrobConfig, minIntervalMs = 45_000L)
     }
   }
 
@@ -157,6 +163,7 @@ class MainActivity :
     setIntent(intent)
     handleAppShortcut(intent)
     if (handleRateNotificationIntent(intent)) return
+    if (handleRewindNotificationIntent(intent)) return
     handleShowPrioritizerIntent(intent)
     handleNotification(intent?.extras) { hideNavigation(false) }
     handleTraktAuthorization(intent?.data)
@@ -187,6 +194,19 @@ class MainActivity :
     binding.bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuDiary)?.isChecked = true
     showNavigation(false)
     runCatching { findNavControl()?.navigate(R.id.actionNavigateDiaryMainFragment, rateBundle) }
+    return true
+  }
+
+  private fun handleRewindNotificationIntent(intent: Intent?): Boolean {
+    val extras = intent?.extras ?: return false
+    if (!extras.getBoolean(ShowboxdNotificationHelper.EXTRA_OPEN_REWIND, false)) return false
+    intent.removeExtra(ShowboxdNotificationHelper.EXTRA_OPEN_REWIND)
+    val args = Bundle().apply {
+      putInt("ARG_SHOWBOXD_DIARY_SUBTAB", 3)
+    }
+    binding.bottomMenuView.binding.bottomNavigationView.menu.findItem(R.id.menuDiary)?.isChecked = true
+    showNavigation(false)
+    runCatching { findNavControl()?.navigate(R.id.actionNavigateDiaryMainFragment, args) }
     return true
   }
 

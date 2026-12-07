@@ -102,8 +102,9 @@ class EpisodesManager @Inject constructor(
     val showTmdbId = seasonBundle.show.ids.tmdb.id
     if (showTmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
       val seasonNum = seasonBundle.season.number
+      val watchedAtIso = date.toInstant().toString()
       bgScope.launch {
-        runCatching { remoteSource.scrob.postSeasonWatched(showTmdbId, seasonNum) }
+        runCatching { remoteSource.scrob.postSeasonWatched(showTmdbId, seasonNum, watchedAtIso = watchedAtIso) }
           .onFailure { Timber.w(it, "Failed to push watched season to Scrob") }
       }
     }

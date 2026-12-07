@@ -783,14 +783,19 @@ class ScrobApiClient @Inject constructor(
     postJson("/history", body)
   }
 
-  suspend fun postSeasonWatched(seriesTmdbId: Long, seasonNumber: Int) {
+  suspend fun postSeasonWatched(
+    seriesTmdbId: Long,
+    seasonNumber: Int,
+    watchedAtIso: String? = null,
+  ) {
     if (!config.isScrobConfigured || seriesTmdbId <= 0) return
-    postJson(
-      "/history/season",
-      JSONObject()
-        .put("series_tmdb_id", seriesTmdbId)
-        .put("season_number", seasonNumber),
-    )
+    val body = JSONObject()
+      .put("series_tmdb_id", seriesTmdbId)
+      .put("season_number", seasonNumber)
+    if (!watchedAtIso.isNullOrBlank()) {
+      body.put("watched_at", watchedAtIso)
+    }
+    postJson("/history/season", body)
   }
 
   suspend fun deleteSeasonWatched(seriesTmdbId: Long, seasonNumber: Int) {

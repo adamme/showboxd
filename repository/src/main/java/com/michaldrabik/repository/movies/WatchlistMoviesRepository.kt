@@ -9,6 +9,7 @@ import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.mappers.Mappers
 import com.michaldrabik.ui_model.IdTrakt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
@@ -44,7 +45,7 @@ class WatchlistMoviesRepository @Inject constructor(
       }
     }
     if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
-      withContext(Dispatchers.IO) {
+      withContext(NonCancellable + Dispatchers.IO) {
         runCatching {
           val wl = remoteSource.scrob.ensureShowboxdLists(useCachedIfAvailable = true).watchlist
             ?: remoteSource.scrob.ensureShowboxdLists(useCachedIfAvailable = false).watchlist

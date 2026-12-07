@@ -4106,14 +4106,27 @@ class ScrobSyncRepository @Inject constructor(
       val watchedIso = effectiveRatedAt.toInstant().toString()
       val shouldPostHistory = updateWatchDate || !alreadyMyMovie
       bgScope.launch {
-        if (replaceExistingWatchDate && alreadyMyMovie) {
-          runCatching { remoteSource.scrob.deleteHistoryItem(tmdbId = tmdbId, mediaType = "movie") }
+        syncMutex.withLock {
+          if (replaceExistingWatchDate && alreadyMyMovie) {
+            runCatching { remoteSource.scrob.deleteHistoryItem(tmdbId = tmdbId, mediaType = "movie") }
+          }
+          if (shouldPostHistory) {
+            runCatching { remoteSource.scrob.postHistory(tmdbId = tmdbId, mediaType = "movie", watchedAtIso = watchedIso) }
+          }
+          runCatching { remoteSource.scrob.postRatingStars("movie", tmdbId, starsInt / 2f) }
+          runCatching { remoteSource.scrob.setHearted(tmdbId, "movie", hearted) }
         }
-        if (shouldPostHistory) {
-          runCatching { remoteSource.scrob.postHistory(tmdbId = tmdbId, mediaType = "movie", watchedAtIso = watchedIso) }
-        }
-        runCatching { remoteSource.scrob.postRatingStars("movie", tmdbId, starsInt / 2f) }
-        runCatching { remoteSource.scrob.setHearted(tmdbId, "movie", hearted) }
+      }
+    }
+  }
+
+  fun deleteMovieHistoryInBackground(tmdbId: Long) {
+    if (tmdbId <= 0L || !remoteSource.scrobConfig.isScrobConfigured) return
+    bgScope.launch {
+      syncMutex.withLock {
+        runCatching {
+          remoteSource.scrob.deleteHistoryItem(tmdbId = tmdbId, mediaType = "movie")
+        }.onFailure { Timber.w(it, "Failed to push unwatched movie $tmdbId to Scrob") }
       }
     }
   }
@@ -4131,9 +4144,14 @@ class ScrobSyncRepository @Inject constructor(
       localSource.ratings.replace(mappers.userRatings.toDatabaseSeason(season, starsInt, ratedAt))
       dismissSeasonRatePrompt(show.ids.tmdb.id, show.traktId, season.number)
     }
+    var seasonEpsForSync: List<com.michaldrabik.data_local.database.model.Episode> = emptyList()
+    var allSeasonEpsWatched = false
     if (updateSeasonWatchDate) {
       val seasonEps = localSource.episodes.getAllForSeason(season.ids.trakt.id)
-      val updatedEps = seasonEps.filter { it.isWatched }.map { it.copy(lastWatchedAt = ratedAt) }
+      val watchedEps = seasonEps.filter { it.isWatched }
+      allSeasonEpsWatched = seasonEps.isNotEmpty() && watchedEps.size == seasonEps.size
+      seasonEpsForSync = watchedEps
+      val updatedEps = watchedEps.map { it.copy(lastWatchedAt = ratedAt) }
       if (updatedEps.isNotEmpty()) {
         localSource.episodes.upsertChunked(updatedEps)
       }
@@ -4145,11 +4163,42 @@ class ScrobSyncRepository @Inject constructor(
     bumpVersion()
 
     if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      val watchedIso = ratedAt.toInstant().toString()
       bgScope.launch {
-        runCatching {
-          remoteSource.scrob.postRatingStars("series", tmdbId, starsInt / 2f, seasonNumber = season.number)
+        syncMutex.withLock {
+          if (updateSeasonWatchDate) {
+            if (allSeasonEpsWatched || seasonEpsForSync.isEmpty()) {
+              runCatching { remoteSource.scrob.deleteSeasonWatched(tmdbId, season.number) }
+              runCatching {
+                remoteSource.scrob.postSeasonWatched(
+                  seriesTmdbId = tmdbId,
+                  seasonNumber = season.number,
+                  watchedAtIso = watchedIso,
+                )
+              }.onFailure { Timber.w(it, "Failed to update season watch date on Scrob") }
+            } else {
+              for (ep in seasonEpsForSync) {
+                runCatching {
+                  remoteSource.scrob.deleteEpisodeWatched(tmdbId, ep.seasonNumber, ep.episodeNumber)
+                }
+                runCatching {
+                  remoteSource.scrob.postHistory(
+                    tmdbId = tmdbId,
+                    mediaType = "episode",
+                    watchedAtIso = watchedIso,
+                    seriesTmdbId = tmdbId,
+                    seasonNumber = ep.seasonNumber,
+                    episodeNumber = ep.episodeNumber,
+                  )
+                }
+              }
+            }
+          }
+          runCatching {
+            remoteSource.scrob.postRatingStars("series", tmdbId, starsInt / 2f, seasonNumber = season.number)
+          }
+          runCatching { remoteSource.scrob.setHearted(tmdbId, "series", hearted) }
         }
-        runCatching { remoteSource.scrob.setHearted(tmdbId, "series", hearted) }
       }
     }
   }

@@ -91,12 +91,8 @@ class MyMoviesRepository @Inject constructor(
     scrobSyncRepository.clearMovieRatePromptById(id.id)
     localSource.myMovies.deleteById(id.id)
     scrobSyncRepository.onLocalWatchChanged()
-    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
-      withContext(Dispatchers.IO) {
-        runCatching {
-          remoteSource.scrob.deleteHistoryItem(tmdbId = tmdbId, mediaType = "movie")
-        }.onFailure { Timber.w(it, "Failed to push unwatched movie to Scrob") }
-      }
+    if (tmdbId > 0L) {
+      scrobSyncRepository.deleteMovieHistoryInBackground(tmdbId)
     }
   }
 

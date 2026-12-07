@@ -29,7 +29,7 @@ class MovieDetailsRepository @Inject constructor(
       val base = mappers.movie.fromDatabase(local)
       if (remoteSource.scrobConfig.isScrobConfigured &&
         local.idTmdb > 0L &&
-        (force || local.overview.isBlank() || local.genres.isBlank() || local.idImdb.isBlank() || local.rating <= 0f)
+        (force || local.overview.isBlank() || local.genres.isBlank() || local.idImdb.isBlank() || local.rating <= 0f || local.runtime <= 0)
       ) {
         val sm = runCatching { remoteSource.scrob.fetchMovieDetail(local.idTmdb) }.getOrNull()
         if (sm != null) {

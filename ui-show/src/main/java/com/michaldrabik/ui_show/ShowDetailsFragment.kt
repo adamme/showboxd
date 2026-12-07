@@ -317,21 +317,18 @@ class ShowDetailsFragment : BaseFragment<ShowDetailsViewModel>(R.layout.fragment
       .mapNotNull { Genre.fromSlug(it) }
       .joinToString(", ") { getString(it.displayName) }
 
-    var extraInfoText = getString(
-      R.string.textShowExtraInfo,
-      show.network,
-      year,
-      country.uppercase(),
-      "⏲ ${show.runtime}",
-      getString(R.string.textMinutesShort),
-      genres,
-    )
-
-    if (genres.isEmpty()) {
-      extraInfoText = extraInfoText.trim().removeSuffix("|")
+    val networkYearCountry = listOf(show.network, year, country.uppercase())
+      .filter { it.isNotBlank() }
+      .joinToString(" ")
+    val runtimePart = if (show.runtime > 0) {
+      "⏲ ~${show.runtime} ${getString(R.string.textMinutesShort)}"
+    } else {
+      ""
     }
 
-    binding.showDetailsExtraInfo.text = extraInfoText
+    binding.showDetailsExtraInfo.text = listOf(networkYearCountry, runtimePart, genres)
+      .filter { it.isNotBlank() }
+      .joinToString(" | ")
   }
 
   private fun renderRating(

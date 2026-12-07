@@ -31,7 +31,7 @@ class ShowDetailsRepository @Inject constructor(
       val base = mappers.show.fromDatabase(localShow)
       if (remoteSource.scrobConfig.isScrobConfigured &&
         localShow.idTmdb > 0L &&
-        (force || localShow.overview.isBlank() || localShow.genres.isBlank() || localShow.idImdb.isBlank() || localShow.rating <= 0f)
+        (force || localShow.overview.isBlank() || localShow.genres.isBlank() || localShow.idImdb.isBlank() || localShow.rating <= 0f || localShow.runtime <= 0)
       ) {
         val detail = runCatching { remoteSource.scrob.fetchShowDetail(localShow.idTmdb) }.getOrNull()
         if (detail != null) {

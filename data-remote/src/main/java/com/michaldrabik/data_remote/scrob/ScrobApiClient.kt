@@ -470,7 +470,17 @@ class ScrobApiClient @Inject constructor(
   suspend fun fetchShowDetail(tmdbId: Long): ScrobShowDetail? {
     if (!config.isScrobConfigured || tmdbId <= 0) return null
     val obj = getJson("/shows/$tmdbId") as? JSONObject ?: return null
-    val media = parseMediaItem(obj, defaultType = "series")
+    val parsedMedia = parseMediaItem(obj, defaultType = "series")
+    val avgEpisodeRuntime = if (parsedMedia.runtime > 0) {
+      parsedMedia.runtime
+    } else {
+      computeAverageEpisodeRuntime(obj)
+    }
+    val media = if (avgEpisodeRuntime > 0 && parsedMedia.runtime <= 0) {
+      parsedMedia.copy(runtime = avgEpisodeRuntime)
+    } else {
+      parsedMedia
+    }
     val seasonsMeta = obj.optJSONArray("seasons_meta") ?: JSONArray()
     val statesObj = obj.optJSONObject("season_states") ?: JSONObject()
     val seasons = buildList {
@@ -521,6 +531,51 @@ class ScrobApiClient @Inject constructor(
       status = obj.optCleanString("status"),
       network = networks,
     )
+  }
+
+  private fun computeAverageEpisodeRuntime(obj: JSONObject): Int {
+    val regularRuntimes = mutableListOf<Int>()
+    val allRuntimes = mutableListOf<Int>()
+
+    fun collectFromEpisodes(episodesArr: JSONArray?, seasonNum: Int) {
+      if (episodesArr == null) return
+      for (i in 0 until episodesArr.length()) {
+        val ep = episodesArr.optJSONObject(i) ?: continue
+        val rt = ep.optInt("runtime", 0)
+        if (rt > 0) {
+          allRuntimes.add(rt)
+          val epSeason = ep.optInt("season_number", seasonNum)
+          if (epSeason > 0) {
+            regularRuntimes.add(rt)
+          }
+        }
+      }
+    }
+
+    when (val seasonsNode = obj.opt("seasons")) {
+      is JSONObject -> {
+        val keys = seasonsNode.keys()
+        while (keys.hasNext()) {
+          val k = keys.next()
+          val seasonNum = k.toIntOrNull() ?: 1
+          when (val entry = seasonsNode.opt(k)) {
+            is JSONArray -> collectFromEpisodes(entry, seasonNum)
+            is JSONObject -> collectFromEpisodes(entry.optJSONArray("episodes"), entry.optInt("season_number", seasonNum))
+          }
+        }
+      }
+      is JSONArray -> {
+        for (i in 0 until seasonsNode.length()) {
+          val se = seasonsNode.optJSONObject(i) ?: continue
+          val seasonNum = se.optInt("season_number", 1)
+          collectFromEpisodes(se.optJSONArray("episodes"), seasonNum)
+        }
+      }
+    }
+
+    val chosen = regularRuntimes.ifEmpty { allRuntimes }
+    if (chosen.isEmpty()) return 0
+    return kotlin.math.round(chosen.average()).toInt()
   }
 
   suspend fun fetchSeasonEpisodes(showTmdbId: Long, seasonNumber: Int): List<ScrobEpisodeItem> {

@@ -279,20 +279,18 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
       .mapNotNull { Genre.fromSlug(it) }
       .joinToString(", ") { getString(it.displayName) }
 
-    var extraInfoText = getString(
-      R.string.textMovieExtraInfo,
-      releaseDate,
-      country.uppercase(ROOT),
-      "⏲ ${movie.runtime}",
-      getString(R.string.textMinutesShort),
-      genres,
-    )
-
-    if (genres.isEmpty()) {
-      extraInfoText = extraInfoText.trim().removeSuffix("|")
+    val dateAndCountry = listOf(releaseDate, country.uppercase(ROOT))
+      .filter { it.isNotBlank() }
+      .joinToString(" ")
+    val runtimePart = if (movie.runtime > 0) {
+      "⏲ ${movie.runtime} ${getString(R.string.textMinutesShort)}"
+    } else {
+      ""
     }
 
-    binding.movieDetailsExtraInfo.text = extraInfoText
+    binding.movieDetailsExtraInfo.text = listOf(dateAndCountry, runtimePart, genres)
+      .filter { it.isNotBlank() }
+      .joinToString(" | ")
   }
 
   private fun renderRating(

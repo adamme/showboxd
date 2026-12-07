@@ -96,6 +96,27 @@ class ShowImagesProvider @Inject constructor(
         }
       }
 
+      // Prefer self-hosted Scrob first to avoid external TMDB API rate limits
+      if (tmdbId.id > 0L && remoteSource.scrobConfig.isScrobConfigured && type in arrayOf(POSTER, FANART, FANART_WIDE)) {
+        val detail = runCatching { remoteSource.scrob.fetchShowDetail(tmdbId.id) }.getOrNull()?.media
+        val scrobUrl = when (type) {
+          POSTER -> detail?.posterPath.orEmpty()
+          FANART, FANART_WIDE -> detail?.backdropPath.orEmpty().ifBlank { detail?.posterPath.orEmpty() }
+          else -> ""
+        }
+        if (scrobUrl.isNotBlank()) {
+          val scrobImage = Image.createAvailable(show.ids, type, SHOW, scrobUrl, CUSTOM)
+          localSource.showImages.insertShowImage(mappers.image.toDatabaseShow(scrobImage))
+          val extraType = if (type == POSTER) FANART else POSTER
+          val extraUrl = if (extraType == FANART) detail?.backdropPath.orEmpty() else detail?.posterPath.orEmpty()
+          if (extraUrl.isNotBlank()) {
+            val extraImage = Image.createAvailable(show.ids, extraType, SHOW, extraUrl, CUSTOM)
+            localSource.showImages.insertShowImage(mappers.image.toDatabaseShow(extraImage))
+          }
+          return@withContext scrobImage
+        }
+      }
+
       var source = TMDB
       val images = if (remoteSource.scrobConfig.hasTmdbKey && tmdbId.id > 0L) {
         runCatching { remoteSource.tmdb.fetchShowImages(tmdbId.id) }.getOrNull() ?: TmdbImages.EMPTY
@@ -150,19 +171,6 @@ class ShowImagesProvider @Inject constructor(
       val remoteImage = findBestImage(typeImages, type)
       val image = when {
         remoteImage != null -> Image.createAvailable(show.ids, type, SHOW, remoteImage.file_path, source)
-        tmdbId.id > 0L && remoteSource.scrobConfig.isScrobConfigured -> {
-          val detail = runCatching { remoteSource.scrob.fetchShowDetail(tmdbId.id) }.getOrNull()?.media
-          val scrobUrl = when (type) {
-            POSTER -> detail?.posterPath.orEmpty()
-            FANART, FANART_WIDE -> detail?.backdropPath.orEmpty().ifBlank { detail?.posterPath.orEmpty() }
-            else -> ""
-          }
-          if (scrobUrl.isNotBlank()) {
-            Image.createAvailable(show.ids, type, SHOW, scrobUrl, CUSTOM)
-          } else {
-            Image.createUnavailable(type)
-          }
-        }
         else -> Image.createUnavailable(type)
       }
 

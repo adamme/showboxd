@@ -132,12 +132,12 @@ class PeopleRepositoryTest : BaseMockTest() {
     }
 
   @Test
-  fun `Should fall back to Scrob for shows when TMDB key is missing`() =
+  fun `Should prefer Scrob over TMDB for shows even when TMDB key is configured`() =
     runBlocking {
       val actor = tmdbActor(id = 100L, name = "Bryan Cranston", profilePath = "/abc.jpg")
       coEvery { peopleShowsMoviesDao.getTimestampForShow(any()) } returns 0L
       coEvery { peopleDao.getAllForShow(any()) } returns emptyList()
-      coEvery { scrobConfig.hasTmdbKey } returns false
+      coEvery { scrobConfig.hasTmdbKey } returns true
       coEvery { scrobConfig.isScrobConfigured } returns true
       coEvery { scrobApi.fetchShowPeople(12) } returns mapOf(TmdbPerson.Type.CAST to listOf(actor))
 
@@ -187,12 +187,12 @@ class PeopleRepositoryTest : BaseMockTest() {
     }
 
   @Test
-  fun `Should fall back to Scrob for movies when TMDB key is missing`() =
+  fun `Should prefer Scrob over TMDB for movies even when TMDB key is configured`() =
     runBlocking {
       val actor = tmdbActor(id = 200L, name = "Leonardo DiCaprio", profilePath = "/xyz.jpg")
       coEvery { peopleShowsMoviesDao.getTimestampForMovie(any()) } returns 0L
       coEvery { peopleDao.getAllForMovie(any()) } returns emptyList()
-      coEvery { scrobConfig.hasTmdbKey } returns false
+      coEvery { scrobConfig.hasTmdbKey } returns true
       coEvery { scrobConfig.isScrobConfigured } returns true
       coEvery { scrobApi.fetchMoviePeople(12) } returns mapOf(TmdbPerson.Type.CAST to listOf(actor))
 

@@ -211,12 +211,9 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
         }
         episodeDetailsRateProgress.gone()
         episodeDetailsRateButton.gone()
+        episodeDetailsCommentsButton.gone()
+        episodeDetailsCommentsProgress.gone()
         spoilers?.let { renderRating(it) }
-        isCommentsLoading.let {
-          episodeDetailsCommentsProgress.visibleIf(it)
-          episodeDetailsCommentsButton.visibleIf(!it, gone = false)
-          episodeDetailsCommentsButton.isEnabled = !it
-        }
         renderTitle(translation, spoilers)
         renderDescription(translation, spoilers)
         renderWatchedAt(lastWatchedAt, dateFormat)

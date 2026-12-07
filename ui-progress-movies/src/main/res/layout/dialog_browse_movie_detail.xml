@@ -339,7 +339,7 @@
         />
 
       <com.google.android.material.button.MaterialButton
-        android:id="@+id/detailOpenFullBtn"
+        android:id="@+id/detailFixMatchBtn"
         style="@style/Widget.MaterialComponents.Button.OutlinedButton"
         android:layout_width="0dp"
         android:layout_height="40dp"
@@ -347,7 +347,7 @@
         android:layout_weight="1"
         android:insetTop="0dp"
         android:insetBottom="0dp"
-        android:text="Full Movie Page"
+        android:text="Fix Match"
         android:textAllCaps="false"
         android:textColor="?android:attr/textColorPrimary"
         android:textSize="12sp"
@@ -358,19 +358,20 @@
     </LinearLayout>
 
     <com.google.android.material.button.MaterialButton
-      android:id="@+id/detailFixMatchBtn"
-      style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+      android:id="@+id/detailOpenFullBtn"
+      style="@style/Widget.MaterialComponents.Button"
       android:layout_width="match_parent"
-      android:layout_height="40dp"
+      android:layout_height="44dp"
       android:layout_marginTop="8dp"
       android:insetTop="0dp"
       android:insetBottom="0dp"
-      android:text="Fix Match"
+      android:text="Full Movie Page"
       android:textAllCaps="false"
-      android:textColor="?android:attr/textColorPrimary"
-      android:textSize="12sp"
-      app:strokeColor="?attr/colorChipButtonStroke"
-      app:strokeWidth="1dp"
+      android:textColor="#FFFFFF"
+      android:textSize="14sp"
+      android:textStyle="bold"
+      app:backgroundTint="?attr/colorAccent"
+      app:cornerRadius="8dp"
       />
 
   </LinearLayout>

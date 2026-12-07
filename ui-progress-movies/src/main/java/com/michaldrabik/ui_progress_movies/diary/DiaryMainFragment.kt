@@ -140,7 +140,7 @@ class DiaryMainFragment :
       workManager.get().getWorkInfosByTagLiveData(ScrobSyncWorker.TAG_MANUAL).observe(viewLifecycleOwner) { works ->
         if (view == null || !isAdded) return@observe
         val running = works.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
-        binding.diarySyncProgress.visibleIf(running)
+        binding.diarySyncProgress.visibleIf(running && !binding.diarySwipeRefresh.isRefreshing)
         if (!running) {
           binding.diarySwipeRefresh.isRefreshing = false
         }

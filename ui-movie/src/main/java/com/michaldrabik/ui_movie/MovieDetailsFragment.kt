@@ -317,31 +317,28 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
   }
 
   private fun renderWatchPriority(priority: com.michaldrabik.data_remote.scrob.model.MoviePriority) {
-    val actions = binding.movieDetailsActions
-    isSyncingPriorityChips = true
-    when (priority) {
-      com.michaldrabik.data_remote.scrob.model.MoviePriority.HIGH -> {
-        if (!actions.chipDetailsPrioHigh.isChecked) actions.chipDetailsPrioHigh.isChecked = true
-      }
-      com.michaldrabik.data_remote.scrob.model.MoviePriority.MEDIUM -> {
-        if (!actions.chipDetailsPrioMedium.isChecked) actions.chipDetailsPrioMedium.isChecked = true
-      }
-      com.michaldrabik.data_remote.scrob.model.MoviePriority.LOW -> {
-        if (!actions.chipDetailsPrioLow.isChecked) actions.chipDetailsPrioLow.isChecked = true
-      }
-      else -> actions.detailsPriorityChips.clearCheck()
-    }
-    isSyncingPriorityChips = false
+    val prioHigh = com.michaldrabik.data_remote.scrob.model.MoviePriority.HIGH
+    val prioMedium = com.michaldrabik.data_remote.scrob.model.MoviePriority.MEDIUM
+    val prioLow = com.michaldrabik.data_remote.scrob.model.MoviePriority.LOW
+    val prioNone = com.michaldrabik.data_remote.scrob.model.MoviePriority.UNPRIORITIZED
 
-    actions.detailsPriorityChips.setOnCheckedStateChangeListener { _, checkedIds ->
-      if (isSyncingPriorityChips) return@setOnCheckedStateChangeListener
-      val chosen = when (checkedIds.firstOrNull()) {
-        R.id.chipDetailsPrioHigh -> com.michaldrabik.data_remote.scrob.model.MoviePriority.HIGH
-        R.id.chipDetailsPrioMedium -> com.michaldrabik.data_remote.scrob.model.MoviePriority.MEDIUM
-        R.id.chipDetailsPrioLow -> com.michaldrabik.data_remote.scrob.model.MoviePriority.LOW
-        else -> com.michaldrabik.data_remote.scrob.model.MoviePriority.UNPRIORITIZED
+    with(binding.movieDetailsActions) {
+      chipDetailsPrioHigh.isChecked = priority == prioHigh
+      chipDetailsPrioMedium.isChecked = priority == prioMedium
+      chipDetailsPrioLow.isChecked = priority == prioLow
+
+      chipDetailsPrioHigh.setOnClickListener {
+        val next = if (priority == prioHigh) prioNone else prioHigh
+        viewModel.setWatchPriority(next)
       }
-      viewModel.setWatchPriority(chosen)
+      chipDetailsPrioMedium.setOnClickListener {
+        val next = if (priority == prioMedium) prioNone else prioMedium
+        viewModel.setWatchPriority(next)
+      }
+      chipDetailsPrioLow.setOnClickListener {
+        val next = if (priority == prioLow) prioNone else prioLow
+        viewModel.setWatchPriority(next)
+      }
     }
   }
 

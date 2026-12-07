@@ -10,13 +10,13 @@
   android:clipToPadding="false"
   >
 
-  <LinearLayout
-    android:id="@+id/watchlistMainColumn"
+  <com.google.android.material.appbar.AppBarLayout
+    android:id="@+id/watchlistAppBar"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:clipChildren="false"
-    android:clipToPadding="false"
-    android:orientation="vertical"
+    android:layout_height="wrap_content"
+    android:background="@android:color/transparent"
+    app:elevation="0dp"
+    app:liftOnScroll="false"
     >
 
     <LinearLayout
@@ -28,6 +28,7 @@
       android:paddingHorizontal="@dimen/screenMarginHorizontal"
       android:paddingTop="4dp"
       android:paddingBottom="2dp"
+      app:layout_scrollFlags="scroll"
       >
 
       <com.google.android.material.chip.ChipGroup
@@ -77,22 +78,22 @@
 
     </LinearLayout>
 
-    <androidx.recyclerview.widget.RecyclerView
-      android:id="@+id/watchlistRecycler"
-      android:layout_width="match_parent"
-      android:layout_height="0dp"
-      android:layout_weight="1"
-      android:background="@android:color/transparent"
-      android:clipChildren="false"
-      android:clipToPadding="false"
-      android:overScrollMode="never"
-      android:paddingStart="@dimen/screenMarginHorizontal"
-      android:paddingTop="@dimen/spaceSmall"
-      android:paddingEnd="@dimen/screenMarginHorizontal"
-      android:paddingBottom="@dimen/myShowsBottomPadding"
-      />
+  </com.google.android.material.appbar.AppBarLayout>
 
-  </LinearLayout>
+  <androidx.recyclerview.widget.RecyclerView
+    android:id="@+id/watchlistRecycler"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:overScrollMode="never"
+    android:paddingStart="@dimen/screenMarginHorizontal"
+    android:paddingTop="@dimen/spaceSmall"
+    android:paddingEnd="@dimen/screenMarginHorizontal"
+    android:paddingBottom="@dimen/myShowsBottomPadding"
+    app:layout_behavior="@string/appbar_scrolling_view_behavior"
+    />
 
   <com.google.android.material.card.MaterialCardView
     android:id="@+id/watchlistUnprioBanner"

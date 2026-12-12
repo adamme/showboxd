@@ -80,12 +80,6 @@ class DiaryYearFastScroller @JvmOverloads constructor(
     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     textAlign = Paint.Align.CENTER
   }
-  private val neighborTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = context.colorFromAttr(android.R.attr.textColorSecondary)
-    textSize = 11f * sp
-    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    textAlign = Paint.Align.CENTER
-  }
 
   private val tempRect = RectF()
 
@@ -344,21 +338,6 @@ class DiaryYearFastScroller @JvmOverloads constructor(
       val yearText = anchors[activeYearIndex].year.toString()
       val textBaseline = (bubbleTop + bubbleBottom) / 2f - (bubbleTextPaint.descent() + bubbleTextPaint.ascent()) / 2f
       canvas.drawText(yearText, bubbleCenterX, textBaseline, bubbleTextPaint)
-
-      // Neighbor year hints (above and below the bubble) to make slow year-by-year stepping effortless
-      neighborTextPaint.alpha = (165 * activeExpandProgress).roundToInt().coerceIn(0, 255)
-      anchors.getOrNull(activeYearIndex - 1)?.let { prev ->
-        val prevY = bubbleTop - 8f * dp
-        if (prevY > 14f * dp) {
-          canvas.drawText(prev.year.toString(), bubbleCenterX, prevY, neighborTextPaint)
-        }
-      }
-      anchors.getOrNull(activeYearIndex + 1)?.let { next ->
-        val nextY = bubbleBottom + 16f * dp
-        if (nextY < height - 6f * dp) {
-          canvas.drawText(next.year.toString(), bubbleCenterX, nextY, neighborTextPaint)
-        }
-      }
     }
   }
 }

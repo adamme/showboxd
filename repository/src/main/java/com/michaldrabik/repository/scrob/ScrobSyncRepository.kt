@@ -1940,7 +1940,8 @@ class ScrobSyncRepository @Inject constructor(
           it.seasonNumber == ss.seasonNumber && it.episodeNumber == scEp.episodeNumber
         }
         val epId = localEp?.idTrakt ?: deterministicEpisodeId(show.ids.tmdb.id, ss.seasonNumber, scEp.episodeNumber)
-        val epAired = parseIsoDateToUtcNoon(scEp.airDate) ?: dbSeason.seasonFirstAired
+        val epAired = mergeEpisodeAirDate(parseIsoDateToUtcNoon(scEp.airDate), localEp?.firstAired)
+          ?: dbSeason.seasonFirstAired
         val watched = scEp.watched
         val watchedAt = if (watched) {
           localEp?.lastWatchedAt ?: if (ss.seasonNumber == latestWatchedSeasonNum) {
@@ -2227,7 +2228,7 @@ class ScrobSyncRepository @Inject constructor(
             } else {
               dbSeason.seasonFirstAired
             }
-            val epAired = parsedAir ?: localEp?.firstAired ?: fallbackAir
+            val epAired = mergeEpisodeAirDate(parsedAir, localEp?.firstAired) ?: fallbackAir
             val watchedOffsetSec = ((ss.seasonNumber * 1000L) + scEp.episodeNumber - 100_000L)
             val histZdt = episodeHistoryByKey[Triple(show.ids.tmdb.id, ss.seasonNumber, scEp.episodeNumber)]
             val watchedAt = if (isWatched) {
@@ -4620,6 +4621,26 @@ class ScrobSyncRepository @Inject constructor(
       .recoverCatching { LocalDateTime.parse(clean).atZone(ZoneOffset.UTC) }
       .recoverCatching { LocalDate.parse(clean.take(10)).atTime(12, 0).atZone(ZoneOffset.UTC) }
       .getOrNull()
+  }
+
+  private fun mergeEpisodeAirDate(
+    parsedFromScrob: ZonedDateTime?,
+    existing: ZonedDateTime?,
+  ): ZonedDateTime? {
+    if (parsedFromScrob == null) return existing
+    if (existing != null) {
+      val parsedUtc = parsedFromScrob.withZoneSameInstant(ZoneOffset.UTC)
+      val existingUtc = existing.withZoneSameInstant(ZoneOffset.UTC)
+      val parsedIsSyntheticNoon = parsedUtc.hour == 12 && parsedUtc.minute == 0 && parsedUtc.second == 0
+      val existingHasExactTime = !(existingUtc.hour == 12 && existingUtc.minute == 0 && existingUtc.second == 0)
+      if (parsedIsSyntheticNoon && existingHasExactTime) {
+        val hoursDiff = abs(java.time.Duration.between(parsedUtc, existingUtc).toHours())
+        if (hoursDiff <= 24L) {
+          return existing
+        }
+      }
+    }
+    return parsedFromScrob
   }
 
   private fun parseIsoDateToUtcNoon(rawDate: String?): ZonedDateTime? {

@@ -9,6 +9,7 @@ import com.michaldrabik.common.extensions.toZonedDateTime
 import com.michaldrabik.data_local.LocalDataSource
 import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
+import com.michaldrabik.data_remote.tvmaze.TvMazeAirTimeClient
 import com.michaldrabik.repository.OnHoldItemsRepository
 import com.michaldrabik.repository.TranslationsRepository
 import com.michaldrabik.repository.mappers.Mappers
@@ -40,6 +41,7 @@ class AnnouncementManager @Inject constructor(
   private val movieAnnouncementScheduler: MovieAnnouncementScheduler,
   private val scrobConfig: ScrobConfigProvider,
   private val metadataEnricher: MovieMetadataEnricher,
+  private val tvMazeAirTimeClient: TvMazeAirTimeClient,
 ) {
 
   companion object {
@@ -85,6 +87,8 @@ class AnnouncementManager @Inject constructor(
     val delay = settings.episodesNotificationsDelay
     val onHoldIds = onHoldItemsRepository.getAll().map { it.id }
 
+    val lookbackMs = 24L * 3600L * 1000L
+
     myShows
       .forEach { show ->
         Timber.d("Processing ${show.title} (${show.idTrakt})")
@@ -95,33 +99,41 @@ class AnnouncementManager @Inject constructor(
         }
 
         val fromTime = if (delay.isBefore()) nowMillis else nowMillis - delay.delayMs
-        val episode = localSource.episodes.getFirstUnwatched(show.idTrakt, fromTime, limit.toMillis())
-        episode?.firstAired?.let { airDate ->
-          when {
-            delay.isBefore() -> {
-              if (airDate.toMillis() + delay.delayMs >= nowMillis) {
-                showAnnouncementScheduler.scheduleAnnouncement(
-                  showDb = show,
-                  episodeNumber = episode.episodeNumber,
-                  episodeSeasonNumber = episode.seasonNumber,
-                  episodeDate = episode.firstAired!!,
-                  delay = delay,
-                  language = language,
-                )
-              } else {
-                Timber.d("Time with delay included has already passed.")
+        val episode = localSource.episodes.getFirstUnwatched(show.idTrakt, fromTime - lookbackMs, limit.toMillis())
+        episode?.firstAired?.let { storedAirDate ->
+          val resolvedAirDate = runCatching {
+            tvMazeAirTimeClient.resolveEpisodeAirTime(
+              tvdbId = show.idTvdb,
+              imdbId = show.idImdb,
+              title = show.title,
+              seasonNumber = episode.seasonNumber,
+              episodeNumber = episode.episodeNumber,
+            )
+          }.getOrNull()
+
+          val airDate = if (resolvedAirDate != null) {
+            if (resolvedAirDate.toMillis() != storedAirDate.toMillis()) {
+              runCatching {
+                localSource.episodes.upsert(listOf(episode.copy(firstAired = resolvedAirDate)))
               }
             }
-            else -> {
-              showAnnouncementScheduler.scheduleAnnouncement(
-                showDb = show,
-                episodeNumber = episode.episodeNumber,
-                episodeSeasonNumber = episode.seasonNumber,
-                episodeDate = episode.firstAired!!,
-                delay = delay,
-                language = language,
-              )
-            }
+            resolvedAirDate
+          } else {
+            storedAirDate
+          }
+
+          val triggerAtMs = airDate.toMillis() + delay.delayMs
+          if (triggerAtMs >= nowMillis && airDate.toMillis() <= limit.toMillis()) {
+            showAnnouncementScheduler.scheduleAnnouncement(
+              showDb = show,
+              episodeNumber = episode.episodeNumber,
+              episodeSeasonNumber = episode.seasonNumber,
+              episodeDate = airDate,
+              delay = delay,
+              language = language,
+            )
+          } else {
+            Timber.d("Episode air time with delay has already passed or is outside horizon.")
           }
         }
       }
@@ -130,26 +142,25 @@ class AnnouncementManager @Inject constructor(
       Timber.d("Processing Watchlist ${show.title} (${show.idTrakt})")
 
       val fromTime = if (delay.isBefore()) nowMillis else nowMillis - delay.delayMs
-      val airDate = show.firstAired.toZonedDateTime() ?: ZonedDateTime.now().minusYears(1)
+      val storedAirDate = show.firstAired.toZonedDateTime() ?: ZonedDateTime.now().minusYears(1)
 
-      if (airDate.toMillis() <= fromTime) {
+      if (storedAirDate.toMillis() <= fromTime - lookbackMs || storedAirDate.toMillis() > limit.toMillis()) {
         continue
       }
 
-      if (delay.isBefore()) {
-        if (airDate.toMillis() + delay.delayMs >= nowMillis) {
-          showAnnouncementScheduler.scheduleAnnouncement(
-            showDb = show,
-            episodeNumber = 1,
-            episodeSeasonNumber = 1,
-            episodeDate = airDate,
-            delay = delay,
-            language = language,
-          )
-        } else {
-          Timber.d("Time with delay included has already passed.")
-        }
-      } else {
+      val resolvedPremiere = runCatching {
+        tvMazeAirTimeClient.resolveEpisodeAirTime(
+          tvdbId = show.idTvdb,
+          imdbId = show.idImdb,
+          title = show.title,
+          seasonNumber = 1,
+          episodeNumber = 1,
+        )
+      }.getOrNull()
+
+      val airDate = resolvedPremiere ?: storedAirDate
+      val triggerAtMs = airDate.toMillis() + delay.delayMs
+      if (triggerAtMs >= nowMillis) {
         showAnnouncementScheduler.scheduleAnnouncement(
           showDb = show,
           episodeNumber = 1,
@@ -158,6 +169,8 @@ class AnnouncementManager @Inject constructor(
           delay = delay,
           language = language,
         )
+      } else {
+        Timber.d("Watchlist show premiere time with delay has already passed.")
       }
     }
   }

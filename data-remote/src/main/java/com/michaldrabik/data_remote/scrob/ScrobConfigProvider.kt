@@ -45,6 +45,8 @@ class ScrobConfigProvider private constructor(
     private const val KEY_OMDB_API_KEY = "SHOWBOXD_OMDB_API_KEY"
     private const val KEY_TMDB_API_KEY = "SHOWBOXD_TMDB_API_KEY"
     private const val KEY_TRAKT_CLIENT_ID = "SHOWBOXD_TRAKT_CLIENT_ID"
+    private const val KEY_PLEX_SERVER_URL = "SHOWBOXD_PLEX_SERVER_URL"
+    private const val KEY_PLEX_TOKEN = "SHOWBOXD_PLEX_TOKEN"
     private const val KEY_SCROB_SYNC_SCHEDULE = "SHOWBOXD_SCROB_SYNC_SCHEDULE"
     private const val KEY_SCROB_LAST_SYNC = "SHOWBOXD_SCROB_LAST_SYNC"
     private const val KEY_PINNED_TOP5 = "SHOWBOXD_PINNED_TOP5_JSON"
@@ -167,6 +169,21 @@ class ScrobConfigProvider private constructor(
     set(value) {
       prefs.edit().putString(KEY_TRAKT_CLIENT_ID, value.trim()).apply()
     }
+
+  var plexServerUrl: String
+    get() = normalizeOrigin(prefs.getString(KEY_PLEX_SERVER_URL, null) ?: "")
+    set(value) {
+      prefs.edit().putString(KEY_PLEX_SERVER_URL, normalizeOrigin(value)).apply()
+    }
+
+  var plexToken: String
+    get() = prefs.getString(KEY_PLEX_TOKEN, null)?.trim() ?: ""
+    set(value) {
+      prefs.edit().putString(KEY_PLEX_TOKEN, value.trim()).apply()
+    }
+
+  val isPlexConfigured: Boolean
+    get() = plexServerUrl.isNotBlank() && plexToken.isNotBlank()
 
   var scrobSyncScheduleName: String
     get() = prefs.getString(KEY_SCROB_SYNC_SCHEDULE, "HOURS_1") ?: "HOURS_1"

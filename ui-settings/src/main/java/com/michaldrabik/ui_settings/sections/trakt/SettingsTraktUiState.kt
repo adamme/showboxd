@@ -20,4 +20,6 @@ data class SettingsTraktUiState(
   val omdbApiKey: String = "",
   val tmdbApiKey: String = "",
   val traktClientId: String = "",
+  val plexServerUrl: String = "",
+  val plexToken: String = "",
 )

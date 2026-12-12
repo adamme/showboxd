@@ -7,6 +7,9 @@ import com.michaldrabik.data_local.utilities.TransactionsProvider
 import com.michaldrabik.data_remote.RemoteDataSource
 import com.michaldrabik.repository.mappers.Mappers
 import com.michaldrabik.ui_model.IdTrakt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -46,11 +49,24 @@ class HiddenShowsRepository @Inject constructor(
         watchlistShows.deleteById(id.id)
       }
     }
-    if (withRemoteSync && remoteSource.scrobConfig.isScrobConfigured) {
-      val tmdbId = localSource.shows.getById(id.id)?.idTmdb ?: -1L
-      if (tmdbId > 0L) {
-        runCatching { remoteSource.scrob.dropShow(tmdbId) }
-          .onFailure { Timber.w(it, "Failed to sync Drop Show to Scrob") }
+    if (withRemoteSync) {
+      val showDb = localSource.shows.getById(id.id)
+      val tmdbId = showDb?.idTmdb ?: -1L
+      withContext(NonCancellable + Dispatchers.IO) {
+        if (remoteSource.scrobConfig.isScrobConfigured && tmdbId > 0L) {
+          runCatching { remoteSource.scrob.dropShow(tmdbId) }
+            .onFailure { Timber.w(it, "Failed to sync Drop Show to Scrob") }
+        }
+        if (remoteSource.scrobConfig.isPlexConfigured && showDb != null) {
+          runCatching {
+            remoteSource.plex.removeShowFromContinueWatching(
+              tmdbId = showDb.idTmdb,
+              tvdbId = showDb.idTvdb,
+              imdbId = showDb.idImdb,
+              title = showDb.title,
+            )
+          }.onFailure { Timber.w(it, "Failed to remove dropped show from Plex Continue Watching") }
+        }
       }
     }
   }

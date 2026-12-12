@@ -146,6 +146,7 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
     binding.diaryRecycler.setItemViewCacheSize(24)
     binding.diaryRecycler.itemAnimator = null
     binding.diaryRecycler.isNestedScrollingEnabled = false
+    binding.diaryYearFastScroller.attachToRecyclerView(binding.diaryRecycler)
 
     binding.diaryFilterChips.setOnCheckedStateChangeListener { _, checkedIds ->
       val next = when (checkedIds.firstOrNull()) {
@@ -453,6 +454,7 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
         binding.diarySummaryText.text =
           "${allEntries.size} entries · ${cached.moviesCount} films · ${cached.seasonsCount} TV seasons"
         adapter.submitList(cached.groupedRows)
+        binding.diaryYearFastScroller.setYearAnchors(buildYearAnchors(cached.groupedRows))
         binding.diaryEmptyView.visibility = View.GONE
         return
       }
@@ -495,6 +497,7 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
 
     val groupedRows = buildMonthGroupedRows(filtered)
     adapter.submitList(groupedRows)
+    binding.diaryYearFastScroller.setYearAnchors(buildYearAnchors(groupedRows))
     val isEmpty = filtered.isEmpty() && binding.diaryProgress.visibility != View.VISIBLE
     binding.diaryEmptyView.visibility = if (isEmpty) View.VISIBLE else View.GONE
     if (isEmpty && allEntries.isNotEmpty()) {
@@ -509,6 +512,23 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
 
   private fun buildMonthGroupedRows(entries: List<DiaryEntry>): List<DiaryRow> =
     buildGroupedRowsStatic(entries)
+
+  private fun buildYearAnchors(rows: List<DiaryRow>): List<DiaryYearFastScroller.YearAnchor> {
+    if (rows.isEmpty()) return emptyList()
+    val out = ArrayList<DiaryYearFastScroller.YearAnchor>()
+    var lastYear = Int.MIN_VALUE
+    for (i in rows.indices) {
+      val year = when (val row = rows[i]) {
+        is DiaryRow.MonthHeader -> row.monthKey.substringBefore('-').toIntOrNull()
+        is DiaryRow.EntryItem -> row.entry.watchedAt.year
+      } ?: continue
+      if (year != lastYear) {
+        lastYear = year
+        out.add(DiaryYearFastScroller.YearAnchor(year = year, adapterPosition = i))
+      }
+    }
+    return out
+  }
 
   private sealed class DiaryRow {
     abstract val rowId: String

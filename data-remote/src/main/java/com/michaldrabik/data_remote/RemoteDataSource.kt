@@ -1,6 +1,7 @@
 package com.michaldrabik.data_remote
 
 import com.michaldrabik.data_remote.aws.AwsRemoteDataSource
+import com.michaldrabik.data_remote.plex.PlexApiClient
 import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.data_remote.scrob.ScrobApiClient
 import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
@@ -19,6 +20,7 @@ interface RemoteDataSource {
   val scrob: ScrobApiClient
   val scrobConfig: ScrobConfigProvider
   val enricher: MovieMetadataEnricher
+  val plex: PlexApiClient
 }
 
 @Singleton
@@ -29,4 +31,5 @@ internal class MainRemoteDataSource @Inject constructor(
   override val scrob: ScrobApiClient,
   override val scrobConfig: ScrobConfigProvider,
   override val enricher: MovieMetadataEnricher,
+  override val plex: PlexApiClient,
 ) : RemoteDataSource

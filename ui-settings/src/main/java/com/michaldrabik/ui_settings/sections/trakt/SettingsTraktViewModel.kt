@@ -194,11 +194,19 @@ class SettingsTraktViewModel @Inject constructor(
     }
   }
 
-  fun saveApiKeys(omdbKey: String, tmdbKey: String, traktClientId: String) {
+  fun saveApiKeys(
+    omdbKey: String,
+    tmdbKey: String,
+    traktClientId: String,
+    plexServerUrl: String,
+    plexToken: String,
+  ) {
     viewModelScope.launch {
       scrobConfig.omdbApiKey = omdbKey
       scrobConfig.tmdbApiKey = tmdbKey
       scrobConfig.traktClientId = traktClientId
+      scrobConfig.plexServerUrl = plexServerUrl
+      scrobConfig.plexToken = plexToken
       messageChannel.send(MessageEvent.Info(R.string.textSettingsApiKeysSaved))
       refreshSettings()
     }
@@ -308,6 +316,8 @@ class SettingsTraktViewModel @Inject constructor(
       omdbApiKey = scrobConfig.omdbApiKey,
       tmdbApiKey = scrobConfig.tmdbApiKey,
       traktClientId = scrobConfig.traktClientId,
+      plexServerUrl = scrobConfig.plexServerUrl,
+      plexToken = scrobConfig.plexToken,
     )
   }.stateIn(
     scope = viewModelScope,

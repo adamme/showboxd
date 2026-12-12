@@ -131,6 +131,7 @@ class SettingsTraktFragment :
           add("OMDb ${if (omdbApiKey.isNotBlank()) "✓" else "—"}")
           add("TMDB ${if (tmdbApiKey.isNotBlank()) "✓" else "—"}")
           add("Trakt ${if (traktClientId.isNotBlank()) "✓" else "—"}")
+          add("Plex ${if (plexServerUrl.isNotBlank() && plexToken.isNotBlank()) "✓" else "—"}")
         }.joinToString(" · ")
         settingsApiKeysSummary.text = keysSummary
 
@@ -359,9 +360,21 @@ class SettingsTraktFragment :
       hintText = "Trakt Client ID (optional)",
       initialValue = uiState.traktClientId,
     )
+    val plexUrlInput = styledDialogEditText(
+      ctx,
+      hintText = "Plex Server URL (e.g. https://plex.domain.com)",
+      initialValue = uiState.plexServerUrl,
+    )
+    val plexTokenInput = styledDialogEditText(
+      ctx,
+      hintText = "Plex Token (for Remove from Continue Watching)",
+      initialValue = uiState.plexToken,
+    )
     container.addView(omdbInput)
     container.addView(tmdbInput)
     container.addView(traktInput)
+    container.addView(plexUrlInput)
+    container.addView(plexTokenInput)
 
     MaterialAlertDialogBuilder(ctx, R.style.AlertDialog)
       .setBackground(ContextCompat.getDrawable(ctx, R.drawable.bg_dialog))
@@ -372,6 +385,8 @@ class SettingsTraktFragment :
           omdbInput.text.toString().trim(),
           tmdbInput.text.toString().trim(),
           traktInput.text.toString().trim(),
+          plexUrlInput.text.toString().trim(),
+          plexTokenInput.text.toString().trim(),
         )
       }
       .setNegativeButton(R.string.textCancel, null)

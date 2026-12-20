@@ -129,9 +129,12 @@ class SettingsGeneralViewModel @Inject constructor(
     }
   }
 
-  fun setProgressType(type: ProgressNextEpisodeType) {
+  fun setProgressType(
+    type: ProgressNextEpisodeType,
+    context: Context,
+  ) {
     viewModelScope.launch {
-      mainCase.setProgressType(type)
+      mainCase.setProgressType(type, context)
       refreshSettings()
     }
   }

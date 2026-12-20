@@ -119,8 +119,13 @@ class SettingsGeneralMainCase @Inject constructor(
 
   fun getProgressType() = settingsRepository.progressNextEpisodeType
 
-  fun setProgressType(type: ProgressNextEpisodeType) {
+  suspend fun setProgressType(
+    type: ProgressNextEpisodeType,
+    context: Context,
+  ) {
     settingsRepository.progressNextEpisodeType = type
+    eventsManager.sendEvent(ReloadData)
+    (context.applicationContext as WidgetsProvider).requestShowsWidgetsUpdate()
   }
 
   fun getDateSelectionType() = settingsRepository.progressDateSelectionType

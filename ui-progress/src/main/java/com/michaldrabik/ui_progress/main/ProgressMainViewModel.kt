@@ -10,6 +10,7 @@ import com.michaldrabik.repository.UserTraktManager
 import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.scrob.UnprioritizedShowEntry
 import com.michaldrabik.ui_base.events.EventsManager
+import com.michaldrabik.ui_base.events.ReloadData
 import com.michaldrabik.ui_base.events.ScrobSyncComplete
 import com.michaldrabik.ui_base.events.TraktSyncAuthError
 import com.michaldrabik.ui_base.events.TraktSyncError
@@ -225,7 +226,7 @@ class ProgressMainViewModel @Inject constructor(
   }
 
   private fun onEvent(event: EventSync) {
-    if (event in arrayOf(TraktSyncError, TraktSyncAuthError, TraktSyncSuccess, ScrobSyncComplete)) {
+    if (event in arrayOf(TraktSyncError, TraktSyncAuthError, TraktSyncSuccess, ScrobSyncComplete, ReloadData)) {
       loadProgress()
     }
   }

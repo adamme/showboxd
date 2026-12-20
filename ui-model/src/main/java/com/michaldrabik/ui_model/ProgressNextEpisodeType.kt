@@ -1,6 +1,7 @@
 package com.michaldrabik.ui_model
 
 enum class ProgressNextEpisodeType {
-  LAST_WATCHED,
   OLDEST,
+  LATEST_RELEASED,
+  LAST_WATCHED,
 }

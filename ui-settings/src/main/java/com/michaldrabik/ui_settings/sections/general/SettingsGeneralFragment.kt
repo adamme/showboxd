@@ -23,6 +23,7 @@ import com.michaldrabik.ui_model.ProgressDateSelectionType.ALWAYS_ASK
 import com.michaldrabik.ui_model.ProgressDateSelectionType.NOW
 import com.michaldrabik.ui_model.ProgressNextEpisodeType
 import com.michaldrabik.ui_model.ProgressNextEpisodeType.LAST_WATCHED
+import com.michaldrabik.ui_model.ProgressNextEpisodeType.LATEST_RELEASED
 import com.michaldrabik.ui_model.ProgressNextEpisodeType.OLDEST
 import com.michaldrabik.ui_model.Settings
 import com.michaldrabik.ui_settings.R
@@ -178,8 +179,9 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
     if (type == null) return
     with(binding) {
       settingsProgressNextValue.text = when (type) {
-        LAST_WATCHED -> getString(R.string.textNextEpisodeLastWatched)
         OLDEST -> getString(R.string.textNextEpisodeOldest)
+        LATEST_RELEASED -> getString(R.string.textNextEpisodeLatestReleased)
+        LAST_WATCHED -> getString(R.string.textNextEpisodeLastWatched)
       }
       settingsProgressNext.onClick { showProgressTypeDialog(type) }
     }
@@ -277,11 +279,12 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
   }
 
   private fun showProgressTypeDialog(type: ProgressNextEpisodeType) {
-    val options = ProgressNextEpisodeType.values()
+    val options = ProgressNextEpisodeType.entries.toTypedArray()
     val displayOptions = options.map {
       val option = when (it) {
-        LAST_WATCHED -> R.string.textNextEpisodeLastWatched
         OLDEST -> R.string.textNextEpisodeOldest
+        LATEST_RELEASED -> R.string.textNextEpisodeLatestReleased
+        LAST_WATCHED -> R.string.textNextEpisodeLastWatched
       }
       getString(option)
     }
@@ -291,7 +294,7 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
       .setBackground(ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog))
       .setSingleChoiceItems(displayOptions.toTypedArray(), selected) { dialog, index ->
         if (index != selected) {
-          viewModel.setProgressType(options[index])
+          viewModel.setProgressType(options[index], requireContext())
         }
         dialog.dismiss()
       }.show()

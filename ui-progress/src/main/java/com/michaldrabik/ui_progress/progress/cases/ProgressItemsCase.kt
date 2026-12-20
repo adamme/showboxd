@@ -22,6 +22,7 @@ import com.michaldrabik.ui_base.utilities.extensions.removeDiacritics
 import com.michaldrabik.ui_model.Image
 import com.michaldrabik.ui_model.ImageFamily
 import com.michaldrabik.ui_model.ImageType
+import com.michaldrabik.ui_model.ProgressNextEpisodeType
 import com.michaldrabik.ui_model.ProgressType
 import com.michaldrabik.ui_model.ShowStatus
 import com.michaldrabik.ui_progress.R
@@ -70,10 +71,20 @@ class ProgressItemsCase @Inject constructor(
   @Volatile
   private var cachedItemsTimestampMs: Long = 0L
 
+  @Volatile
+  private var cachedNextEpisodeType: ProgressNextEpisodeType? = null
+
   fun peekCachedItems(): List<ProgressListItem>? {
+    val currentType = settingsRepository.progressNextEpisodeType
+    if (cachedNextEpisodeType != null && cachedNextEpisodeType != currentType) {
+      return null
+    }
     cachedEmptyQueryItems?.let { return it }
     if (!snapshotChecked) {
       synchronized(snapshotLock) {
+        if (cachedNextEpisodeType != null && cachedNextEpisodeType != currentType) {
+          return null
+        }
         cachedEmptyQueryItems?.let { return it }
         if (!snapshotChecked) {
           snapshotChecked = true
@@ -84,6 +95,7 @@ class ProgressItemsCase @Inject constructor(
           if (restored != null) {
             cachedEmptyQueryItems = restored
             cachedItemsTimestampMs = System.currentTimeMillis()
+            cachedNextEpisodeType = currentType
             return restored
           }
         }
@@ -93,12 +105,15 @@ class ProgressItemsCase @Inject constructor(
   }
 
   fun isFreshInMemory(maxAgeMs: Long = 30_000L): Boolean =
-    cachedEmptyQueryItems != null && (System.currentTimeMillis() - cachedItemsTimestampMs) in 0..maxAgeMs
+    cachedEmptyQueryItems != null &&
+      cachedNextEpisodeType == settingsRepository.progressNextEpisodeType &&
+      (System.currentTimeMillis() - cachedItemsTimestampMs) in 0..maxAgeMs
 
   fun updateCachedItems(items: List<ProgressListItem>?, scope: CoroutineScope) {
     if (items == null) return
     cachedEmptyQueryItems = items
     cachedItemsTimestampMs = System.currentTimeMillis()
+    cachedNextEpisodeType = settingsRepository.progressNextEpisodeType
     scope.launch(dispatchers.IO) {
       ProgressSnapshotStore.write(appContext.filesDir, items)
     }
@@ -118,11 +133,13 @@ class ProgressItemsCase @Inject constructor(
     isWidget: Boolean = false,
   ): List<ProgressListItem> =
     withContext(dispatchers.IO) {
+      val nextEpisodeType = settingsRepository.progressNextEpisodeType
       val myShows = showsRepository.myShows.loadAll()
       if (myShows.isEmpty()) {
         if (searchQuery.isEmpty() && !isWidget) {
           cachedEmptyQueryItems = emptyList()
           cachedItemsTimestampMs = System.currentTimeMillis()
+          cachedNextEpisodeType = nextEpisodeType
           snapshotChecked = true
           ProgressSnapshotStore.write(appContext.filesDir, emptyList())
         }
@@ -161,7 +178,7 @@ class ProgressItemsCase @Inject constructor(
 
       val items = myShows.mapNotNull { show ->
         val showEps = episodesByShow[show.traktId].orEmpty()
-        val nextEpisode = findNextEpisodeInMemory(showEps, upcomingLimit)
+        val nextEpisode = findNextEpisode(showEps, upcomingLimit, nextEpisodeType)
           ?: return@mapNotNull null
         if (nextEpisode.firstAired == null) return@mapNotNull null
         val isUpcoming = nextEpisode.firstAired?.isAfter(nowUtc) == true
@@ -249,22 +266,76 @@ class ProgressItemsCase @Inject constructor(
       if (searchQuery.isEmpty() && !isWidget) {
         cachedEmptyQueryItems = result
         cachedItemsTimestampMs = System.currentTimeMillis()
+        cachedNextEpisodeType = nextEpisodeType
         snapshotChecked = true
         ProgressSnapshotStore.write(appContext.filesDir, result)
       }
       result
     }
 
-  private fun findNextEpisodeInMemory(
-    showEps: List<Episode>,
-    upcomingLimit: Long,
-  ): Episode? {
-    if (showEps.isEmpty()) return null
-    return showEps
-      .asSequence()
-      .filter { ep ->
-        !ep.isWatched && (ep.firstAired?.toMillis() ?: Long.MAX_VALUE) <= upcomingLimit
-      }.minWithOrNull(compareBy<Episode> { it.seasonNumber }.thenBy { it.episodeNumber })
+  companion object {
+    private val EPISODE_ORDER = compareBy<Episode> { it.seasonNumber }.thenBy { it.episodeNumber }
+
+    private val LAST_WATCHED_ORDER =
+      compareBy<Episode> { it.lastWatchedAt?.toInstant()?.toEpochMilli() ?: Long.MIN_VALUE }
+        .thenBy { it.seasonNumber }
+        .thenBy { it.episodeNumber }
+
+    internal fun findNextEpisode(
+      showEps: List<Episode>,
+      upcomingLimit: Long,
+      nextEpisodeType: ProgressNextEpisodeType = ProgressNextEpisodeType.OLDEST,
+    ): Episode? {
+      if (showEps.isEmpty()) return null
+      val regularEps = showEps.asSequence().filter { it.seasonNumber != 0 }
+      return when (nextEpisodeType) {
+        ProgressNextEpisodeType.OLDEST -> {
+          regularEps
+            .filter { isEligibleUnwatched(it, upcomingLimit) }
+            .minWithOrNull(EPISODE_ORDER)
+        }
+        ProgressNextEpisodeType.LATEST_RELEASED -> {
+          val anchor = regularEps
+            .filter { it.isWatched }
+            .maxWithOrNull(EPISODE_ORDER)
+          if (anchor == null) {
+            regularEps
+              .filter { isEligibleUnwatched(it, upcomingLimit) }
+              .minWithOrNull(EPISODE_ORDER)
+          } else {
+            regularEps
+              .filter { isEligibleUnwatched(it, upcomingLimit) && isAfter(it, anchor) }
+              .minWithOrNull(EPISODE_ORDER)
+          }
+        }
+        ProgressNextEpisodeType.LAST_WATCHED -> {
+          val anchor = regularEps
+            .filter { it.isWatched }
+            .maxWithOrNull(LAST_WATCHED_ORDER)
+          if (anchor == null) {
+            regularEps
+              .filter { isEligibleUnwatched(it, upcomingLimit) }
+              .minWithOrNull(EPISODE_ORDER)
+          } else {
+            regularEps
+              .filter { isEligibleUnwatched(it, upcomingLimit) && isAfter(it, anchor) }
+              .minWithOrNull(EPISODE_ORDER)
+          }
+        }
+      }
+    }
+
+    private fun isEligibleUnwatched(
+      ep: Episode,
+      upcomingLimit: Long,
+    ): Boolean = !ep.isWatched && (ep.firstAired?.toMillis() ?: Long.MAX_VALUE) <= upcomingLimit
+
+    private fun isAfter(
+      ep: Episode,
+      anchor: Episode,
+    ): Boolean =
+      ep.seasonNumber > anchor.seasonNumber ||
+        (ep.seasonNumber == anchor.seasonNumber && ep.episodeNumber > anchor.episodeNumber)
   }
 
   private fun buildSeasonRatingsSummaryText(

@@ -132,10 +132,10 @@ class BrowseMoviesTabFragment :
       binding.root.updatePadding(
         top = requireContext().dimenToPx(R.dimen.spaceSmall),
       )
+      val bottomPad = requireContext().dimenToPx(R.dimen.myMoviesBottomPadding) + sys.bottom
       binding.browseRecycler.clipToPadding = false
-      binding.browseRecycler.updatePadding(
-        bottom = requireContext().dimenToPx(R.dimen.myMoviesBottomPadding) + sys.bottom,
-      )
+      binding.browseRecycler.updatePadding(bottom = bottomPad)
+      binding.browseFastScroller.updatePadding(bottom = bottomPad)
     }
   }
 
@@ -196,6 +196,7 @@ class BrowseMoviesTabFragment :
       browseRecycler.setItemViewCacheSize(20)
       browseRecycler.itemAnimator = null
       browseRecycler.adapter = browseAdapter
+      browseFastScroller.attachToRecyclerView(browseRecycler)
 
       browseSearchInput.doAfterTextChanged { editable ->
         localQuery = editable?.toString().orEmpty()
@@ -357,6 +358,7 @@ class BrowseMoviesTabFragment :
     val newCount = allEntries.count { it.enriched.stage == LifecycleStage.NEW_RELEASE }
     b.browseSummaryText.text = "${filtered.size} shown · $highCount High · $newCount New releases"
     b.browseEmptyText.visibleIf(filtered.isEmpty())
+    b.browseFastScroller.refresh()
   }
 
   override fun onScrollReset() {

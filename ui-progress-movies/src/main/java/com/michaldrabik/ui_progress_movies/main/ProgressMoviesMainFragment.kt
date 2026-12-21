@@ -428,6 +428,7 @@ class ProgressMoviesMainFragment :
     with(binding.pageBrowse) {
       browseRecycler.layoutManager = LinearLayoutManager(requireContext())
       browseRecycler.adapter = browseAdapter
+      browseFastScroller.attachToRecyclerView(browseRecycler)
 
       browseSearchInput.doAfterTextChanged { editable ->
         browseQuery = editable?.toString().orEmpty()
@@ -692,6 +693,7 @@ class ProgressMoviesMainFragment :
     with(binding.pageBrowse) {
       browseSummaryText.text = "${filtered.size} shown · $highCount High · $newCount New releases"
       browseEmptyText.visibleIf(filtered.isEmpty())
+      browseFastScroller.refresh()
     }
   }
 

@@ -171,6 +171,14 @@
       android:paddingBottom="16dp"
       />
 
+    <com.michaldrabik.ui_base.common.views.SmoothFastScroller
+      android:id="@+id/browseFastScroller"
+      android:layout_width="48dp"
+      android:layout_height="match_parent"
+      android:layout_gravity="end"
+      android:visibility="gone"
+      />
+
     <TextView
       android:id="@+id/browseEmptyText"
       android:layout_width="match_parent"

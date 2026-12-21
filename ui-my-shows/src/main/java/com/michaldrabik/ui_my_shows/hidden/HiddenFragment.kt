@@ -134,6 +134,7 @@ class HiddenFragment :
       (itemAnimator as SimpleItemAnimator).supportsChangeAnimations = false
       addItemDecoration(CollectionShowListItemDecoration(requireContext(), R.dimen.spaceSmall))
     }
+    binding.hiddenFastScroller.attachToRecyclerView(binding.hiddenRecycler)
   }
 
   private fun setupInsets() {
@@ -145,9 +146,15 @@ class HiddenFragment :
         if (isInFollowedShows) {
           hiddenContent.updatePadding(top = padding.top + systemInset.top + tabletOffset)
         }
+        val topPad = if (isInFollowedShows) dimenToPx(R.dimen.archiveTabsViewPadding) else dimenToPx(R.dimen.spaceSmall)
+        val bottomPad = dimenToPx(R.dimen.myShowsBottomPadding) + systemInset.bottom
         hiddenRecycler.updatePadding(
-          top = if (isInFollowedShows) dimenToPx(R.dimen.archiveTabsViewPadding) else dimenToPx(R.dimen.spaceSmall),
-          bottom = dimenToPx(R.dimen.myShowsBottomPadding) + systemInset.bottom,
+          top = topPad,
+          bottom = bottomPad,
+        )
+        hiddenFastScroller.updatePadding(
+          top = topPad,
+          bottom = bottomPad,
         )
       }
     }
@@ -170,6 +177,7 @@ class HiddenFragment :
         items.let {
           val notifyChange = resetScroll?.consume() == true
           adapter?.setItems(it, notifyChange = notifyChange)
+          hiddenFastScroller.refresh()
           (layoutManager as? GridLayoutManager)?.withSpanSizeLookup { pos ->
             when (adapter?.getItems()?.get(pos)) {
               is FiltersItem -> {

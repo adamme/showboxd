@@ -22,6 +22,14 @@
     android:paddingBottom="@dimen/myShowsBottomPadding"
     />
 
+  <com.michaldrabik.ui_base.common.views.SmoothFastScroller
+    android:id="@+id/myShowsFastScroller"
+    android:layout_width="48dp"
+    android:layout_height="match_parent"
+    android:layout_gravity="end"
+    android:visibility="gone"
+    />
+
   <include
     android:id="@+id/myShowsEmptyView"
     layout="@layout/layout_my_shows_empty"

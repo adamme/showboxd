@@ -135,6 +135,7 @@ class MyShowsFragment :
       setHasFixedSize(true)
       addItemDecoration(MyShowsListItemDecoration(requireContext(), R.dimen.spaceSmall))
     }
+    binding.myShowsFastScroller.attachToRecyclerView(binding.myShowsRecycler)
   }
 
   private fun setupInsets() {
@@ -146,9 +147,15 @@ class MyShowsFragment :
         if (isInFollowedShows) {
           myShowsRoot.updatePadding(top = systemInset.top + tabletOffset)
         }
+        val topPad = if (isInFollowedShows) dimenToPx(R.dimen.myShowsTabsViewPadding) else dimenToPx(R.dimen.spaceSmall)
+        val bottomPad = dimenToPx(R.dimen.myShowsBottomPadding) + systemInset.bottom
         myShowsRecycler.updatePadding(
-          top = if (isInFollowedShows) dimenToPx(R.dimen.myShowsTabsViewPadding) else dimenToPx(R.dimen.spaceSmall),
-          bottom = dimenToPx(R.dimen.myShowsBottomPadding) + systemInset.bottom,
+          top = topPad,
+          bottom = bottomPad,
+        )
+        myShowsFastScroller.updatePadding(
+          top = topPad,
+          bottom = bottomPad,
         )
       }
     }
@@ -172,6 +179,7 @@ class MyShowsFragment :
         items?.let { items ->
           val notifyChangeList = resetScrollMap?.consume()
           adapter?.setItems(items, notifyChangeList)
+          myShowsFastScroller.refresh()
           (layoutManager as? GridLayoutManager)?.withSpanSizeLookup { pos ->
             val item = adapter?.getItems()?.get(pos)
             when (item?.type) {

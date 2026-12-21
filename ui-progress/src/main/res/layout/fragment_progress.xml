@@ -26,6 +26,14 @@
     tools:visibility="visible"
     />
 
+  <com.michaldrabik.ui_base.common.views.SmoothFastScroller
+    android:id="@+id/progressFastScroller"
+    android:layout_width="36dp"
+    android:layout_height="match_parent"
+    android:layout_gravity="end"
+    android:visibility="gone"
+    />
+
   <com.michaldrabik.ui_base.common.views.tips.TipView
     android:id="@+id/progressTipItem"
     android:layout_width="@dimen/tutorialTipSize"

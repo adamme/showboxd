@@ -189,6 +189,7 @@ class WatchlistFragment :
       (itemAnimator as SimpleItemAnimator).supportsChangeAnimations = false
       addItemDecoration(CollectionShowListItemDecoration(requireContext(), R.dimen.spaceSmall))
     }
+    binding.watchlistFastScroller.attachToRecyclerView(binding.watchlistRecycler)
   }
 
   private fun setupInsets() {
@@ -202,9 +203,15 @@ class WatchlistFragment :
             top = padding.top + inset.top + tabletOffset + dimenToPx(R.dimen.collectionTabsViewPadding),
           )
         }
+        val topPad = dimenToPx(R.dimen.spaceSmall)
+        val bottomPad = dimenToPx(R.dimen.myShowsBottomPadding) + inset.bottom
         watchlistRecycler.updatePadding(
-          top = dimenToPx(R.dimen.spaceSmall),
-          bottom = dimenToPx(R.dimen.myShowsBottomPadding) + inset.bottom,
+          top = topPad,
+          bottom = bottomPad,
+        )
+        watchlistFastScroller.updatePadding(
+          top = topPad,
+          bottom = bottomPad,
         )
         (watchlistUnprioBanner.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.bottomMargin =
           dimenToPx(R.dimen.myShowsBottomPadding) + inset.bottom
@@ -228,6 +235,7 @@ class WatchlistFragment :
       items.let {
         val notifyChange = resetScroll?.consume() == true
         adapter?.setItems(it, notifyChange = notifyChange)
+        binding.watchlistFastScroller.refresh()
         (layoutManager as? GridLayoutManager)?.withSpanSizeLookup { pos ->
           when (adapter?.getItems()?.get(pos)) {
             is FiltersItem -> {

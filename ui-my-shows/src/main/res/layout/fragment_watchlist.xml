@@ -95,6 +95,15 @@
     app:layout_behavior="@string/appbar_scrolling_view_behavior"
     />
 
+  <com.michaldrabik.ui_base.common.views.SmoothFastScroller
+    android:id="@+id/watchlistFastScroller"
+    android:layout_width="48dp"
+    android:layout_height="match_parent"
+    android:layout_gravity="end"
+    android:visibility="gone"
+    app:layout_behavior="@string/appbar_scrolling_view_behavior"
+    />
+
   <com.google.android.material.card.MaterialCardView
     android:id="@+id/watchlistUnprioBanner"
     android:layout_width="match_parent"

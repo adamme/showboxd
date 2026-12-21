@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.michaldrabik.ui_base.R
@@ -30,7 +31,7 @@ class SmoothFastScroller @JvmOverloads constructor(
 
   private val dp = resources.displayMetrics.density
 
-  private val grabStripWidthPx = 42f * dp
+  private var grabStripWidthPx = 42f * dp
   private val trackPaddingTopPx = 14f * dp
   private val trackPaddingBottomPx = 18f * dp
   private val thumbMarginEndPx = 6f * dp
@@ -61,7 +62,9 @@ class SmoothFastScroller @JvmOverloads constructor(
 
   // Snapshot scroll metrics at drag start so minor item-height differences don't cause jitter mid-drag
   private var dragItemCount = 0
-  private var dragAvgItemHeight = 1f
+  private var dragSpanCount = 1
+  private var dragRowCount = 0
+  private var dragAvgRowHeight = 1f
   private var dragMaxScrollPx = 0f
 
   private var expandAnimator: ValueAnimator? = null
@@ -91,6 +94,10 @@ class SmoothFastScroller @JvmOverloads constructor(
         recyclerView?.let { syncFromRecyclerView(it) }
       }
     }
+
+  fun setGrabStripWidthDp(widthDp: Float) {
+    grabStripWidthPx = widthDp.coerceAtLeast(16f) * dp
+  }
 
   fun attachToRecyclerView(rv: RecyclerView) {
     detachFromRecyclerView()
@@ -202,8 +209,12 @@ class SmoothFastScroller @JvmOverloads constructor(
         rv.stopScroll()
         val range = rv.computeVerticalScrollRange().coerceAtLeast(1)
         val extent = rv.computeVerticalScrollExtent().coerceAtLeast(1)
+        val spanCount = (rv.layoutManager as? GridLayoutManager)?.spanCount?.coerceAtLeast(1) ?: 1
+        val rowCount = ((itemCount + spanCount - 1) / spanCount).coerceAtLeast(1)
         dragItemCount = itemCount
-        dragAvgItemHeight = (range.toFloat() / itemCount.toFloat()).coerceAtLeast(1f)
+        dragSpanCount = spanCount
+        dragRowCount = rowCount
+        dragAvgRowHeight = (range.toFloat() / rowCount.toFloat()).coerceAtLeast(1f)
         dragMaxScrollPx = (range - extent).coerceAtLeast(0).toFloat()
 
         isDragging = true
@@ -250,8 +261,9 @@ class SmoothFastScroller @JvmOverloads constructor(
         fraction >= 1f -> lm.scrollToPositionWithOffset(dragItemCount - 1, -rv.height.coerceAtLeast(1))
         else -> {
           val targetScrollPx = fraction * dragMaxScrollPx
-          val targetPos = (targetScrollPx / dragAvgItemHeight).toInt().coerceIn(0, dragItemCount - 1)
-          val offsetPx = -((targetScrollPx - targetPos * dragAvgItemHeight).roundToInt())
+          val targetRow = (targetScrollPx / dragAvgRowHeight).toInt().coerceIn(0, (dragRowCount - 1).coerceAtLeast(0))
+          val targetPos = (targetRow * dragSpanCount).coerceIn(0, dragItemCount - 1)
+          val offsetPx = -((targetScrollPx - targetRow * dragAvgRowHeight).roundToInt())
           lm.scrollToPositionWithOffset(targetPos, offsetPx)
         }
       }

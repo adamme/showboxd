@@ -178,6 +178,8 @@ class ProgressFragment :
       (itemAnimator as SimpleItemAnimator).supportsChangeAnimations = false
       setHasFixedSize(true)
     }
+    binding.progressFastScroller.setGrabStripWidthDp(24f)
+    binding.progressFastScroller.attachToRecyclerView(binding.progressRecycler)
   }
 
   private fun setupInsets() {
@@ -185,9 +187,15 @@ class ProgressFragment :
       root.doOnApplyWindowInsets { _, insets, _, _ ->
         val systemInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
 
+        val topPad = dimenToPx(R.dimen.spaceTiny)
+        val bottomPad = systemInsets.bottom + dimenToPx(R.dimen.bottomNavigationHeightPadded)
         progressRecycler.updatePadding(
-          top = dimenToPx(R.dimen.spaceTiny),
-          bottom = systemInsets.bottom + dimenToPx(R.dimen.bottomNavigationHeightPadded),
+          top = topPad,
+          bottom = bottomPad,
+        )
+        progressFastScroller.updatePadding(
+          top = topPad,
+          bottom = bottomPad,
         )
 
         (progressEmptyView.root.layoutParams as ViewGroup.MarginLayoutParams)
@@ -326,6 +334,7 @@ class ProgressFragment :
         items?.let {
           val resetScroll = scrollReset?.consume() == true
           adapter?.setItems(it, resetScroll)
+          progressFastScroller.refresh()
           renderFiltersEmpty(uiState)
           progressEmptyView.root.visibleIf(it.isEmpty() && !isLoading && !isSearching)
           progressTipItem.visibleIf(it.count() >= 3 && !isTipShown(Tip.WATCHLIST_ITEM_PIN))

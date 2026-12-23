@@ -25,6 +25,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("EXPERIMENTAL_API_USAGE")
@@ -89,10 +91,35 @@ class StatisticsMoviesViewModelTest : BaseMockTest() {
   @Test
   internal fun `Should load statistics properly`() =
     runTest {
+      val now = ZonedDateTime.now(ZoneId.systemDefault())
+      val thisYearMs = now.toInstant().toEpochMilli()
+      val lastYearMs = now.minusYears(1).toInstant().toEpochMilli()
+
       val movies = listOf(
-        Movie.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(1)), runtime = 1, genres = listOf("war", "drama")),
-        Movie.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(2)), runtime = 2, genres = listOf("war", "animation")),
-        Movie.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(3)), runtime = 3, genres = listOf("war", "animation")),
+        Movie.EMPTY.copy(
+          ids = Ids.EMPTY.copy(trakt = IdTrakt(1)),
+          runtime = 1,
+          genres = listOf("war", "drama"),
+          createdAt = thisYearMs,
+        ),
+        Movie.EMPTY.copy(
+          ids = Ids.EMPTY.copy(trakt = IdTrakt(2)),
+          runtime = 2,
+          genres = listOf("war", "animation"),
+          createdAt = thisYearMs,
+        ),
+        Movie.EMPTY.copy(
+          ids = Ids.EMPTY.copy(trakt = IdTrakt(3)),
+          runtime = 3,
+          genres = listOf("war", "animation"),
+          createdAt = thisYearMs,
+        ),
+        Movie.EMPTY.copy(
+          ids = Ids.EMPTY.copy(trakt = IdTrakt(4)),
+          runtime = 99,
+          genres = listOf("comedy"),
+          createdAt = lastYearMs,
+        ),
       )
 
       coEvery { moviesRepository.myMovies.loadAll() } returns movies
@@ -105,7 +132,7 @@ class StatisticsMoviesViewModelTest : BaseMockTest() {
       assertThat(result.totalWatchedMovies).isEqualTo(3)
       assertThat(result.totalTimeSpentMinutes).isEqualTo(6)
       assertThat(result.topGenres?.size).isEqualTo(3)
-      assertThat(result.topGenres).containsExactly(Genre.WAR, Genre.ANIMATION, Genre.DRAMA)
+      assertThat(result.topGenres).containsExactly(Genre.WAR, Genre.ANIMATION, Genre.DRAMA).inOrder()
 
       job.cancel()
     }

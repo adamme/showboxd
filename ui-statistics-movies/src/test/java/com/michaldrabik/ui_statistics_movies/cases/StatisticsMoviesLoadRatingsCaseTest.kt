@@ -43,24 +43,32 @@ class StatisticsMoviesLoadRatingsCaseTest : BaseMockTest() {
   @Test
   fun `Should load sorted ratings properly`() =
     runTest {
+      val now = ZonedDateTime.now(ZoneId.systemDefault())
+      val t1 = now.withDayOfYear(1).toInstant().toEpochMilli()
+      val t2 = t1 + 1_000L
+      val t3 = t1 + 2_000L
+      val lastYear = now.minusYears(1).toInstant().toEpochMilli()
+
       val ratings = listOf(
-        TraktRating.EMPTY.copy(IdTrakt(1), ratedAt = ZonedDateTime.of(2000, 3, 1, 1, 1, 1, 1, ZoneId.systemDefault())),
-        TraktRating.EMPTY.copy(IdTrakt(2), ratedAt = ZonedDateTime.of(2001, 3, 1, 1, 1, 1, 1, ZoneId.systemDefault())),
-        TraktRating.EMPTY.copy(IdTrakt(3), ratedAt = ZonedDateTime.of(2002, 3, 1, 1, 1, 1, 1, ZoneId.systemDefault())),
+        TraktRating.EMPTY.copy(IdTrakt(1), ratedAt = now.minusDays(3)),
+        TraktRating.EMPTY.copy(IdTrakt(2), ratedAt = now.minusDays(2)),
+        TraktRating.EMPTY.copy(IdTrakt(3), ratedAt = now.minusDays(1)),
+        TraktRating.EMPTY.copy(IdTrakt(6), ratedAt = now),
       )
 
       val movies = listOf(
-        Movie.EMPTY.copy(Ids.EMPTY.copy(trakt = IdTrakt(1))),
-        Movie.EMPTY.copy(Ids.EMPTY.copy(trakt = IdTrakt(2))),
-        Movie.EMPTY.copy(Ids.EMPTY.copy(trakt = IdTrakt(3))),
-        Movie.EMPTY.copy(Ids.EMPTY.copy(trakt = IdTrakt(4))),
-        Movie.EMPTY.copy(Ids.EMPTY.copy(trakt = IdTrakt(5))),
+        Movie.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(1)), createdAt = t1),
+        Movie.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(2)), createdAt = t2),
+        Movie.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(3)), createdAt = t3),
+        Movie.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(4)), createdAt = t1),
+        Movie.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(5)), createdAt = t2),
+        Movie.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = IdTrakt(6)), createdAt = lastYear),
       )
 
       val image = Image.createUnknown(ImageType.POSTER)
 
       coEvery { ratingsRepository.movies.loadMoviesRatings() } returns ratings
-      coEvery { moviesRepository.myMovies.loadAll(any()) } returns movies
+      coEvery { moviesRepository.myMovies.loadAll() } returns movies
       coEvery { movieImagesProvider.findCachedImage(any(), any()) } returns image
 
       val result = SUT.loadRatings()
@@ -70,6 +78,6 @@ class StatisticsMoviesLoadRatingsCaseTest : BaseMockTest() {
         StatisticsMoviesRatingItem(movies[2], image, false, ratings[2]),
         StatisticsMoviesRatingItem(movies[1], image, false, ratings[1]),
         StatisticsMoviesRatingItem(movies[0], image, false, ratings[0]),
-      )
+      ).inOrder()
     }
 }

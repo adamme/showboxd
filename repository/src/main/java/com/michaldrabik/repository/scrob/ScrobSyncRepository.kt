@@ -260,6 +260,47 @@ class ScrobSyncRepository @Inject constructor(
         showHasHistoryInWindow && localWatchedAtMs > oldestFetchedHistoryMs
       }
     }
+
+    internal fun isSeasonCompletedAndEnded(
+      seasonDb: SeasonDb,
+      episodes: List<EpisodeDb>,
+      today: LocalDate,
+    ): Boolean {
+      if (seasonDb.seasonNumber <= 0) return false
+      val regularEps = episodes.filter { it.episodeNumber > 0 }
+      val plannedCount = maxOf(seasonDb.episodesCount, regularEps.size)
+      if (plannedCount <= 0) return false
+      if (regularEps.isNotEmpty()) {
+        if (regularEps.size < plannedCount) return false
+        if (regularEps.count { it.isWatched } < plannedCount) return false
+        val anyFutureEpisode = regularEps.any { ep ->
+          val airDate = ep.firstAired?.toLocalDate()
+          airDate != null && airDate.isAfter(today)
+        }
+        if (anyFutureEpisode) return false
+        val seasonStartLocal = seasonDb.seasonFirstAired?.toLocalDate()
+        val isRecentOrUpcomingSeason = seasonStartLocal == null || !seasonStartLocal.isBefore(today.minusDays(365))
+        if (isRecentOrUpcomingSeason && regularEps.any { it.firstAired == null }) {
+          return false
+        }
+        return true
+      }
+      if (!seasonDb.isWatched) return false
+      val seasonStartLocal = seasonDb.seasonFirstAired?.toLocalDate() ?: return false
+      return !seasonStartLocal.isAfter(today.minusDays(maxOf(7L, (plannedCount - 1) * 7L)))
+    }
+
+    internal fun parseIsoToMillisOrNull(iso: String?): Long? {
+      val clean = iso?.trim().orEmpty()
+      if (clean.isEmpty()) return null
+      return runCatching { Instant.parse(clean).toEpochMilli() }
+        .recoverCatching { ZonedDateTime.parse(clean).toInstant().toEpochMilli() }
+        .recoverCatching { LocalDateTime.parse(clean).atZone(ZoneOffset.UTC).toInstant().toEpochMilli() }
+        .recoverCatching {
+          LocalDate.parse(clean.take(10)).atTime(12, 0).atZone(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+        .getOrNull()
+    }
   }
 
   private val syncMutex = Mutex()
@@ -4360,35 +4401,6 @@ class ScrobSyncRepository @Inject constructor(
 
   // ---- Master Diary (Movies + TV Seasons, Chronological, Mixed) ----
 
-  private fun isSeasonCompletedAndEnded(
-    seasonDb: SeasonDb,
-    episodes: List<EpisodeDb>,
-    today: LocalDate,
-  ): Boolean {
-    if (seasonDb.seasonNumber <= 0) return false
-    val regularEps = episodes.filter { it.episodeNumber > 0 }
-    val plannedCount = maxOf(seasonDb.episodesCount, regularEps.size)
-    if (plannedCount <= 0) return false
-    if (regularEps.isNotEmpty()) {
-      if (regularEps.size < plannedCount) return false
-      if (regularEps.count { it.isWatched } < plannedCount) return false
-      val anyFutureEpisode = regularEps.any { ep ->
-        val airDate = ep.firstAired?.toLocalDate()
-        airDate != null && airDate.isAfter(today)
-      }
-      if (anyFutureEpisode) return false
-      val seasonStartLocal = seasonDb.seasonFirstAired?.toLocalDate()
-      val isRecentOrUpcomingSeason = seasonStartLocal == null || !seasonStartLocal.isBefore(today.minusDays(365))
-      if (isRecentOrUpcomingSeason && regularEps.any { it.firstAired == null }) {
-        return false
-      }
-      return true
-    }
-    if (!seasonDb.isWatched) return false
-    val seasonStartLocal = seasonDb.seasonFirstAired?.toLocalDate() ?: return false
-    return !seasonStartLocal.isAfter(today.minusDays(maxOf(7L, (plannedCount - 1) * 7L)))
-  }
-
   suspend fun loadMasterDiaryEntries(filter: DiaryFilter = DiaryFilter.ALL): List<DiaryEntry> =
     withContext(Dispatchers.IO) {
       val out = mutableListOf<DiaryEntry>()
@@ -4713,16 +4725,6 @@ class ScrobSyncRepository @Inject constructor(
 
   private fun parseIsoToMillis(iso: String): Long =
     parseIsoToMillisOrNull(iso) ?: nowUtcMillis()
-
-  private fun parseIsoToMillisOrNull(iso: String?): Long? {
-    val clean = iso?.trim().orEmpty()
-    if (clean.isEmpty()) return null
-    return runCatching { Instant.parse(clean).toEpochMilli() }
-      .recoverCatching { ZonedDateTime.parse(clean).toInstant().toEpochMilli() }
-      .recoverCatching { LocalDateTime.parse(clean).atZone(ZoneOffset.UTC).toInstant().toEpochMilli() }
-      .recoverCatching { LocalDate.parse(clean.take(10)).atTime(12, 0).atZone(ZoneOffset.UTC).toInstant().toEpochMilli() }
-      .getOrNull()
-  }
 
   private fun parseIsoToZonedDateTime(iso: String?): ZonedDateTime? {
     val clean = iso?.trim().orEmpty()

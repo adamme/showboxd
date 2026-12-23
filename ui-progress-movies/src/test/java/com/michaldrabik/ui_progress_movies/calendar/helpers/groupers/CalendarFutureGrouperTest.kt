@@ -92,4 +92,28 @@ class CalendarFutureGrouperTest : BaseMockTest() {
       assertThat((results[14] as CalendarMovieListItem.Header).textResId).isEqualTo(R.string.textLater)
       assertThat((results[15] as CalendarMovieListItem.MovieItem)).isEqualTo(item8)
     }
+
+  @Test
+  fun `Should only group next year January as next month in December`() =
+    runTest {
+      val decNow = ZonedDateTime.parse("2026-12-10T12:00:00Z")
+      val janNextYear = mockk<CalendarMovieListItem.MovieItem> {
+        every { movie } returns mockk {
+          every { released } returns LocalDate.of(2027, 1, 15)
+        }
+      }
+      val janTwoYearsOut = mockk<CalendarMovieListItem.MovieItem> {
+        every { movie } returns mockk {
+          every { released } returns LocalDate.of(2028, 1, 15)
+        }
+      }
+
+      val results = SUT.groupByTime(decNow, listOf(janNextYear, janTwoYearsOut))
+
+      assertThat(results).hasSize(4)
+      assertThat((results[0] as CalendarMovieListItem.Header).textResId).isEqualTo(R.string.textNextMonth)
+      assertThat(results[1]).isEqualTo(janNextYear)
+      assertThat((results[2] as CalendarMovieListItem.Header).textResId).isEqualTo(R.string.textLater)
+      assertThat(results[3]).isEqualTo(janTwoYearsOut)
+    }
 }

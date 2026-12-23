@@ -92,4 +92,21 @@ class WatchlistItemSorterTest {
       "Unscored",
     ).inOrder()
   }
+
+  @Test
+  fun `sort RANDOM satisfies TimSort transitivity on large lists`() {
+    val items = (1..64).map { idx ->
+      item(title = "Show $idx").copy(
+        show = Show.EMPTY.copy(
+          ids = com.michaldrabik.ui_model.Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(idx.toLong())),
+          title = "Show $idx",
+        ),
+      )
+    }
+
+    val sorted = items.sortedWith(sorter.sort(SortOrder.RANDOM, SortType.DESCENDING))
+
+    assertThat(sorted).hasSize(64)
+    assertThat(sorted.map { it.show.traktId }.toSet()).hasSize(64)
+  }
 }

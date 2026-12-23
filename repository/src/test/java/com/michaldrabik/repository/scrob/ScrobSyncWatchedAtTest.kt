@@ -1,7 +1,10 @@
 package com.michaldrabik.repository.scrob
 
 import com.google.common.truth.Truth.assertThat
+import com.michaldrabik.data_local.database.model.Episode as EpisodeDb
+import com.michaldrabik.data_local.database.model.Season as SeasonDb
 import org.junit.Test
+import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
@@ -147,4 +150,86 @@ class ScrobSyncWatchedAtTest {
 
     assertThat(shouldClear).isFalse()
   }
+
+  @Test
+  fun `parseIsoToMillisOrNull returns null for blank or invalid timestamps`() {
+    assertThat(ScrobSyncRepository.parseIsoToMillisOrNull(null)).isNull()
+    assertThat(ScrobSyncRepository.parseIsoToMillisOrNull("")).isNull()
+    assertThat(ScrobSyncRepository.parseIsoToMillisOrNull("not-a-date")).isNull()
+    assertThat(ScrobSyncRepository.parseIsoToMillisOrNull("2026-12-23T00:00:00Z")).isEqualTo(nowMs)
+  }
+
+  @Test
+  fun `isSeasonCompletedAndEnded rejects specials and ongoing seasons with future episodes`() {
+    val today = LocalDate.of(2026, 12, 23)
+    val specials = SeasonDb(
+      idTrakt = 1L,
+      idShowTrakt = 10L,
+      seasonNumber = 0,
+      seasonTitle = "Specials",
+      seasonOverview = "",
+      seasonFirstAired = now.minusYears(2),
+      episodesCount = 1,
+      episodesAiredCount = 1,
+      rating = null,
+      isWatched = true,
+    )
+    assertThat(ScrobSyncRepository.isSeasonCompletedAndEnded(specials, emptyList(), today)).isFalse()
+
+    val ongoingSeason = specials.copy(idTrakt = 2L, seasonNumber = 1, episodesCount = 2)
+    val eps = listOf(
+      episodeDb(id = 101L, number = 1, isWatched = true, firstAired = now.minusDays(7)),
+      episodeDb(id = 102L, number = 2, isWatched = true, firstAired = now.plusDays(7)),
+    )
+    assertThat(ScrobSyncRepository.isSeasonCompletedAndEnded(ongoingSeason, eps, today)).isFalse()
+  }
+
+  @Test
+  fun `isSeasonCompletedAndEnded accepts fully watched ended season`() {
+    val today = LocalDate.of(2026, 12, 23)
+    val season = SeasonDb(
+      idTrakt = 3L,
+      idShowTrakt = 10L,
+      seasonNumber = 1,
+      seasonTitle = "Season 1",
+      seasonOverview = "",
+      seasonFirstAired = now.minusDays(30),
+      episodesCount = 2,
+      episodesAiredCount = 2,
+      rating = null,
+      isWatched = true,
+    )
+    val eps = listOf(
+      episodeDb(id = 201L, number = 1, isWatched = true, firstAired = now.minusDays(20)),
+      episodeDb(id = 202L, number = 2, isWatched = true, firstAired = now.minusDays(10)),
+    )
+    assertThat(ScrobSyncRepository.isSeasonCompletedAndEnded(season, eps, today)).isTrue()
+  }
+
+  private fun episodeDb(
+    id: Long,
+    number: Int,
+    isWatched: Boolean,
+    firstAired: ZonedDateTime?,
+  ) = EpisodeDb(
+    idTrakt = id,
+    idSeason = 2L,
+    idShowTrakt = 10L,
+    idShowTvdb = 0L,
+    idShowImdb = "",
+    idShowTmdb = 0L,
+    seasonNumber = 1,
+    episodeNumber = number,
+    episodeNumberAbs = null,
+    episodeOverview = "",
+    title = "Ep $number",
+    firstAired = firstAired,
+    commentsCount = 0,
+    rating = 0f,
+    runtime = 30,
+    votesCount = 0,
+    isWatched = isWatched,
+    lastExportedAt = null,
+    lastWatchedAt = if (isWatched) now.minusDays(1) else null,
+  )
 }

@@ -1,5 +1,6 @@
 package com.michaldrabik.ui_progress_movies.main
 
+import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
 import com.michaldrabik.data_remote.scrob.model.EnrichedMovieMetadata
 import com.michaldrabik.data_remote.scrob.model.LifecycleStage
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
@@ -113,5 +114,28 @@ class ShowboxdMoviesHelperTest {
       selectedGenreSlugs = setOf("time-travel"),
     )
     assertEquals(listOf("Edge of Tomorrow", "Looper"), timeTravelMatches.map { it.movie.title })
+  }
+
+  @Test
+  fun `resolveAudienceScorePercent does not multiply low Metascore by 10`() {
+    val lowMeta = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(20L)), rating = 7.4f),
+      priority = MoviePriority.MEDIUM,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "Terrible Movie",
+        year = 2024,
+        metascore = "8",
+        rtAudienceScore = "9%",
+        imdbScore = "3.2",
+        stage = LifecycleStage.AVAILABLE,
+      ),
+    )
+
+    assertEquals(8, ShowboxdMoviesHelper.resolveAudienceScorePercent(AudienceRatingService.METASCORE, lowMeta))
+    assertEquals(9, ShowboxdMoviesHelper.resolveAudienceScorePercent(AudienceRatingService.ROTTEN_TOMATOES, lowMeta))
+    assertEquals(32, ShowboxdMoviesHelper.resolveAudienceScorePercent(AudienceRatingService.IMDB, lowMeta))
+    assertEquals(74, ShowboxdMoviesHelper.resolveAudienceScorePercent(AudienceRatingService.TMDB, lowMeta))
   }
 }

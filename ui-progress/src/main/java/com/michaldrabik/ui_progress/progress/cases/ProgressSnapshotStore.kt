@@ -14,6 +14,7 @@ import com.michaldrabik.ui_model.ImageFamily
 import com.michaldrabik.ui_model.ImageSource
 import com.michaldrabik.ui_model.ImageStatus
 import com.michaldrabik.ui_model.ImageType
+import com.michaldrabik.ui_model.ProgressNextEpisodeType
 import com.michaldrabik.ui_model.Season
 import com.michaldrabik.ui_model.Show
 import com.michaldrabik.ui_model.ShowStatus
@@ -40,7 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 object ProgressSnapshotStore {
   private const val MAGIC = 0x53425850 // "SBXP"
-  private const val VERSION = 1
+  private const val VERSION = 2
 
   private const val TAG_FILTERS = 1
   private const val TAG_HEADER = 2
@@ -72,6 +73,7 @@ object ProgressSnapshotStore {
   fun read(
     filesDir: File,
     dateFormat: DateTimeFormatter,
+    expectedNextEpisodeType: ProgressNextEpisodeType,
   ): List<ProgressListItem>? {
     val memBytes = preloadedBytes
     val stream = if (memBytes != null) {
@@ -86,6 +88,8 @@ object ProgressSnapshotStore {
       DataInputStream(stream).use { inp ->
         if (inp.readInt() != MAGIC) return null
         if (inp.readInt() != VERSION) return null
+        val storedMode = readStr(inp)
+        if (storedMode != expectedNextEpisodeType.name) return null
         val count = inp.readInt()
         if (count < 0 || count > 5000) return null
         val out = ArrayList<ProgressListItem>(count)
@@ -105,6 +109,7 @@ object ProgressSnapshotStore {
   fun write(
     filesDir: File,
     items: List<ProgressListItem>,
+    nextEpisodeType: ProgressNextEpisodeType,
   ) {
     synchronized(writeLock) {
       runCatching {
@@ -114,6 +119,7 @@ object ProgressSnapshotStore {
         DataOutputStream(BufferedOutputStream(FileOutputStream(tmp), 32 * 1024)).use { out ->
           out.writeInt(MAGIC)
           out.writeInt(VERSION)
+          writeStr(out, nextEpisodeType.name)
           out.writeInt(items.size)
           for (item in items) {
             when (item) {

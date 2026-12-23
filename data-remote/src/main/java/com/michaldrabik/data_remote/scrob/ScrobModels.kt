@@ -65,6 +65,7 @@ data class ScrobEpisodeItem(
   val tmdbRating: Float = 0f,
   val userRating10: Float? = null,
   val watched: Boolean = false,
+  val watchedAt: String = "",
   val stillPath: String = "",
 )
 

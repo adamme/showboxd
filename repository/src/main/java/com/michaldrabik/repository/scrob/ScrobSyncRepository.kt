@@ -233,6 +233,33 @@ class ScrobSyncRepository @Inject constructor(
 
     fun deterministicEpisodeId(showTmdbId: Long, seasonNumber: Int, episodeNumber: Int): Long =
       -((abs(showTmdbId) * 100_000L) + (seasonNumber * 1000L) + episodeNumber + NEGATIVE_TMDB_OFFSET)
+
+    internal fun resolveSyncedEpisodeWatchedAt(
+      isWatched: Boolean,
+      historyWatchedAt: ZonedDateTime?,
+      remoteEpisodeWatchedAt: ZonedDateTime?,
+      localWatchedAt: ZonedDateTime?,
+    ): ZonedDateTime? {
+      if (!isWatched) return null
+      return historyWatchedAt ?: remoteEpisodeWatchedAt ?: localWatchedAt
+    }
+
+    internal fun shouldClearPhantomWatchedAt(
+      localWatchedAtMs: Long,
+      nowMs: Long,
+      quickMode: Boolean,
+      historyExhausted: Boolean,
+      oldestFetchedHistoryMs: Long?,
+      showHasHistoryInWindow: Boolean,
+    ): Boolean {
+      if ((nowMs - localWatchedAtMs) < 120_000L) return false
+      if (oldestFetchedHistoryMs == null) return false
+      return if (!quickMode) {
+        historyExhausted || localWatchedAtMs >= oldestFetchedHistoryMs
+      } else {
+        showHasHistoryInWindow && localWatchedAtMs > oldestFetchedHistoryMs
+      }
+    }
   }
 
   private val syncMutex = Mutex()
@@ -247,6 +274,7 @@ class ScrobSyncRepository @Inject constructor(
   private val attemptedAudienceBackfill = ConcurrentHashMap<Long, Long>()
   private val attemptedShowAudienceBackfill = ConcurrentHashMap<Long, Long>()
   private val inFlightCandidatePrefetch = ConcurrentHashMap.newKeySet<String>()
+  private val cachedEpisodeHistoryByKey = ConcurrentHashMap<Triple<Long, Int, Int>, ZonedDateTime>()
 
   private val prefsStateLock = Any()
   private val diarySnapshotLock = Any()
@@ -980,34 +1008,56 @@ class ScrobSyncRepository @Inject constructor(
     unratedPrompts: MutableList<PendingRatePrompt>,
     localChanged: AtomicBoolean,
   ) {
-    val (nextUpItems, progressShows, episodeHistoryEvents) = coroutineScope {
+    val (nextUpItems, progressShows, episodeHistoryFetch) = coroutineScope {
       val nextUpDef = async { runCatching { scrob.fetchNextUpShows(limit = 100) }.getOrDefault(emptyList()) }
       val progressDef = async { runCatching { scrob.fetchProgressShows() }.getOrDefault(emptyList()) }
       val epHistDef = async {
         if (quickMode) {
-          runCatching { scrob.fetchHistory(page = 1, pageSize = 50, type = "episode") }.getOrDefault(emptyList())
+          val pageResult = runCatching { scrob.fetchHistory(page = 1, pageSize = 50, type = "episode") }
+          val pageItems = pageResult.getOrNull().orEmpty()
+          pageItems to (pageResult.isSuccess && pageItems.size < 50)
         } else {
-          buildList {
-            for (p in 1..12) {
-              val pageItems = runCatching { scrob.fetchHistory(page = p, pageSize = 100, type = "episode") }.getOrDefault(emptyList())
-              if (pageItems.isEmpty()) break
+          var exhausted = false
+          var fetchFailed = false
+          val items = buildList {
+            for (p in 1..30) {
+              val pageResult = runCatching { scrob.fetchHistory(page = p, pageSize = 100, type = "episode") }
+              if (pageResult.isFailure) {
+                fetchFailed = true
+                break
+              }
+              val pageItems = pageResult.getOrNull().orEmpty()
+              if (pageItems.isEmpty()) {
+                exhausted = true
+                break
+              }
               addAll(pageItems)
-              val oldestWa = pageItems.lastOrNull()?.watchedAt.orEmpty()
-              if (oldestWa.isNotBlank() && oldestWa < "2026-01-01") break
+              if (pageItems.size < 100) {
+                exhausted = true
+                break
+              }
             }
           }
+          items to (exhausted && !fetchFailed)
         }
       }
       Triple(nextUpDef.await(), progressDef.await(), epHistDef.await())
     }
+    val (episodeHistoryEvents, historyExhausted) = episodeHistoryFetch
 
     val episodeHistoryByKey = HashMap<Triple<Long, Int, Int>, ZonedDateTime>()
     val seasonHistoryByKey = HashMap<Pair<Long, Int>, ZonedDateTime>()
+    var oldestFetchedHistoryMs: Long? = null
     for (ev in episodeHistoryEvents) {
+      val zdt = parseIsoToZonedDateTime(ev.watchedAt) ?: continue
+      val evMs = zdt.toInstant().toEpochMilli()
+      val curOldest = oldestFetchedHistoryMs
+      if (curOldest == null || evMs < curOldest) {
+        oldestFetchedHistoryMs = evMs
+      }
       val showTmdb = ev.showTmdbId ?: ev.media.tmdbId
       val sNum = ev.seasonNumber ?: continue
       val eNum = ev.episodeNumber
-      val zdt = parseIsoToZonedDateTime(ev.watchedAt) ?: continue
       if (showTmdb > 0L) {
         if (eNum != null) {
           val epKey = Triple(showTmdb, sNum, eNum)
@@ -1017,6 +1067,14 @@ class ScrobSyncRepository @Inject constructor(
         val sKey = showTmdb to sNum
         val prevS = seasonHistoryByKey[sKey]
         if (prevS == null || zdt.isAfter(prevS)) seasonHistoryByKey[sKey] = zdt
+      }
+    }
+    if (episodeHistoryByKey.isNotEmpty()) {
+      for ((k, v) in episodeHistoryByKey) {
+        val prev = cachedEpisodeHistoryByKey[k]
+        if (prev == null || v.isAfter(prev)) {
+          cachedEpisodeHistoryByKey[k] = v
+        }
       }
     }
 
@@ -1064,7 +1122,6 @@ class ScrobSyncRepository @Inject constructor(
     val myShowsWatchedUpdates = HashMap<Long, Long>()
     val episodesToHeal = ArrayList<EpisodeDb>()
     val showsNeedingDetail = ArrayList<Triple<ScrobMediaItem, Show, Boolean>>()
-    val cutoff2026Ms = 1767225600000L // 2026-01-01T00:00:00Z
     val nowMs = nowUtcMillis()
 
     for ((pm, show) in resolvedShows) {
@@ -1101,11 +1158,7 @@ class ScrobSyncRepository @Inject constructor(
       }
 
       if (pm.tmdbId > 0L && localEps.isNotEmpty()) {
-        val localSeasons = seasonsByShowId[show.traktId].orEmpty()
-        val seasonAirByNum = localSeasons.associate { it.seasonNumber to it.seasonFirstAired }
-        val latestHistSeasonNum = seasonHistoryByKey.keys
-          .filter { it.first == pm.tmdbId }
-          .maxOfOrNull { it.second }
+        val showHasHistoryInWindow = episodeHistoryMaxByShowTmdb.containsKey(pm.tmdbId)
         for (ep in localEps) {
           val histZdt = episodeHistoryByKey[Triple(pm.tmdbId, ep.seasonNumber, ep.episodeNumber)]
           if (histZdt != null) {
@@ -1115,15 +1168,17 @@ class ScrobSyncRepository @Inject constructor(
             continue
           }
           if (!ep.isWatched || ep.seasonNumber <= 0) continue
-          if (seasonHistoryByKey.containsKey(pm.tmdbId to ep.seasonNumber)) continue
           val watchedMs = ep.lastWatchedAt?.toInstant()?.toEpochMilli() ?: continue
-          val seasonAired = seasonAirByNum[ep.seasonNumber]
-          val airedMs = (ep.firstAired ?: seasonAired)?.toInstant()?.toEpochMilli()
-          val isPre2026Season = airedMs != null && airedMs < cutoff2026Ms
-          val isOlderThanLatestActive = latestHistSeasonNum != null && ep.seasonNumber < latestHistSeasonNum
-          if (watchedMs >= cutoff2026Ms && (isPre2026Season || isOlderThanLatestActive)) {
-            val healedDate = ep.firstAired ?: seasonAired
-            episodesToHeal.add(ep.copy(lastWatchedAt = healedDate))
+          if (shouldClearPhantomWatchedAt(
+              localWatchedAtMs = watchedMs,
+              nowMs = nowMs,
+              quickMode = quickMode,
+              historyExhausted = historyExhausted,
+              oldestFetchedHistoryMs = oldestFetchedHistoryMs,
+              showHasHistoryInWindow = showHasHistoryInWindow,
+            )
+          ) {
+            episodesToHeal.add(ep.copy(lastWatchedAt = null))
           }
         }
       }
@@ -1201,7 +1256,7 @@ class ScrobSyncRepository @Inject constructor(
                 val effectiveNextUp = nextUp?.takeIf { !it.watched }
                 if (needsFullTitleRepair) {
                   val repairPrompts = ArrayList<PendingRatePrompt>()
-                  syncShowFullEpisodesFromScrob(show, repairPrompts)
+                  syncShowFullEpisodesFromScrob(show, repairPrompts, episodeHistoryByKey)
                   if (repairPrompts.isNotEmpty()) {
                     synchronized(unratedPrompts) { unratedPrompts.addAll(repairPrompts) }
                   }
@@ -1221,14 +1276,27 @@ class ScrobSyncRepository @Inject constructor(
                       .maxByOrNull { it.seasonNumber }?.seasonNumber
                     ?: detail.seasons.filter { it.seasonNumber > 0 }.maxByOrNull { it.seasonNumber }?.seasonNumber
                   val localShowSeasons = seasonsByShowId[richShow.traktId].orEmpty()
+                  val localShowEps = episodesByShowId[richShow.traktId].orEmpty()
                   val seasonsToFetch = LinkedHashSet<Int>().apply {
                     if (primarySeasonNum != null && primarySeasonNum > 0) add(primarySeasonNum)
+                    for ((tmdbId, sNum) in seasonHistoryByKey.keys) {
+                      if (tmdbId == pm.tmdbId && sNum > 0) add(sNum)
+                    }
                     for (ss in detail.seasons) {
-                      if (ss.seasonNumber > 0 && ss.watched) {
-                        val localS = localShowSeasons.firstOrNull { it.seasonNumber == ss.seasonNumber }
-                        if (localS == null || !localS.isWatched) {
+                      if (ss.seasonNumber <= 0) continue
+                      val localS = localShowSeasons.firstOrNull { it.seasonNumber == ss.seasonNumber }
+                      val localSEps = localShowEps.filter { it.seasonNumber == ss.seasonNumber }
+                      val localSWatchedCount = localSEps.count { it.isWatched }
+                      if (ss.watched) {
+                        if (localS == null || !localS.isWatched || localSEps.size < ss.episodeCount) {
                           add(ss.seasonNumber)
                         }
+                      } else if (
+                        ss.episodesWatched > 0 ||
+                        ss.watchPct > 0f ||
+                        localSWatchedCount != ss.episodesWatched
+                      ) {
+                        add(ss.seasonNumber)
                       }
                     }
                   }
@@ -1748,6 +1816,7 @@ class ScrobSyncRepository @Inject constructor(
   suspend fun syncShowFullEpisodesFromScrob(
     show: Show,
     unratedPrompts: MutableList<PendingRatePrompt>? = null,
+    episodeHistoryByKey: Map<Triple<Long, Int, Int>, ZonedDateTime> = emptyMap(),
   ): List<Season> = withContext(Dispatchers.IO) {
     if (!remoteSource.scrobConfig.isScrobConfigured || show.ids.tmdb.id <= 0L) {
       return@withContext emptyList()
@@ -1777,7 +1846,18 @@ class ScrobSyncRepository @Inject constructor(
       seasonsEpisodes = rawFetchedBySeason,
     )
 
-    syncShowSeasonsWithAllFetchedEpisodes(updatedShow, detail.seasons, fetchedBySeason, unratedPrompts)
+    val mergedEpisodeHistory = if (episodeHistoryByKey.isNotEmpty()) {
+      episodeHistoryByKey
+    } else {
+      cachedEpisodeHistoryByKey
+    }
+    syncShowSeasonsWithAllFetchedEpisodes(
+      show = updatedShow,
+      scrobSeasons = detail.seasons,
+      fetchedBySeason = fetchedBySeason,
+      unratedPrompts = unratedPrompts,
+      episodeHistoryByKey = mergedEpisodeHistory,
+    )
     saveEpisodeStills(
       showTmdbId = updatedShow.ids.tmdb.id,
       showTvdbId = updatedShow.ids.tvdb.id,
@@ -1834,6 +1914,7 @@ class ScrobSyncRepository @Inject constructor(
     scrobSeasons: List<ScrobSeasonState>,
     fetchedBySeason: Map<Int, List<ScrobEpisodeItem>>,
     unratedPrompts: MutableList<PendingRatePrompt>? = null,
+    episodeHistoryByKey: Map<Triple<Long, Int, Int>, ZonedDateTime> = emptyMap(),
   ) {
     val existingSeasons = localSource.seasons.getAllByShowId(show.traktId)
     val existingEpisodes = localSource.episodes.getAllByShowId(show.traktId)
@@ -1908,7 +1989,9 @@ class ScrobSyncRepository @Inject constructor(
         val localRating = localSource.ratings.getAllByType(listOf(seasonId), "season").firstOrNull()
         val wasWatchedLocally = localMatch?.isWatched == true
         val watchedMs = localEpisodesForSeasonDate(existingEpisodes.filter { it.seasonNumber == ss.seasonNumber })
-          ?.toInstant()?.toEpochMilli() ?: nowUtcMillis()
+          ?.toInstant()?.toEpochMilli()
+          ?: firstAiredZdt?.toInstant()?.toEpochMilli()
+          ?: 0L
         if (localRating == null) {
           val isRecentCompletion = watchedMs >= nowUtcMillis() - RECENT_RATE_PROMPT_WINDOW_MS ||
             (watchedMs <= 0L && !wasWatchedLocally && existingSeasons.isNotEmpty())
@@ -1931,10 +2014,6 @@ class ScrobSyncRepository @Inject constructor(
         }
       }
 
-      val latestWatchedSeasonNum = scrobSeasons
-        .filter { it.seasonNumber > 0 && (it.watched || it.episodesWatched > 0) }
-        .maxOfOrNull { it.seasonNumber }
-
       for (scEp in eps) {
         val localEp = existingEpisodes.firstOrNull {
           it.seasonNumber == ss.seasonNumber && it.episodeNumber == scEp.episodeNumber
@@ -1943,15 +2022,14 @@ class ScrobSyncRepository @Inject constructor(
         val epAired = mergeEpisodeAirDate(parseIsoDateToUtcNoon(scEp.airDate), localEp?.firstAired)
           ?: dbSeason.seasonFirstAired
         val watched = scEp.watched
-        val watchedAt = if (watched) {
-          localEp?.lastWatchedAt ?: if (ss.seasonNumber == latestWatchedSeasonNum) {
-            fallbackNow.minusMinutes((1000 - scEp.episodeNumber).toLong())
-          } else {
-            epAired ?: dbSeason.seasonFirstAired
-          }
-        } else {
-          null
-        }
+        val histZdt = episodeHistoryByKey[Triple(show.ids.tmdb.id, ss.seasonNumber, scEp.episodeNumber)]
+        val remoteEpWatchedZdt = parseIsoToZonedDateTime(scEp.watchedAt)
+        val watchedAt = resolveSyncedEpisodeWatchedAt(
+          isWatched = watched,
+          historyWatchedAt = histZdt,
+          remoteEpisodeWatchedAt = remoteEpWatchedZdt,
+          localWatchedAt = localEp?.lastWatchedAt,
+        )
         episodeEntities.add(
           EpisodeDb(
             idTrakt = epId,
@@ -2229,17 +2307,14 @@ class ScrobSyncRepository @Inject constructor(
               dbSeason.seasonFirstAired
             }
             val epAired = mergeEpisodeAirDate(parsedAir, localEp?.firstAired) ?: fallbackAir
-            val watchedOffsetSec = ((ss.seasonNumber * 1000L) + scEp.episodeNumber - 100_000L)
             val histZdt = episodeHistoryByKey[Triple(show.ids.tmdb.id, ss.seasonNumber, scEp.episodeNumber)]
-            val watchedAt = if (isWatched) {
-              histZdt ?: seasonHistZdt ?: if (ss.seasonNumber == latestWatchedSeasonNum) {
-                localEp?.lastWatchedAt ?: baseWatchedZdt.plusSeconds(watchedOffsetSec)
-              } else {
-                epAired ?: dbSeason.seasonFirstAired
-              }
-            } else {
-              null
-            }
+            val remoteEpWatchedZdt = parseIsoToZonedDateTime(scEp.watchedAt)
+            val watchedAt = resolveSyncedEpisodeWatchedAt(
+              isWatched = isWatched,
+              historyWatchedAt = histZdt,
+              remoteEpisodeWatchedAt = remoteEpWatchedZdt,
+              localWatchedAt = localEp?.lastWatchedAt,
+            )
             episodeEntities.add(
               EpisodeDb(
                 idTrakt = epId,
@@ -2278,24 +2353,19 @@ class ScrobSyncRepository @Inject constructor(
               recentLocalWatch -> true
               isNextUpEp -> false
               ss.watched -> true
-              nextUp != null && ss.seasonNumber < nextUp.seasonNumber -> true
-              nextUp != null && ss.seasonNumber == nextUp.seasonNumber && epNum < nextUp.episodeNumber -> true
+              localEp != null -> localEp.isWatched
               ss.episodesWatched > 0 && epNum <= ss.episodesWatched -> true
               else -> false
             }
             val parsedNextUpAir = if (isNextUpEp) parseIsoDateToUtcNoon(nextUp?.airDate.orEmpty()) else null
             val epAired = parsedNextUpAir ?: localEp?.firstAired ?: dbSeason.seasonFirstAired ?: fallbackNow.minusDays(1)
-            val watchedOffsetSec = ((ss.seasonNumber * 1000L) + epNum - 100_000L)
             val histZdt = episodeHistoryByKey[Triple(show.ids.tmdb.id, ss.seasonNumber, epNum)]
-            val watchedAt = if (isWatched) {
-              histZdt ?: seasonHistZdt ?: if (ss.seasonNumber == latestWatchedSeasonNum) {
-                localEp?.lastWatchedAt ?: baseWatchedZdt.plusSeconds(watchedOffsetSec)
-              } else {
-                epAired ?: dbSeason.seasonFirstAired
-              }
-            } else {
-              null
-            }
+            val watchedAt = resolveSyncedEpisodeWatchedAt(
+              isWatched = isWatched,
+              historyWatchedAt = histZdt,
+              remoteEpisodeWatchedAt = null,
+              localWatchedAt = localEp?.lastWatchedAt,
+            )
             episodeEntities.add(
               EpisodeDb(
                 idTrakt = epId,
@@ -4417,6 +4487,7 @@ class ScrobSyncRepository @Inject constructor(
           val latestEpMs = episodes.mapNotNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() }.maxOrNull()
           val watchedZdt = latestEpMs?.let { ZonedDateTime.ofInstant(Instant.ofEpochMilli(it), localZone) }
             ?: r?.ratedAt?.withZoneSameInstant(localZone)
+            ?: seasonDb.seasonFirstAired?.withZoneSameInstant(localZone)
             ?: show.updatedAt.takeIf { it > 0L }?.let { ZonedDateTime.ofInstant(Instant.ofEpochMilli(it), localZone) }
             ?: ZonedDateTime.now(localZone)
           val posterUrl = showPosterByTmdb[show.ids.tmdb.id]?.let { mappers.image.fromDatabase(it).fullFileUrl }.orEmpty()

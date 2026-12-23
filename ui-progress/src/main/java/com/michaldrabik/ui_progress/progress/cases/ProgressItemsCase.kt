@@ -91,6 +91,7 @@ class ProgressItemsCase @Inject constructor(
           val restored = ProgressSnapshotStore.read(
             filesDir = appContext.filesDir,
             dateFormat = dateFormatProvider.loadFullHourFormat(),
+            expectedNextEpisodeType = currentType,
           )
           if (restored != null) {
             cachedEmptyQueryItems = restored
@@ -111,11 +112,12 @@ class ProgressItemsCase @Inject constructor(
 
   fun updateCachedItems(items: List<ProgressListItem>?, scope: CoroutineScope) {
     if (items == null) return
+    val currentType = settingsRepository.progressNextEpisodeType
     cachedEmptyQueryItems = items
     cachedItemsTimestampMs = System.currentTimeMillis()
-    cachedNextEpisodeType = settingsRepository.progressNextEpisodeType
+    cachedNextEpisodeType = currentType
     scope.launch(dispatchers.IO) {
-      ProgressSnapshotStore.write(appContext.filesDir, items)
+      ProgressSnapshotStore.write(appContext.filesDir, items, currentType)
     }
   }
 
@@ -141,7 +143,7 @@ class ProgressItemsCase @Inject constructor(
           cachedItemsTimestampMs = System.currentTimeMillis()
           cachedNextEpisodeType = nextEpisodeType
           snapshotChecked = true
-          ProgressSnapshotStore.write(appContext.filesDir, emptyList())
+          ProgressSnapshotStore.write(appContext.filesDir, emptyList(), nextEpisodeType)
         }
         return@withContext emptyList()
       }
@@ -268,7 +270,7 @@ class ProgressItemsCase @Inject constructor(
         cachedItemsTimestampMs = System.currentTimeMillis()
         cachedNextEpisodeType = nextEpisodeType
         snapshotChecked = true
-        ProgressSnapshotStore.write(appContext.filesDir, result)
+        ProgressSnapshotStore.write(appContext.filesDir, result, nextEpisodeType)
       }
       result
     }

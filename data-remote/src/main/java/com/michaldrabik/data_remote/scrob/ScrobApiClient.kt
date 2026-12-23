@@ -595,6 +595,8 @@ class ScrobApiClient @Inject constructor(
           .take(10)
         val epStill = ep.optCleanString("still_path")
           .ifBlank { ep.optCleanString("poster_path") }
+        val epWatchedAt = ep.optCleanString("watched_at")
+          .ifBlank { ep.optCleanString("last_watched_at") }
         add(
           ScrobEpisodeItem(
             id = ep.optLong("id", 0L),
@@ -609,6 +611,7 @@ class ScrobApiClient @Inject constructor(
             userRating10 = ep.takeIf { it.has("user_rating") && !it.isNull("user_rating") }
               ?.optDouble("user_rating")?.toFloat(),
             watched = ep.optBoolean("watched", false),
+            watchedAt = epWatchedAt,
             stillPath = normalizePosterUrl(epStill),
           ),
         )
@@ -717,15 +720,15 @@ class ScrobApiClient @Inject constructor(
             watchedAt = row.optString("watched_at", ""),
             completed = row.optBoolean("completed", true),
             source = row.optString("source", ""),
-            seasonNumber = if (mediaObj.has("season_number") && !mediaObj.isNull("season_number")) {
-              mediaObj.optInt("season_number")
-            } else {
-              null
+            seasonNumber = when {
+              mediaObj.has("season_number") && !mediaObj.isNull("season_number") -> mediaObj.optInt("season_number")
+              row.has("season_number") && !row.isNull("season_number") -> row.optInt("season_number")
+              else -> null
             },
-            episodeNumber = if (mediaObj.has("episode_number") && !mediaObj.isNull("episode_number")) {
-              mediaObj.optInt("episode_number")
-            } else {
-              null
+            episodeNumber = when {
+              mediaObj.has("episode_number") && !mediaObj.isNull("episode_number") -> mediaObj.optInt("episode_number")
+              row.has("episode_number") && !row.isNull("episode_number") -> row.optInt("episode_number")
+              else -> null
             },
             episodeTitle = mediaObj.optString("episode_title", "").takeIf { it.isNotBlank() },
             showTmdbId = mediaObj.optLong("show_tmdb_id", row.optLong("show_tmdb_id", 0L)).takeIf { it > 0 },

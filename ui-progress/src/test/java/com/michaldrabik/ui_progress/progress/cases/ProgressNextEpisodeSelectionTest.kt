@@ -199,6 +199,25 @@ class ProgressNextEpisodeSelectionTest {
   }
 
   @Test
+  fun `LAST_WATCHED picks Season 1 next when S1 was watched most recently and S3 has null watch date`() {
+    val episodes = listOf(
+      ep(1, 1, watched = true, lastWatchedAt = now.minusDays(30)),
+      ep(1, 2, watched = false),
+      ep(1, 5, watched = true, lastWatchedAt = now.minusHours(3)),
+      ep(1, 6, watched = false),
+      ep(2, 4, watched = true, lastWatchedAt = now.minusDays(60)),
+      ep(2, 5, watched = false),
+      ep(3, 2, watched = true, lastWatchedAt = null),
+      ep(3, 3, watched = false),
+    )
+
+    val result = ProgressItemsCase.findNextEpisode(episodes, upcomingLimit, ProgressNextEpisodeType.LAST_WATCHED)
+
+    assertThat(result?.seasonNumber).isEqualTo(1)
+    assertThat(result?.episodeNumber).isEqualTo(6)
+  }
+
+  @Test
   fun `specials season 0 is ignored in all modes`() {
     val episodes = listOf(
       ep(0, 1, watched = false),

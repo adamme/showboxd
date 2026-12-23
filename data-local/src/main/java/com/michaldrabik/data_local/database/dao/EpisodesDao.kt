@@ -38,7 +38,16 @@ interface EpisodesDao : EpisodesLocalDataSource {
   ): Boolean
 
   @Query("SELECT * FROM episodes WHERE id_trakt IN(:episodesIds)")
-  override suspend fun getAll(episodesIds: List<Long>): List<Episode>
+  suspend fun getAllChunk(episodesIds: List<Long>): List<Episode>
+
+  @Transaction
+  override suspend fun getAll(episodesIds: List<Long>): List<Episode> {
+    if (episodesIds.isEmpty()) return emptyList()
+    if (episodesIds.size <= 500) return getAllChunk(episodesIds)
+    val result = ArrayList<Episode>(episodesIds.size)
+    episodesIds.chunked(500).forEach { chunk -> result += getAllChunk(chunk) }
+    return result
+  }
 
   @Query("SELECT * FROM episodes WHERE id_season = :seasonTraktId ORDER BY episode_number ASC")
   override suspend fun getAllForSeason(seasonTraktId: Long): List<Episode>

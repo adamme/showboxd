@@ -55,7 +55,7 @@ class ShowContextMenuMyShowsCase @Inject constructor(
       transactions.withTransaction {
         val localSeasons = localSource.seasons.getAllByShowId(traktId.id)
         val localEpisodes = localSource.episodes.getAllByShowId(traktId.id)
-        val lastWatchedAt = localEpisodes.maxByOrNull { it.lastWatchedAt != null }?.lastWatchedAt?.toMillis() ?: 0L
+        val lastWatchedAt = localEpisodes.mapNotNull { it.lastWatchedAt?.toMillis() }.maxOrNull() ?: 0L
 
         showsRepository.myShows.insert(traktId, lastWatchedAt)
 

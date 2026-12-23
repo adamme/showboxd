@@ -313,14 +313,17 @@ class ProgressMoviesMainFragment :
 
   private fun showTonightEnlargedModal(initialIndex: Int) {
     if (tonightTop5.isEmpty()) return
+    val modalPool = tonightTop5.toMutableList()
     ShowboxdMoviesHelper.showEnlargedPosterModal(
       context = requireContext(),
-      pool = tonightTop5,
+      pool = modalPool,
       initialIndex = initialIndex,
       ratingService = scrobConfig.audienceRatingService,
       secondaryButtonText = { entry -> if (entry.isPinnedTop5) "Unpin from Browse" else "Pin to Browse" },
       onSecondaryClick = { entry, refreshModal ->
         val nowPinned = scrobSyncRepository.toggleTop5Pin(entry.movie.ids.tmdb.id)
+        val idx = modalPool.indexOfFirst { it.movie.traktId == entry.movie.traktId }
+        if (idx >= 0) modalPool[idx] = modalPool[idx].copy(isPinnedTop5 = nowPinned)
         Toast.makeText(
           requireContext(),
           if (nowPinned) "Pinned \"${entry.movie.title}\" to top of released movies" else "Unpinned \"${entry.movie.title}\"",

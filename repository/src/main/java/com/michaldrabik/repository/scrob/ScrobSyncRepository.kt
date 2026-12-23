@@ -498,28 +498,16 @@ class ScrobSyncRepository @Inject constructor(
             val livePriorities = priorityByTmdbId
             val liveFavs = favoriteKeys
             val livePinned = remoteSource.scrobConfig.getPinnedTop5Ids().toHashSet()
-            val reconciled = if (livePriorities.isNotEmpty() || liveFavs.isNotEmpty() || livePinned.isNotEmpty()) {
-              restored.map { entry ->
-                val tmdbKey = entry.movie.ids.tmdb.id
-                val resolvedPrio = if (livePriorities.isNotEmpty()) {
-                  livePriorities[tmdbKey] ?: MoviePriority.UNPRIORITIZED
-                } else {
-                  entry.priority
-                }
-                val resolvedHeart = if (liveFavs.isNotEmpty()) {
-                  liveFavs.contains(tmdbKey to "movie")
-                } else {
-                  entry.isHearted
-                }
-                val resolvedPin = livePinned.contains(tmdbKey)
-                if (entry.priority == resolvedPrio && entry.isHearted == resolvedHeart && entry.isPinnedTop5 == resolvedPin) {
-                  entry
-                } else {
-                  entry.copy(priority = resolvedPrio, isHearted = resolvedHeart, isPinnedTop5 = resolvedPin)
-                }
+            val reconciled = restored.map { entry ->
+              val tmdbKey = entry.movie.ids.tmdb.id
+              val resolvedPrio = livePriorities[tmdbKey] ?: MoviePriority.UNPRIORITIZED
+              val resolvedHeart = liveFavs.contains(tmdbKey to "movie")
+              val resolvedPin = livePinned.contains(tmdbKey)
+              if (entry.priority == resolvedPrio && entry.isHearted == resolvedHeart && entry.isPinnedTop5 == resolvedPin) {
+                entry
+              } else {
+                entry.copy(priority = resolvedPrio, isHearted = resolvedHeart, isPinnedTop5 = resolvedPin)
               }
-            } else {
-              restored
             }
             cachedWatchlistMovieEntries = reconciled
             watchlistCacheDirty = false
@@ -1432,7 +1420,7 @@ class ScrobSyncRepository @Inject constructor(
     for (ev in movieHistory) {
       val media = ev.media
       if (media.type != "movie") continue
-      val watchedMs = parseIsoToMillis(ev.watchedAt)
+      val watchedMs = parseIsoToMillisOrNull(ev.watchedAt) ?: continue
       if (media.tmdbId > 0L) {
         val prev = historyWatchedAtByTmdb[media.tmdbId]
         if (prev == null || watchedMs > prev) historyWatchedAtByTmdb[media.tmdbId] = watchedMs
@@ -2053,7 +2041,10 @@ class ScrobSyncRepository @Inject constructor(
         val epId = localEp?.idTrakt ?: deterministicEpisodeId(show.ids.tmdb.id, ss.seasonNumber, scEp.episodeNumber)
         val epAired = mergeEpisodeAirDate(parseIsoDateToUtcNoon(scEp.airDate), localEp?.firstAired)
           ?: dbSeason.seasonFirstAired
-        val watched = scEp.watched
+        val recentLocalWatch = localEp?.isWatched == true &&
+          localEp.lastWatchedAt != null &&
+          (System.currentTimeMillis() - localEp.lastWatchedAt!!.toInstant().toEpochMilli()) < 120_000L
+        val watched = if (recentLocalWatch) true else scEp.watched
         val histZdt = episodeHistoryByKey[Triple(show.ids.tmdb.id, ss.seasonNumber, scEp.episodeNumber)]
         val remoteEpWatchedZdt = parseIsoToZonedDateTime(scEp.watchedAt)
         val watchedAt = resolveSyncedEpisodeWatchedAt(
@@ -4277,7 +4268,7 @@ class ScrobSyncRepository @Inject constructor(
       bgScope.launch {
         syncMutex.withLock {
           if (updateSeasonWatchDate) {
-            if (allSeasonEpsWatched || seasonEpsForSync.isEmpty()) {
+            if (allSeasonEpsWatched && seasonEpsForSync.isNotEmpty()) {
               runCatching { remoteSource.scrob.deleteSeasonWatched(tmdbId, season.number) }
               runCatching {
                 remoteSource.scrob.postSeasonWatched(
@@ -4500,7 +4491,10 @@ class ScrobSyncRepository @Inject constructor(
                 ratedCount++
               }
             }
-            val allWatched = seasons.all { it.isWatched }
+            val allWatched = seasons.all { s ->
+              val eps = episodesBySeasonId[s.idTrakt].orEmpty()
+              isSeasonCompletedAndEnded(s, eps, today)
+            }
             val isComplete = allWatched &&
               (show.status == ShowStatus.ENDED || show.status == ShowStatus.CANCELED || ratedCount == seasons.size)
             val avg = if (isComplete && ratedCount > 0) {
@@ -4633,12 +4627,19 @@ class ScrobSyncRepository @Inject constructor(
     }
     val epsByShowId = allEps.groupBy { it.idShowTrakt }
 
+    val today = LocalDate.now()
+    val allSeasonsByShow = if (showIds.isNotEmpty()) {
+      localSource.seasons.getAllByShowsIds(showIds).groupBy { it.idShowTrakt }
+    } else {
+      emptyMap()
+    }
+    val epsBySeasonId = allEps.groupBy { it.idSeason }
+
     for (show in myShows) {
-      val seasonGroups = epsByShowId[show.traktId].orEmpty()
-        .filter { it.seasonNumber > 0 }
-        .groupBy { it.seasonNumber }
-      for ((_, seasonEps) in seasonGroups) {
-        if (seasonEps.isNotEmpty() && seasonEps.all { it.isWatched }) {
+      val showSeasons = allSeasonsByShow[show.traktId].orEmpty().filter { it.seasonNumber > 0 }
+      for (seasonDb in showSeasons) {
+        val seasonEps = epsBySeasonId[seasonDb.idTrakt].orEmpty()
+        if (isSeasonCompletedAndEnded(seasonDb, seasonEps, today)) {
           val maxWatchMs = seasonEps.mapNotNull { it.lastWatchedAt?.toInstant()?.toEpochMilli() }.maxOrNull() ?: continue
           val sYear = ZonedDateTime.ofInstant(Instant.ofEpochMilli(maxWatchMs), localZone).year
           watchedByYear[sYear] = (watchedByYear[sYear] ?: 0) + 1

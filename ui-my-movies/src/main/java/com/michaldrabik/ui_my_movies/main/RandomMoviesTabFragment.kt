@@ -68,6 +68,7 @@ class RandomMoviesTabFragment :
   private var carouselAdapter: TonightCarouselAdapter? = null
   private var layoutManager: LinearLayoutManager? = null
   private var renderedThumbStates: List<Long> = emptyList()
+  private var lastRenderedService: com.michaldrabik.data_remote.scrob.model.AudienceRatingService? = null
 
   override fun onViewCreated(
     view: View,
@@ -184,6 +185,10 @@ class RandomMoviesTabFragment :
   private fun reloadData(force: Boolean = true) {
     if (view == null || !isAdded) return
     if (!force && allWatchlistEntries.isNotEmpty() && scrobSyncRepository.isWatchlistMoviesCacheFresh()) {
+      if (lastRenderedService != scrobConfig.audienceRatingService) {
+        lastRenderedService = scrobConfig.audienceRatingService
+        rebuildCarousel()
+      }
       return
     }
     loadJob?.cancel()
@@ -193,10 +198,12 @@ class RandomMoviesTabFragment :
       }
       try {
         val loaded = scrobSyncRepository.loadWatchlistMovieEntries(forceRefreshMetadata = false)
+        val currentService = scrobConfig.audienceRatingService
         val changed = allWatchlistEntries.size != loaded.size || allWatchlistEntries != loaded
         allWatchlistEntries = loaded
         if (_binding != null && isAdded) {
-          if (changed || top5.isEmpty()) {
+          if (changed || top5.isEmpty() || lastRenderedService != currentService) {
+            lastRenderedService = currentService
             rebuildCarousel()
           }
           binding.tonightProgress.visibility = View.GONE
@@ -242,14 +249,17 @@ class RandomMoviesTabFragment :
   private fun showEnlargedModal(initialIndex: Int) {
     if (top5.isEmpty()) return
     val parent = parentFragment as? FollowedMoviesFragment
+    val modalPool = top5.toMutableList()
     ShowboxdMoviesHelper.showEnlargedPosterModal(
       context = requireContext(),
-      pool = top5,
+      pool = modalPool,
       initialIndex = initialIndex,
       ratingService = scrobConfig.audienceRatingService,
       secondaryButtonText = { entry -> if (entry.isPinnedTop5) "Unpin from Browse" else "Pin to Browse" },
       onSecondaryClick = { entry, refreshModal ->
         val nowPinned = scrobSyncRepository.toggleTop5Pin(entry.movie.ids.tmdb.id)
+        val idx = modalPool.indexOfFirst { it.movie.traktId == entry.movie.traktId }
+        if (idx >= 0) modalPool[idx] = modalPool[idx].copy(isPinnedTop5 = nowPinned)
         Toast.makeText(
           requireContext(),
           if (nowPinned) "Pinned \"${entry.movie.title}\" to top of released movies" else "Unpinned \"${entry.movie.title}\"",
@@ -417,6 +427,11 @@ class RandomMoviesTabFragment :
   }
 
   override fun onScrollReset() {
-    _binding?.tonightCarouselRecycler?.scrollToPosition(0)
+    val count = top5.size
+    if (count == 0) return
+    val center = (Int.MAX_VALUE / 2) - ((Int.MAX_VALUE / 2) % count)
+    _binding?.tonightCarouselRecycler?.scrollToPosition(center)
+    currentRealIndex = 0
+    renderFocusedMeta()
   }
 }

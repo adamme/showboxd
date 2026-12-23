@@ -131,9 +131,17 @@ object ShowboxdMoviesHelper {
     if (raw.isEmpty()) return null
     val numStr = Regex("""\d+(?:\.\d+)?""").find(raw)?.value ?: return null
     val num = numStr.toDoubleOrNull() ?: return null
-    return when {
-      raw.contains("%") || raw.contains("/100") || num > 10.0 -> kotlin.math.round(num).toInt().coerceIn(0, 100)
-      else -> kotlin.math.round(num * 10.0).toInt().coerceIn(0, 100)
+    return when (service) {
+      AudienceRatingService.ROTTEN_TOMATOES,
+      AudienceRatingService.METASCORE,
+      -> kotlin.math.round(num).toInt().coerceIn(0, 100)
+      AudienceRatingService.IMDB,
+      AudienceRatingService.TMDB,
+      -> if (raw.contains("%") || raw.contains("/100") || num > 10.0) {
+        kotlin.math.round(num).toInt().coerceIn(0, 100)
+      } else {
+        kotlin.math.round(num * 10.0).toInt().coerceIn(0, 100)
+      }
     }
   }
 
@@ -681,18 +689,30 @@ object ShowboxdMoviesHelper {
     }
     val b = DialogQuickPrioritizerBinding.inflate(LayoutInflater.from(context))
 
+    val pendingJobs = mutableListOf<kotlinx.coroutines.Job>()
+    fun notifyDoneAfterSaves() {
+      val jobsSnapshot = pendingJobs.toList()
+      if (jobsSnapshot.all { !it.isActive }) {
+        notifyDoneOnce()
+      } else {
+        scope.launch {
+          jobsSnapshot.forEach { it.join() }
+          notifyDoneOnce()
+        }
+      }
+    }
     val dialog = MaterialAlertDialogBuilder(context, BaseR.style.AlertDialog)
       .setBackground(ContextCompat.getDrawable(context, BaseR.drawable.bg_dialog))
       .setTitle("Quick Prioritizer")
       .setView(b.root)
-      .setNegativeButton("Done") { _, _ -> notifyDoneOnce() }
+      .setNegativeButton("Done") { _, _ -> notifyDoneAfterSaves() }
       .create()
-    dialog.setOnDismissListener { notifyDoneOnce() }
+    dialog.setOnDismissListener { notifyDoneAfterSaves() }
 
     fun renderCurrent() {
       if (index >= queue.size) {
         dialog.dismiss()
-        notifyDoneOnce()
+        notifyDoneAfterSaves()
         return
       }
       val entry = queue[index]
@@ -711,11 +731,12 @@ object ShowboxdMoviesHelper {
 
     fun applyAndNext(priority: MoviePriority) {
       val entry = queue.getOrNull(index) ?: return
-      index++
-      renderCurrent()
-      scope.launch {
+      val job = scope.launch {
         runCatching { repository.applyPriorityChange(entry.movie, priority) }
       }
+      pendingJobs.add(job)
+      index++
+      renderCurrent()
     }
 
     b.prioritizerHighBtn.setOnClickListener { applyAndNext(MoviePriority.HIGH) }

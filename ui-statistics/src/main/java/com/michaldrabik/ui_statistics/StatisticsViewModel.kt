@@ -107,7 +107,11 @@ class StatisticsViewModel @Inject constructor(
         cachedAllEpisodes = watchedOnly
         cachedEpisodes = watchedOnly
       }
-      cachedMovies = moviesRepository.myMovies.loadAll()
+      cachedMovies = moviesRepository.myMovies
+        .loadAll()
+        .groupBy { it.traktId }
+        .values
+        .mapNotNull { rows -> rows.maxByOrNull { maxOf(it.createdAt, it.updatedAt) } }
       cachedMovieRatings = runCatching {
         localSource.ratings.getAllByType("movie").associate { it.idTrakt to it.rating }
       }.getOrDefault(emptyMap())

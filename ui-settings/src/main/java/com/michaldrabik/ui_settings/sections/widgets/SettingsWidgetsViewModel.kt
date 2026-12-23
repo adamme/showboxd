@@ -43,8 +43,30 @@ class SettingsWidgetsViewModel @Inject constructor(
     }
   }
 
+  fun setWidgetsTheme(
+    theme: AppTheme,
+    context: Context,
+  ) {
+    viewModelScope.launch {
+      mainCase.setWidgetsTheme(theme, context)
+      refreshSettings()
+    }
+  }
+
+  fun setWidgetsTransparency(
+    transparency: WidgetTransparency,
+    context: Context,
+  ) {
+    viewModelScope.launch {
+      mainCase.setWidgetsTransparency(transparency, context)
+      refreshSettings()
+    }
+  }
+
   private suspend fun refreshSettings() {
     settingsState.value = mainCase.getSettings()
+    widgetThemeState.value = mainCase.getWidgetsTheme()
+    widgetTransparencyState.value = mainCase.getWidgetsTransparency()
   }
 
   val uiState = combine(

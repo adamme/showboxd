@@ -20,9 +20,18 @@ interface ShowsDao :
   override suspend fun getAll(ids: List<Long>): List<Show>
 
   @Query("SELECT id_trakt, id_tmdb FROM shows WHERE id_trakt IN (:traktIds)")
-  override suspend fun getAllTmdbIds(
+  suspend fun getAllTmdbIdsChunk(
     traktIds: List<Long>,
   ): Map<@MapColumn(columnName = "id_trakt") Long, @MapColumn(columnName = "id_tmdb") Long>
+
+  @Transaction
+  override suspend fun getAllTmdbIds(traktIds: List<Long>): Map<Long, Long> {
+    if (traktIds.isEmpty()) return emptyMap()
+    if (traktIds.size <= 500) return getAllTmdbIdsChunk(traktIds)
+    val result = HashMap<Long, Long>(traktIds.size)
+    traktIds.chunked(500).forEach { chunk -> result.putAll(getAllTmdbIdsChunk(chunk)) }
+    return result
+  }
 
   @Query("SELECT shows.id_trakt, shows.title FROM shows")
   override suspend fun getAllForSearch(): List<ShowSearch>

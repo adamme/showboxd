@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -65,6 +66,7 @@ class SearchViewModel @Inject constructor(
   private val resetScrollEvent = MutableStateFlow<Event<Boolean>?>(null)
 
   private var isSearching = false
+  private var searchJob: Job? = null
   private var suggestionsJob: Job? = null
   private var currentSearch: List<SearchListItem>? = null
 
@@ -122,7 +124,8 @@ class SearchViewModel @Inject constructor(
     val trimmed = query.trim()
     if (trimmed.isEmpty()) return
 
-    viewModelScope.launch {
+    searchJob?.cancel()
+    searchJob = viewModelScope.launch {
       try {
         isSearching = true
         setInitialState()
@@ -153,6 +156,7 @@ class SearchViewModel @Inject constructor(
           }
         }
       } catch (t: Throwable) {
+        if (t is kotlinx.coroutines.CancellationException) throw t
         onError()
       } finally {
         isSearching = false
@@ -284,17 +288,22 @@ class SearchViewModel @Inject constructor(
   }
 
   private fun updateItem(new: SearchListItem) {
-    val currentItems = uiState.value.searchItems?.toMutableList()
-    currentItems?.run {
+    currentSearch = currentSearch?.toMutableList()?.apply {
       findReplace(new) { it.isSameAs(new) }
     }
-    searchItemsState.value = currentItems
+    searchItemsState.update { current ->
+      current?.toMutableList()?.apply {
+        findReplace(new) { it.isSameAs(new) }
+      }
+    }
   }
 
   private fun updateSuggestionsItem(new: SearchListItem) {
-    val currentItems = uiState.value.suggestionsItems?.toMutableList()
-    currentItems?.run { findReplace(new) { it.isSameAs(new) } }
-    suggestionsItemsState.value = currentItems
+    suggestionsItemsState.update { current ->
+      current?.toMutableList()?.apply {
+        findReplace(new) { it.isSameAs(new) }
+      }
+    }
   }
 
   private suspend fun onError() {

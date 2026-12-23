@@ -128,6 +128,15 @@ class DiaryYearFastScroller @JvmOverloads constructor(
     invalidate()
   }
 
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    recyclerView?.let { rv ->
+      rv.removeOnScrollListener(scrollListener)
+      rv.addOnScrollListener(scrollListener)
+      syncFromRecyclerView(rv)
+    }
+  }
+
   override fun onDetachedFromWindow() {
     removeCallbacks(hideRunnable)
     expandAnimator?.cancel()
@@ -324,7 +333,8 @@ class DiaryYearFastScroller @JvmOverloads constructor(
       val bubbleRight = thumbLeft - bubbleMarginEndPx
       val bubbleLeft = (bubbleRight - bubbleWidthPx).coerceAtLeast(4f * dp)
       val bubbleCenterX = (bubbleLeft + bubbleRight) / 2f
-      val bubbleTop = (thumbCenterY - bubbleHeightPx / 2f).coerceIn(4f * dp, height - bubbleHeightPx - 4f * dp)
+      val maxBubbleTop = (height - bubbleHeightPx - 4f * dp).coerceAtLeast(4f * dp)
+      val bubbleTop = (thumbCenterY - bubbleHeightPx / 2f).coerceIn(4f * dp, maxBubbleTop)
       val bubbleBottom = bubbleTop + bubbleHeightPx
 
       bubbleBgPaint.alpha = bubbleAlpha

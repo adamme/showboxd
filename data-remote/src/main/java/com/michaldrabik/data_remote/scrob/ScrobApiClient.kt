@@ -215,6 +215,9 @@ class ScrobApiClient @Inject constructor(
     )
     val obj = JSONObject(raw)
     if (obj.optBoolean("requires_2fa", false)) {
+      config.scrobServerUrl = origin
+      config.cfAccessClientId = cfId
+      config.cfAccessClientSecret = cfSecret
       return ScrobAuthResult(
         requires2fa = true,
         tempToken = obj.optString("temp_token"),

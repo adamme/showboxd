@@ -119,12 +119,24 @@ class SmoothFastScroller @JvmOverloads constructor(
     post(refreshRunnable)
   }
 
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    recyclerView?.let { rv ->
+      rv.removeOnScrollListener(scrollListener)
+      rv.removeOnLayoutChangeListener(layoutChangeListener)
+      rv.addOnScrollListener(scrollListener)
+      rv.addOnLayoutChangeListener(layoutChangeListener)
+      refresh()
+    }
+  }
+
   override fun onDetachedFromWindow() {
     removeCallbacks(hideRunnable)
     removeCallbacks(refreshRunnable)
     expandAnimator?.cancel()
     fadeAnimator?.cancel()
-    detachFromRecyclerView()
+    recyclerView?.removeOnScrollListener(scrollListener)
+    recyclerView?.removeOnLayoutChangeListener(layoutChangeListener)
     super.onDetachedFromWindow()
   }
 

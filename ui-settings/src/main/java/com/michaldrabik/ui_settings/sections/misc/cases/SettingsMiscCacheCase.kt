@@ -17,7 +17,9 @@ class SettingsMiscCacheCase @Inject constructor(
   suspend fun deleteImagesCache() {
     withContext(dispatchers.IO) {
       showsImagesProvider.deleteLocalCache()
+      showsImagesProvider.clear()
       moviesImagesProvider.deleteLocalCache()
+      moviesImagesProvider.clear()
     }
   }
 }

@@ -152,14 +152,14 @@ class MainViewModel @Inject constructor(
           is DeepLinkSource.TmdbSource -> links.findById(source.id, source.type)
           is DeepLinkSource.TraktSource -> links.findById(source.id, source.type)
         }
-        loadingState.value = false
-        maskState.value = false
         openLinkEvent.value = Event(result)
       } catch (error: Throwable) {
         Logger.record(error, "MainViewModel::openDeepLink:$source")
         rethrowCancellation(error)
       } finally {
         progressJob.cancelAndJoin()
+        loadingState.value = false
+        maskState.value = false
       }
     }
   }

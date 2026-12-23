@@ -50,7 +50,6 @@ class StatisticsFragment : BaseFragment<StatisticsViewModel>(R.layout.fragment_s
             loadData()
             isInitialized = true
           }
-          loadRatings()
         }
       }
     }

@@ -97,6 +97,11 @@ class SettingsRepository @Inject constructor(
     val settingsDb = withContext(dispatchers.IO) {
       localSource.get().settings.getAll()
     }
+    if (settingsDb == null) {
+      val initial = Settings.createInitial()
+      update(initial)
+      return initial
+    }
     return mappers.settings.fromDatabase(settingsDb)
   }
 
@@ -180,8 +185,8 @@ class SettingsRepository @Inject constructor(
         movieTranslations.deleteByLanguage(input)
         episodesTranslations.deleteByLanguage(input)
         people.deleteTranslations()
-        movieImages.deleteAll()
-        showImages.deleteAll()
+        movieImages.deleteAllPosters()
+        showImages.deleteAllPosters()
       }
     }
   }

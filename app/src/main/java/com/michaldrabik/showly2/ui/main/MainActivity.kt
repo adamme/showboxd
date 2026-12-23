@@ -132,9 +132,12 @@ class MainActivity :
     setupNavigation()
     setupView()
     setupNetworkObserver()
+    setupBackPressed()
 
     restoreState(savedInstanceState)
-    onNewIntent(intent)
+    if (savedInstanceState == null) {
+      onNewIntent(intent)
+    }
   }
 
   override fun onStart() {
@@ -155,7 +158,6 @@ class MainActivity :
 
   override fun onResume() {
     super.onResume()
-    setupBackPressed()
   }
 
   override fun onNewIntent(intent: Intent?) {

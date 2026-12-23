@@ -18,6 +18,7 @@ import com.michaldrabik.ui_model.TraktRating
 import com.michaldrabik.ui_model.Translation
 import com.michaldrabik.ui_model.UpcomingFilter
 import com.michaldrabik.ui_my_movies.common.helpers.CollectionItemSorter
+import com.michaldrabik.ui_my_movies.common.helpers.MovieAudienceRatingResolver
 import com.michaldrabik.ui_my_movies.common.recycler.CollectionListItem
 import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.CoroutineScope
@@ -37,12 +38,14 @@ class HiddenLoadMoviesCase @Inject constructor(
   private val dateFormatProvider: DateFormatProvider,
   private val imagesProvider: MovieImagesProvider,
   private val settingsRepository: SettingsRepository,
+  private val audienceRatingResolver: MovieAudienceRatingResolver,
 ) {
 
   suspend fun loadMovies(searchQuery: String): List<CollectionListItem> =
     withContext(dispatchers.IO) {
       val language = translationsRepository.getLanguage()
       val ratings = ratingsCase.loadRatings()
+      val audienceCtx = audienceRatingResolver.loadContext()
       val dateFormat = dateFormatProvider.loadShortDayFormat()
       val fullDateFormat = dateFormatProvider.loadFullDayFormat()
       val translations =
@@ -68,6 +71,7 @@ class HiddenLoadMoviesCase @Inject constructor(
             fullDateFormat = fullDateFormat,
             sortOrder = sortOrder,
             spoilers = spoilersSettings,
+            audienceCtx = audienceCtx,
           )
         }.awaitAll()
         .filterByQuery(searchQuery)
@@ -136,8 +140,10 @@ class HiddenLoadMoviesCase @Inject constructor(
     fullDateFormat: DateTimeFormatter,
     sortOrder: SortOrder,
     spoilers: SpoilersSettings,
+    audienceCtx: MovieAudienceRatingResolver.Context,
   ) = async {
     val image = imagesProvider.findCachedImage(movie, ImageType.POSTER)
+    val audienceRating = audienceRatingResolver.resolve(movie, audienceCtx)
     CollectionListItem.MovieItem(
       isLoading = false,
       movie = movie,
@@ -152,6 +158,7 @@ class HiddenLoadMoviesCase @Inject constructor(
         isSpoilerRatingsHidden = spoilers.isHiddenMoviesRatingsHidden,
         isSpoilerTapToReveal = spoilers.isTapToReveal,
       ),
+      audienceRating = audienceRating,
     )
   }
 }

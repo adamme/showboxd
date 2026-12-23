@@ -47,5 +47,8 @@ interface MovieImagesDao : MovieImagesLocalDataSource {
   )
 
   @Query("DELETE FROM movies_images WHERE type = 'poster'")
+  override suspend fun deleteAllPosters()
+
+  @Query("DELETE FROM movies_images")
   override suspend fun deleteAll()
 }

@@ -82,9 +82,14 @@ class RatingsSheetViewModel @Inject constructor(
             existingWatchMillis = myMovie?.createdAt?.takeIf { it > 0L }
               ?: myMovie?.updatedAt?.takeIf { it > 0L }
           }
-          Type.SHOW, Type.EPISODE -> {
+          Type.SHOW -> {
             resolvedMediaType = "series"
             resolvedTmdbId = localSource.shows.getById(idTrakt.id)?.idTmdb ?: -1L
+            existingWatchMillis = null
+          }
+          Type.EPISODE -> {
+            resolvedMediaType = "series"
+            resolvedTmdbId = -1L
             existingWatchMillis = null
           }
           Type.SEASON -> {

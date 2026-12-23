@@ -199,7 +199,12 @@ class ProgressWidgetViewsFactory(
     }
   }
 
-  override fun getItemId(position: Int) = adapterItems[position].show.traktId
+  override fun getItemId(position: Int): Long =
+    when (val item = adapterItems[position]) {
+      is ProgressListItem.Episode -> item.show.traktId
+      is ProgressListItem.Header -> -item.textResId.toLong()
+      else -> position.toLong()
+    }
 
   override fun getLoadingView() = RemoteViews(context.packageName, R.layout.widget_loading_item)
 

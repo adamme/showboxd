@@ -57,8 +57,9 @@ class ShowDetailsQuickProgressCase @Inject constructor(
       }
 
     if (isCollection) {
+      val allShowEpisodeIds = seasons.flatMap { it.episodes }.map { it.ids.trakt.id }
       val episodesIds = episodesAdded.map { it.ids.trakt.id }
-      quickSyncManager.clearEpisodes()
+      quickSyncManager.clearEpisodes(allShowEpisodeIds)
       quickSyncManager.scheduleEpisodes(
         episodesIds = episodesIds,
         showId = show.traktId,

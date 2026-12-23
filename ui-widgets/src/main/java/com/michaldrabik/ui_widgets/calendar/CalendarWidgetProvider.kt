@@ -107,9 +107,10 @@ class CalendarWidgetProvider : BaseWidgetProvider() {
 
     val modeClickIntent = PendingIntent.getBroadcast(
       context,
-      1,
+      widgetId + 10_000,
       Intent(ACTION_CLICK).apply {
         setClass(context, this@CalendarWidgetProvider.javaClass)
+        data = Uri.parse("showboxd://widget/calendar/$widgetId/mode")
         putExtra(EXTRA_MODE_CLICK, true)
         putExtra(EXTRA_APPWIDGET_ID, widgetId)
       },

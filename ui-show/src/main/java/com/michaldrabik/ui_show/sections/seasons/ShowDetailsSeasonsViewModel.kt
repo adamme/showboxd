@@ -2,7 +2,9 @@ package com.michaldrabik.ui_show.sections.seasons
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.michaldrabik.repository.RatingsRepository
 import com.michaldrabik.repository.settings.SettingsRepository
+import com.michaldrabik.ui_model.RatingState
 import com.michaldrabik.ui_base.common.sheets.remove_trakt.RemoveTraktBottomSheet.Mode
 import com.michaldrabik.ui_base.utilities.events.MessageEvent
 import com.michaldrabik.ui_base.utilities.extensions.SUBSCRIBE_STOP_TIMEOUT
@@ -39,6 +41,7 @@ class ShowDetailsSeasonsViewModel @Inject constructor(
   private val markWatchedCase: EpisodesMarkWatchedCase,
   private val seasonsCache: SeasonsCache,
   private val settingsRepository: SettingsRepository,
+  private val ratingsRepository: RatingsRepository,
 ) : ViewModel(),
   ChannelsDelegate by DefaultChannelsDelegate() {
 
@@ -165,7 +168,12 @@ class ShowDetailsSeasonsViewModel @Inject constructor(
     }
     viewModelScope.launch {
       val seasonItems = seasonsState.value?.toList() ?: emptyList()
-      val calculated = markWatchedCase.markWatchedEpisodes(show, seasonItems)
+      val ratings = ratingsRepository.shows.loadRatingsSeasons(seasonItems.map { it.season })
+      val withRatings = seasonItems.map { item ->
+        val rating = ratings.find { it.idTrakt == item.season.ids.trakt }
+        item.copy(userRating = RatingState(userRating = rating))
+      }
+      val calculated = markWatchedCase.markWatchedEpisodes(show, withRatings)
       updateSeasons(calculated)
     }
   }

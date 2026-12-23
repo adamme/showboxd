@@ -24,5 +24,7 @@ interface MovieImagesLocalDataSource {
     type: String,
   )
 
+  suspend fun deleteAllPosters()
+
   suspend fun deleteAll()
 }

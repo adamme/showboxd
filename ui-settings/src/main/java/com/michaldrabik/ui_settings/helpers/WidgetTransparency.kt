@@ -15,6 +15,6 @@ enum class WidgetTransparency(
   ;
 
   companion object {
-    fun fromValue(value: Int) = values().first { it.value == value }
+    fun fromValue(value: Int) = entries.firstOrNull { it.value == value } ?: SOLID
   }
 }

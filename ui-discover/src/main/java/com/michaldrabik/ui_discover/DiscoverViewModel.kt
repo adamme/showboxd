@@ -42,7 +42,7 @@ internal class DiscoverViewModel @Inject constructor(
   private val filtersCase: DiscoverFiltersCase,
   private val twitterCase: DiscoverTwitterCase,
   private val imagesProvider: ShowImagesProvider,
-  workManager: WorkManager,
+  private val workManager: WorkManager,
 ) : ViewModel(),
   ChannelsDelegate by DefaultChannelsDelegate() {
 
@@ -55,10 +55,12 @@ internal class DiscoverViewModel @Inject constructor(
   @VisibleForTesting(otherwise = PRIVATE) var lastPullToRefreshMs = 0L
   private var initialFilters: DiscoverFilters? = null
 
+  private val traktSyncObserver = androidx.lifecycle.Observer<List<WorkInfo>> { work ->
+    syncingState.value = work.any { it.state == WorkInfo.State.RUNNING }
+  }
+
   init {
-    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever { work ->
-      syncingState.value = work.any { it.state == WorkInfo.State.RUNNING }
-    }
+    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).observeForever(traktSyncObserver)
     viewModelScope.launch {
       initialFilters = filtersCase.loadFilters()
     }
@@ -167,6 +169,7 @@ internal class DiscoverViewModel @Inject constructor(
   }
 
   override fun onCleared() {
+    workManager.getWorkInfosByTagLiveData(TraktSyncWorker.TAG_ID).removeObserver(traktSyncObserver)
     filtersCase.revertFilters(
       initialFilters = initialFilters,
       currentFilters = filtersState.value,

@@ -67,7 +67,7 @@ class ShowDetailsEpisodesViewModel @Inject constructor(
   private val initialLoadState = MutableStateFlow<Boolean?>(null)
   private val seriesAverageStarsState = MutableStateFlow<Float?>(null)
 
-  private var show by notNull<Show>()
+  private lateinit var show: Show
 
   init {
     val (showId, seasonId) = savedStateHandle.get<Options>(ARG_OPTIONS)!!
@@ -322,6 +322,7 @@ class ShowDetailsEpisodesViewModel @Inject constructor(
   }
 
   private fun refreshSeasonsCache() {
+    if (!this::show.isInitialized) return
     val cachedSeasons = seasonsCache.loadSeasons(show.ids.trakt)?.toMutableList()
     val currentSeason = seasonState.value
     val currentEpisodes = episodesState.value

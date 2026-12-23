@@ -73,5 +73,8 @@ interface ShowImagesDao : ShowImagesLocalDataSource {
   override suspend fun deleteLegacySharedEpisodeImages()
 
   @Query("DELETE FROM shows_images WHERE type = 'poster'")
+  override suspend fun deleteAllPosters()
+
+  @Query("DELETE FROM shows_images")
   override suspend fun deleteAll()
 }

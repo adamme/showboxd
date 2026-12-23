@@ -13,12 +13,12 @@ class WatchlistAppender @Inject constructor() {
     seasons: MutableList<Season>,
     episodes: MutableList<Episode>,
   ) {
-    if (shows.isEmpty() || seasons.isEmpty() || episodes.isEmpty()) {
+    if (shows.isEmpty()) {
       return
     }
 
-    val seasonId = seasons.maxOf { it.idTrakt }
-    val episodeId = episodes.maxOf { it.idTrakt }
+    val seasonId = seasons.maxOfOrNull { it.idTrakt } ?: 0L
+    val episodeId = episodes.maxOfOrNull { it.idTrakt } ?: 0L
 
     shows
       .filter { it.firstAired.isNotBlank() }

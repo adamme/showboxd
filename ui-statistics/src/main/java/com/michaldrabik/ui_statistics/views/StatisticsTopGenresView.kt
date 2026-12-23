@@ -23,6 +23,7 @@ class StatisticsTopGenresView : MaterialCardView {
   private val binding = ViewStatisticsCardTopGenreBinding.inflate(LayoutInflater.from(context), this)
 
   private var topGenres = emptyList<Genre>()
+  private var isExpanded = false
 
   init {
     layoutParams = LayoutParams(MATCH_PARENT, MATCH_PARENT)
@@ -30,6 +31,7 @@ class StatisticsTopGenresView : MaterialCardView {
     cardElevation = context.dimenToPx(R.dimen.elevationSmall).toFloat()
     strokeWidth = 0
     onClick {
+      isExpanded = true
       showGenres(10)
       isClickable = false
       binding.viewTopGenresSubValue.text = context.getString(R.string.textStatisticsTopGenreSubValue2)
@@ -38,7 +40,7 @@ class StatisticsTopGenresView : MaterialCardView {
 
   fun bind(genres: List<Genre>) {
     topGenres = genres.toList()
-    showGenres(3)
+    showGenres(if (isExpanded) 10 else 3)
   }
 
   private fun showGenres(limit: Int) {

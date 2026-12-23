@@ -103,17 +103,17 @@ class App :
     AppCompatDelegate.setDefaultNightMode(themePref)
 
     appScope.launch(Dispatchers.IO) {
-      delay(600)
-      val pCase = progressItemsCase.get()
-      pCase.prewarm(appScope)
-      val repo = scrobSyncRepository.get()
-      runCatching { repo.prewarmMoviesAndDiary() }
       runCatching {
         val settings = settingsRepository.get()
         if (!settings.isInitialized()) {
           settings.update(Settings.createInitial())
         }
       }
+      delay(600)
+      val pCase = progressItemsCase.get()
+      pCase.prewarm(appScope)
+      val repo = scrobSyncRepository.get()
+      runCatching { repo.prewarmMoviesAndDiary() }
       runCatching { setupNotificationChannels() }
       runCatching { warmMissingInstantPostersOffThread(pCase, repo) }
     }

@@ -23,7 +23,16 @@ interface SeasonsDao : SeasonsLocalDataSource {
   override suspend fun delete(items: List<Season>)
 
   @Query("SELECT * FROM seasons WHERE id_trakt IN (:traktIds)")
-  override suspend fun getAll(traktIds: List<Long>): List<Season>
+  suspend fun getAllChunk(traktIds: List<Long>): List<Season>
+
+  @Transaction
+  override suspend fun getAll(traktIds: List<Long>): List<Season> {
+    if (traktIds.isEmpty()) return emptyList()
+    if (traktIds.size <= 500) return getAllChunk(traktIds)
+    val result = ArrayList<Season>(traktIds.size)
+    traktIds.chunked(500).forEach { chunk -> result += getAllChunk(chunk) }
+    return result
+  }
 
   @Transaction
   override suspend fun getAllByShowsIds(traktIds: List<Long>): List<Season> {

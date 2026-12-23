@@ -125,6 +125,12 @@ class EpisodesManager @Inject constructor(
         isShowFollowed -> {
           episodesLocalSource.upsert(toSet)
           seasonsLocalSource.update(listOf(dbSeason))
+          val remainingMaxMs = episodesLocalSource
+            .getAllByShowId(show.traktId)
+            .filter { it.isWatched }
+            .mapNotNull { it.lastWatchedAt?.toMillis() }
+            .maxOrNull() ?: 0L
+          showsRepository.myShows.updateWatchedAt(show.traktId, remainingMaxMs)
         }
         else -> {
           episodesLocalSource.delete(toSet)
@@ -243,6 +249,14 @@ class EpisodesManager @Inject constructor(
 
       val nowWatched = onEpisodeSet(season, show)
       becameUnwatched = wasWatched && !nowWatched
+      if (isShowFollowed) {
+        val remainingMaxMs = episodesLocalSource
+          .getAllByShowId(show.traktId)
+          .filter { it.isWatched }
+          .mapNotNull { it.lastWatchedAt?.toMillis() }
+          .maxOrNull() ?: 0L
+        showsRepository.myShows.updateWatchedAt(show.traktId, remainingMaxMs)
+      }
     }
     if (becameUnwatched) {
       scrobSyncRepository.clearSeasonRatePrompt(episodeBundle.show, episodeBundle.season.number)
@@ -361,7 +375,7 @@ class EpisodesManager @Inject constructor(
         val seasonDb = mappers.season.toDatabase(
           season = remoteSeason,
           showId = show.ids.trakt,
-          isWatched = !isAnyEpisodeUnwatched,
+          isWatched = remoteSeason.episodes.isNotEmpty() && !isAnyEpisodeUnwatched,
         )
         seasonsToAdd.add(seasonDb)
       }

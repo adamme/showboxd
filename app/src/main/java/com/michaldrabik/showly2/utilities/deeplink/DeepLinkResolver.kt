@@ -96,7 +96,7 @@ class DeepLinkResolver @Inject constructor() {
     navigationView: BottomNavigationView,
   ) {
     while (navController.currentDestination?.id !in mainDestinations) {
-      navController.popBackStack()
+      if (!navController.popBackStack()) break
     }
 
     if (navController.currentDestination?.id !in progressDestinations) {

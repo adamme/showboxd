@@ -51,7 +51,7 @@ class CalendarFutureGrouper @Inject constructor() : CalendarGrouper {
           itemsMap[R.string.textThisMonth]?.add(item)
         }
         (itemDays?.monthValue == (nowDays.monthValue + 1) && itemDays.year == nowDays.year) ||
-          (itemDays?.month == Month.JANUARY && nowDays.month == Month.DECEMBER) -> {
+          (itemDays?.month == Month.JANUARY && nowDays.month == Month.DECEMBER && itemDays.year == nowDays.year + 1) -> {
           itemsMap[R.string.textNextMonth]?.add(item)
         }
         itemDays?.year == nowDays.year -> {

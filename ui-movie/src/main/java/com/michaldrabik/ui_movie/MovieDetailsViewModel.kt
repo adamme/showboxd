@@ -305,7 +305,8 @@ class MovieDetailsViewModel @Inject constructor(
           }
         }
         else -> {
-          error("Unexpected movie state.")
+          followedState.value = state
+          return@launch
         }
       }
       eventChannel.send(RequestWidgetsUpdate)

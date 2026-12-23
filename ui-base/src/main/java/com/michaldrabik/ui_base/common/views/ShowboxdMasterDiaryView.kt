@@ -306,18 +306,24 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
       }
     }
 
-    db.chipRatingFilterHeart.isChecked = heartedOnly
+    var chosenHearted = heartedOnly
+    db.chipRatingFilterHeart.isChecked = chosenHearted
     db.chipRatingFilterHeart.setOnCheckedChangeListener { _, isChecked ->
-      if (heartedOnly != isChecked) {
-        heartedOnly = isChecked
-        applyDisplay()
-      }
+      chosenHearted = isChecked
     }
 
     val dialog = MaterialAlertDialogBuilder(context, R.style.AlertDialog)
       .setBackground(ContextCompat.getDrawable(context, R.drawable.bg_dialog))
       .setView(db.root)
-      .setPositiveButton("Done", null)
+      .setPositiveButton("Done") { _, _ ->
+        heartedOnly = chosenHearted
+        if (ratingFilterHalfSteps > 0 &&
+          (ratingFilterMode == RatingFilterMode.EXACT || ratingFilterMode == RatingFilterMode.AT_LEAST)
+        ) {
+          ratingFilterMode = chosenMode
+        }
+        applyDisplay()
+      }
       .setNegativeButton(R.string.textCancel, null)
       .create()
 
@@ -366,6 +372,7 @@ class ShowboxdMasterDiaryView @JvmOverloads constructor(
           setMargins(gapPx, gapPx, gapPx, gapPx)
         }
         setOnClickListener {
+          heartedOnly = chosenHearted
           ratingFilterMode = chosenMode
           ratingFilterHalfSteps = step
           dialog.dismiss()

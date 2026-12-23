@@ -55,7 +55,7 @@ class ShowDetailsLoadSeasonsCase @Inject constructor(
           (show.traktId < 0L || !remoteSource.scrobConfig.hasTraktClientId)
         ) {
           scrobSyncRepository.syncShowFullEpisodesFromScrob(show)
-          return@withContext loadLocalSeasons(show, showSpecialSeasons)
+          return@withContext loadLocalSeasons(show, showSpecialSeasons).copy(isLocal = false)
         }
 
         val remoteSeasons = remoteSource.trakt

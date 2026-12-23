@@ -11,7 +11,7 @@ import com.michaldrabik.data_local.sources.SettingsLocalDataSource
 interface SettingsDao : SettingsLocalDataSource {
 
   @Query("SELECT * FROM settings")
-  override suspend fun getAll(): Settings
+  override suspend fun getAll(): Settings?
 
   @Query("SELECT COUNT(*) FROM settings")
   override suspend fun getCount(): Int

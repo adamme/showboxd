@@ -38,5 +38,7 @@ interface ShowImagesLocalDataSource {
 
   suspend fun deleteLegacySharedEpisodeImages()
 
+  suspend fun deleteAllPosters()
+
   suspend fun deleteAll()
 }

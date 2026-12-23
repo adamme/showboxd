@@ -162,7 +162,12 @@ class CalendarMoviesWidgetViewsFactory(
     }
   }
 
-  override fun getItemId(position: Int) = adapterItems[position].movie.traktId
+  override fun getItemId(position: Int): Long =
+    when (val item = adapterItems[position]) {
+      is CalendarMovieListItem.MovieItem -> item.movie.traktId
+      is CalendarMovieListItem.Header -> -item.textResId.toLong()
+      else -> position.toLong()
+    }
 
   override fun getLoadingView() = RemoteViews(context.packageName, R.layout.widget_loading_item)
 

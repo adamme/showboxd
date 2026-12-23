@@ -20,9 +20,18 @@ interface MoviesDao :
   override suspend fun getAll(ids: List<Long>): List<Movie>
 
   @Query("SELECT id_trakt, id_tmdb FROM movies WHERE id_trakt IN (:traktIds)")
-  override suspend fun getAllTmdbIds(
+  suspend fun getAllTmdbIdsChunk(
     traktIds: List<Long>,
   ): Map<@MapColumn(columnName = "id_trakt") Long, @MapColumn(columnName = "id_tmdb") Long>
+
+  @Transaction
+  override suspend fun getAllTmdbIds(traktIds: List<Long>): Map<Long, Long> {
+    if (traktIds.isEmpty()) return emptyMap()
+    if (traktIds.size <= 500) return getAllTmdbIdsChunk(traktIds)
+    val result = HashMap<Long, Long>(traktIds.size)
+    traktIds.chunked(500).forEach { chunk -> result.putAll(getAllTmdbIdsChunk(chunk)) }
+    return result
+  }
 
   @Query("SELECT movies.id_trakt, movies.title FROM movies")
   override suspend fun getAllForSearch(): List<MovieSearch>

@@ -70,6 +70,7 @@ class BrowseMoviesTabFragment :
   private var minAudienceRating: Int = 0
   private var selectedGenres: List<Genre> = emptyList()
   private var loadJob: Job? = null
+  private var lastRenderedService: com.michaldrabik.data_remote.scrob.model.AudienceRatingService? = null
 
   override fun onViewCreated(
     view: View,
@@ -326,9 +327,12 @@ class BrowseMoviesTabFragment :
     loadJob = viewLifecycleOwner.lifecycleScope.launch {
       try {
         val loaded = scrobSyncRepository.loadWatchlistMovieEntries(forceRefreshMetadata = false)
+        val currentService = scrobConfig.audienceRatingService
+        val serviceChanged = lastRenderedService != currentService
         val changed = allEntries.size != loaded.size || allEntries != loaded
         allEntries = loaded
-        if (_binding != null && isAdded && (changed || browseAdapter?.itemCount == 0)) {
+        if (_binding != null && isAdded && (changed || serviceChanged || browseAdapter?.itemCount == 0)) {
+          lastRenderedService = currentService
           renderList()
         }
       } catch (e: CancellationException) {

@@ -40,7 +40,11 @@ interface RatingsDao :
     ratings: List<Rating>,
     type: String,
   ) {
-    deleteAllByType(type, ratings.map { it.idTrakt }.toSet())
+    ratings
+      .map { it.idTrakt }
+      .distinct()
+      .chunked(500)
+      .forEach { chunk -> deleteAllByType(type, chunk.toSet()) }
     insert(ratings)
   }
 

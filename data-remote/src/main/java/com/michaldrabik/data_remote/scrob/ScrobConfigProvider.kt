@@ -229,6 +229,7 @@ class ScrobConfigProvider private constructor(
       .remove(KEY_LIST_PINNED_ID)
       .remove(KEY_PINNED_SYNCED)
       .remove(KEY_PINNED_TOP5)
+      .remove(KEY_PINNED_SHOWS)
       .remove(KEY_PRIORITY_MAP_JSON)
       .remove(KEY_SHOW_PRIORITY_MAP_JSON)
       .remove(KEY_FAVORITES_SET)

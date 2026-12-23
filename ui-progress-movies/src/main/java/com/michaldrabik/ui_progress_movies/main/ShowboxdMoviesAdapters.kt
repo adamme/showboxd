@@ -106,9 +106,18 @@ class BrowseMoviesAdapter(
 ) : RecyclerView.Adapter<BrowseMoviesAdapter.VH>() {
 
   private var items: List<WatchlistMovieEntry> = emptyList()
+  private var lastRenderedService: AudienceRatingService? = null
 
   fun submitList(newItems: List<WatchlistMovieEntry>) {
+    val currentService = ratingServiceProvider()
+    val serviceChanged = lastRenderedService != null && lastRenderedService != currentService
+    lastRenderedService = currentService
     val oldItems = items
+    if (serviceChanged) {
+      items = newItems
+      notifyDataSetChanged()
+      return
+    }
     if (oldItems === newItems) return
     if (oldItems.isEmpty()) {
       items = newItems

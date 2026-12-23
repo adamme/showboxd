@@ -4,7 +4,7 @@ import com.michaldrabik.data_local.database.model.Settings
 
 interface SettingsLocalDataSource {
 
-  suspend fun getAll(): Settings
+  suspend fun getAll(): Settings?
 
   suspend fun getCount(): Int
 

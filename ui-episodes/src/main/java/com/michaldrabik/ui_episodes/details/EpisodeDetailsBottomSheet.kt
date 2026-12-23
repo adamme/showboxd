@@ -102,6 +102,10 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
   private var spoilerTitle: String? = null
   private var spoilerDescription: String? = null
   private var spoilerRating: String? = null
+  private var isTitleRevealed = false
+  private var isDescriptionRevealed = false
+  private var isRatingRevealed = false
+  private var isImageRevealed = false
 
   override fun getTheme(): Int = R.style.CustomBottomSheetDialog
 
@@ -242,7 +246,7 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
           episodeDetailsTitle.text.toString()
         }
 
-      val isEpisodeTitleHidden = !options.isWatched && spoilersSettings?.isEpisodeTitleHidden == true
+      val isEpisodeTitleHidden = !options.isWatched && spoilersSettings?.isEpisodeTitleHidden == true && !isTitleRevealed
       if (isEpisodeTitleHidden) {
         if (title.any { it.isLetter() }) {
           spoilerTitle = String(title.toCharArray())
@@ -256,6 +260,7 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
 
       if (spoilersSettings?.isTapToReveal == true) {
         episodeDetailsTitle.onClick {
+          isTitleRevealed = true
           spoilerTitle?.let {
             episodeDetailsTitle.setTextFade(it, duration = 0)
           }
@@ -280,7 +285,7 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
           episodeDetailsOverview.text.toString()
         }
 
-      if (!options.isWatched && spoilersSettings?.isEpisodeDescriptionHidden == true) {
+      if (!options.isWatched && spoilersSettings?.isEpisodeDescriptionHidden == true && !isDescriptionRevealed) {
         if (description.any { it.isLetter() }) {
           spoilerDescription = String(description.toCharArray())
         }
@@ -293,6 +298,7 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
 
       if (spoilersSettings?.isTapToReveal == true) {
         episodeDetailsOverview.onClick {
+          isDescriptionRevealed = true
           spoilerDescription?.let {
             episodeDetailsOverview.setTextFade(it, duration = 0)
           }
@@ -315,7 +321,7 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
 
   private fun renderRating(spoilersSettings: SpoilersSettings) {
     with(binding) {
-      val isSpoilerHidden = !options.isWatched && spoilersSettings.isEpisodeRatingHidden
+      val isSpoilerHidden = !options.isWatched && spoilersSettings.isEpisodeRatingHidden && !isRatingRevealed
       if (isSpoilerHidden) {
         if (spoilerRating == null) {
           spoilerRating = episodeDetailsRating.text.toString()
@@ -325,6 +331,7 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
 
       if (spoilersSettings.isTapToReveal) {
         episodeDetailsRating.onClick {
+          isRatingRevealed = true
           spoilerRating?.let {
             episodeDetailsRating.text = it
           }
@@ -339,12 +346,13 @@ class EpisodeDetailsBottomSheet : BaseBottomSheetFragment(R.layout.view_episode_
     tapToReveal: Boolean = false,
   ) {
     with(binding) {
-      if (!options.isWatched && spoilers?.isEpisodeImageHidden == true && !tapToReveal) {
+      if (!options.isWatched && spoilers?.isEpisodeImageHidden == true && !tapToReveal && !isImageRevealed) {
         episodeDetailsImage.invisible()
         episodeDetailsImagePlaceholder.visible()
         episodeDetailsImagePlaceholder.setImageResource(R.drawable.ic_eye_no)
         if (spoilers.isTapToReveal) {
           episodeDetailsImagePlaceholder.onClick {
+            isImageRevealed = true
             renderImage(image, spoilers, tapToReveal = true)
           }
         }

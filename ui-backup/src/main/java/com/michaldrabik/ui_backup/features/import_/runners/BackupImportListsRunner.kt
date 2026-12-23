@@ -1,6 +1,7 @@
 package com.michaldrabik.ui_backup.features.import_.runners
 
 import com.michaldrabik.common.dispatchers.CoroutineDispatchers
+import com.michaldrabik.common.extensions.nowUtc
 import com.michaldrabik.common.extensions.nowUtcMillis
 import com.michaldrabik.common.extensions.toMillis
 import com.michaldrabik.common.extensions.toUtcDateTime
@@ -42,12 +43,14 @@ internal class BackupImportListsRunner @Inject constructor(
       for (backupList in backup.lists) {
         statusListener?.invoke(Importing(backupList.name))
 
-        val idCheck = localLists.any { it.id == backupList.id }
-        val traktIdCheck = backupList.traktId != null && localLists.any { it.idTrakt == backupList.traktId }
+        val matchedLocal = (
+          backupList.traktId?.let { tid -> localLists.firstOrNull { it.idTrakt == tid } }
+            ?: localLists.firstOrNull { it.id == backupList.id }
+          )
 
-        if (traktIdCheck || idCheck) {
-          // Custom lists already exists locally
-          importExistingCustomList(backupList)
+        if (matchedLocal != null) {
+          // Custom list already exists locally
+          importExistingCustomList(matchedLocal, backupList)
         } else {
           // Custom list does not exist locally
           importNewCustomList(backupList)
@@ -62,13 +65,16 @@ internal class BackupImportListsRunner @Inject constructor(
       idSlug = backupList.slugId,
       name = backupList.name,
       description = backupList.description,
+      privacy = backupList.privacy.ifBlank { "private" },
+      createdAt = backupList.createdAt.toUtcDateTime() ?: nowUtc(),
+      updatedAt = backupList.updatedAt.toUtcDateTime() ?: nowUtc(),
     )
     val listDb = mappers.customList.toDatabase(list)
     val listId = localSource.customLists.insert(listOf(listDb)).firstOrNull() ?: return
 
     // Add items to the list
     backupList.items.forEach { item ->
-      importDetails(item)
+      if (!importDetails(item)) return@forEach
       listsRepository.addToList(
         listId = listId,
         itemTraktId = IdTrakt(item.traktId),
@@ -80,8 +86,10 @@ internal class BackupImportListsRunner @Inject constructor(
     }
   }
 
-  private suspend fun importExistingCustomList(backupList: BackupList) {
-    val localList = localSource.customLists.getById(backupList.id) ?: return
+  private suspend fun importExistingCustomList(
+    localList: com.michaldrabik.data_local.database.model.CustomList,
+    backupList: BackupList,
+  ) {
     val localListItems = listsRepository.loadListItemsForId(localList.id)
 
     for (backupItem in backupList.items) {
@@ -90,7 +98,7 @@ internal class BackupImportListsRunner @Inject constructor(
         continue
       }
 
-      importDetails(backupItem)
+      if (!importDetails(backupItem)) continue
 
       listsRepository.addToList(
         listId = localList.id,
@@ -103,11 +111,17 @@ internal class BackupImportListsRunner @Inject constructor(
     }
   }
 
-  private suspend fun importDetails(backupItem: BackupListItem) {
-    if (backupItem.type == "show") {
-      showsRepository.detailsShow.load(IdTrakt(backupItem.traktId))
-    } else if (backupItem.type == "movie") {
-      moviesRepository.movieDetails.load(IdTrakt(backupItem.traktId))
+  private suspend fun importDetails(backupItem: BackupListItem): Boolean =
+    try {
+      if (backupItem.type == "show") {
+        showsRepository.detailsShow.load(IdTrakt(backupItem.traktId))
+      } else if (backupItem.type == "movie") {
+        moviesRepository.movieDetails.load(IdTrakt(backupItem.traktId))
+      }
+      true
+    } catch (error: Throwable) {
+      if (error is kotlinx.coroutines.CancellationException) throw error
+      Timber.w(error, "Skipping missing backup list item ${backupItem.type}:${backupItem.traktId}")
+      false
     }
-  }
 }

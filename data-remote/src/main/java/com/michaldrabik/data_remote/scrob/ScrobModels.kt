@@ -171,6 +171,17 @@ enum class AudienceRatingService(val key: String, val label: String) {
   }
 }
 
+enum class BrowseSortMode(val key: String, val label: String) {
+  NEW_RELEASE("new_release", "New release on top"),
+  PINNED("pinned", "Pinned on top"),
+  ;
+
+  companion object {
+    fun fromKey(raw: String?): BrowseSortMode =
+      entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: NEW_RELEASE
+  }
+}
+
 data class EnrichedMovieMetadata(
   val tmdbId: Long = 0L,
   val imdbId: String = "",

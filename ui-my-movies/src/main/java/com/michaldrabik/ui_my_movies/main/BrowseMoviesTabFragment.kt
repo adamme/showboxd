@@ -71,6 +71,7 @@ class BrowseMoviesTabFragment :
   private var selectedGenres: List<Genre> = emptyList()
   private var loadJob: Job? = null
   private var lastRenderedService: com.michaldrabik.data_remote.scrob.model.AudienceRatingService? = null
+  private var lastRenderedSortMode: com.michaldrabik.data_remote.scrob.model.BrowseSortMode? = null
 
   override fun onViewCreated(
     view: View,
@@ -328,11 +329,14 @@ class BrowseMoviesTabFragment :
       try {
         val loaded = scrobSyncRepository.loadWatchlistMovieEntries(forceRefreshMetadata = false)
         val currentService = scrobConfig.audienceRatingService
+        val currentSortMode = scrobConfig.browseSortMode
         val serviceChanged = lastRenderedService != currentService
+        val sortModeChanged = lastRenderedSortMode != currentSortMode
         val changed = allEntries.size != loaded.size || allEntries != loaded
         allEntries = loaded
-        if (_binding != null && isAdded && (changed || serviceChanged || browseAdapter?.itemCount == 0)) {
+        if (_binding != null && isAdded && (changed || serviceChanged || sortModeChanged || browseAdapter?.itemCount == 0)) {
           lastRenderedService = currentService
+          lastRenderedSortMode = currentSortMode
           renderList()
         }
       } catch (e: CancellationException) {
@@ -355,6 +359,7 @@ class BrowseMoviesTabFragment :
       priorityFilter = priorityFilter,
       minAudienceRating = minAudienceRating,
       ratingService = scrobConfig.audienceRatingService,
+      sortMode = scrobConfig.browseSortMode,
     )
     browseAdapter?.submitList(filtered)
 

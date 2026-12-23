@@ -10,6 +10,7 @@ import com.michaldrabik.common.Config
 import com.michaldrabik.common.extensions.nowUtc
 import com.michaldrabik.common.extensions.toLocalZone
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
+import com.michaldrabik.data_remote.scrob.model.BrowseSortMode
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.AppCountry
 import com.michaldrabik.ui_base.dates.AppDateFormat
@@ -78,6 +79,7 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
         renderDateFormat(dateFormat, language)
         renderTabletColumns(tabletColumns)
         renderAudienceRatingService(audienceRatingService)
+        renderBrowseSortMode(browseSortMode)
 
         if (restartApp) restartApp()
       }
@@ -148,6 +150,29 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
       .setSingleChoiceItems(options.map { it.label }.toTypedArray(), selected) { dialog, index ->
         if (index != selected) {
           viewModel.setAudienceRatingService(options[index])
+        }
+        dialog.dismiss()
+      }.show()
+  }
+
+  private fun renderBrowseSortMode(mode: BrowseSortMode) {
+    with(binding) {
+      settingsBrowseSortValue.text = mode.label
+      settingsBrowseSort.onClick {
+        showBrowseSortDialog(mode)
+      }
+    }
+  }
+
+  private fun showBrowseSortDialog(mode: BrowseSortMode) {
+    val options = BrowseSortMode.entries
+    val selected = options.indexOf(mode)
+    MaterialAlertDialogBuilder(requireContext(), R.style.AlertDialog)
+      .setTitle(R.string.textSettingsBrowseSortTitle)
+      .setBackground(ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog))
+      .setSingleChoiceItems(options.map { it.label }.toTypedArray(), selected) { dialog, index ->
+        if (index != selected) {
+          viewModel.setBrowseSortMode(options[index])
         }
         dialog.dismiss()
       }.show()

@@ -25,7 +25,7 @@
     android:id="@+id/settingsAudienceRating"
     style="@style/Settings.ItemLayout"
     app:layout_constrainedWidth="true"
-    app:layout_constraintBottom_toTopOf="@id/settingsLanguage"
+    app:layout_constraintBottom_toTopOf="@id/settingsBrowseSort"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
     app:layout_constraintTop_toBottomOf="@id/settingsCategoryGeneral"
@@ -74,12 +74,61 @@
   </androidx.constraintlayout.widget.ConstraintLayout>
 
   <androidx.constraintlayout.widget.ConstraintLayout
+    android:id="@+id/settingsBrowseSort"
+    style="@style/Settings.ItemLayout"
+    app:layout_constrainedWidth="true"
+    app:layout_constraintBottom_toTopOf="@id/settingsLanguage"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toBottomOf="@id/settingsAudienceRating"
+    >
+
+    <TextView
+      android:id="@+id/settingsBrowseSortTitle"
+      style="@style/Settings.Title"
+      android:text="@string/textSettingsBrowseSortTitle"
+      app:layout_constraintBottom_toTopOf="@id/settingsBrowseSortDescription"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toTopOf="parent"
+      app:layout_constraintVertical_chainStyle="packed"
+      />
+
+    <TextView
+      android:id="@+id/settingsBrowseSortDescription"
+      style="@style/Settings.Summary"
+      android:layout_width="wrap_content"
+      android:layout_marginEnd="@dimen/spaceSmall"
+      android:text="@string/textSettingsBrowseSortSummary"
+      app:layout_constrainedWidth="true"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintEnd_toStartOf="@id/settingsBrowseSortValue"
+      app:layout_constraintHorizontal_bias="0"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toBottomOf="@id/settingsBrowseSortTitle"
+      />
+
+    <TextView
+      android:id="@+id/settingsBrowseSortValue"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:gravity="end"
+      android:maxLines="2"
+      android:textColor="?attr/colorAccent"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintTop_toTopOf="parent"
+      tools:text="New release on top"
+      />
+
+  </androidx.constraintlayout.widget.ConstraintLayout>
+
+  <androidx.constraintlayout.widget.ConstraintLayout
     android:id="@+id/settingsLanguage"
     style="@style/Settings.ItemLayout"
     app:layout_constraintBottom_toTopOf="@+id/settingsCountry"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/settingsAudienceRating"
+    app:layout_constraintTop_toBottomOf="@id/settingsBrowseSort"
     >
 
     <TextView

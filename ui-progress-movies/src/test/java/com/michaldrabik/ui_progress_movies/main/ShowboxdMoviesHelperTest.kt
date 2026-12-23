@@ -1,6 +1,7 @@
 package com.michaldrabik.ui_progress_movies.main
 
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
+import com.michaldrabik.data_remote.scrob.model.BrowseSortMode
 import com.michaldrabik.data_remote.scrob.model.EnrichedMovieMetadata
 import com.michaldrabik.data_remote.scrob.model.LifecycleStage
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
@@ -137,5 +138,120 @@ class ShowboxdMoviesHelperTest {
     assertEquals(9, ShowboxdMoviesHelper.resolveAudienceScorePercent(AudienceRatingService.ROTTEN_TOMATOES, lowMeta))
     assertEquals(32, ShowboxdMoviesHelper.resolveAudienceScorePercent(AudienceRatingService.IMDB, lowMeta))
     assertEquals(74, ShowboxdMoviesHelper.resolveAudienceScorePercent(AudienceRatingService.TMDB, lowMeta))
+  }
+
+  @Test
+  fun `filterAndSortBrowse strictly enforces NEW_RELEASE vs PINNED sort mode`() {
+    val pinnedAvailable = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(30L)),
+        title = "Tuner",
+        year = 2026,
+      ),
+      priority = MoviePriority.HIGH,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "Tuner",
+        year = 2026,
+        releaseDate = "2026-01-10",
+        stage = LifecycleStage.AVAILABLE,
+      ),
+      isPinnedTop5 = true,
+    )
+    val unpinnedNewRelease = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(31L)),
+        title = "Truly Naked",
+        year = 2025,
+      ),
+      priority = MoviePriority.LOW,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "Truly Naked",
+        year = 2025,
+        releaseDate = "2025-11-01",
+        stage = LifecycleStage.NEW_RELEASE,
+      ),
+      isPinnedTop5 = false,
+    )
+    val unpinnedAvailable = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(32L)),
+        title = "Older Catalog",
+        year = 2026,
+      ),
+      priority = MoviePriority.HIGH,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "Older Catalog",
+        year = 2026,
+        releaseDate = "2026-02-01",
+        stage = LifecycleStage.AVAILABLE,
+      ),
+      isPinnedTop5 = false,
+    )
+
+    val newReleaseFirst = ShowboxdMoviesHelper.filterAndSortBrowse(
+      allEntries = listOf(pinnedAvailable, unpinnedNewRelease, unpinnedAvailable),
+      query = "",
+      filterMode = BrowseFilterMode.ALL,
+      sortMode = BrowseSortMode.NEW_RELEASE,
+    )
+    assertEquals(listOf("Truly Naked", "Tuner", "Older Catalog"), newReleaseFirst.map { it.movie.title })
+
+    val pinnedFirst = ShowboxdMoviesHelper.filterAndSortBrowse(
+      allEntries = listOf(pinnedAvailable, unpinnedNewRelease, unpinnedAvailable),
+      query = "",
+      filterMode = BrowseFilterMode.ALL,
+      sortMode = BrowseSortMode.PINNED,
+    )
+    assertEquals(listOf("Tuner", "Truly Naked", "Older Catalog"), pinnedFirst.map { it.movie.title })
+  }
+
+  @Test
+  fun `filterAndSortBrowse tie-breaks release dates chronologically instead of raw string order`() {
+    val sepHuman = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(40L)),
+        title = "Alpha",
+        year = 2025,
+      ),
+      priority = MoviePriority.HIGH,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "Alpha",
+        year = 2025,
+        releaseDate = "Sep 12, 2025",
+        stage = LifecycleStage.NEW_RELEASE,
+      ),
+    )
+    val novIso = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(41L)),
+        title = "Beta",
+        year = 2025,
+      ),
+      priority = MoviePriority.HIGH,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "Beta",
+        year = 2025,
+        releaseDate = "2025-11-01",
+        stage = LifecycleStage.NEW_RELEASE,
+      ),
+    )
+
+    val sorted = ShowboxdMoviesHelper.filterAndSortBrowse(
+      allEntries = listOf(sepHuman, novIso),
+      query = "",
+      filterMode = BrowseFilterMode.ALL,
+      sortMode = BrowseSortMode.NEW_RELEASE,
+    )
+    assertEquals(listOf("Beta", "Alpha"), sorted.map { it.movie.title })
   }
 }

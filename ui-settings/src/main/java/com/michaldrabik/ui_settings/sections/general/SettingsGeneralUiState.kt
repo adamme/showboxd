@@ -2,6 +2,7 @@ package com.michaldrabik.ui_settings.sections.general
 
 import com.michaldrabik.common.Config
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
+import com.michaldrabik.data_remote.scrob.model.BrowseSortMode
 import com.michaldrabik.ui_base.common.AppCountry
 import com.michaldrabik.ui_base.dates.AppDateFormat
 import com.michaldrabik.ui_model.ProgressDateSelectionType
@@ -26,4 +27,5 @@ data class SettingsGeneralUiState(
   val progressUpcomingDays: Long? = null,
   val tabletColumns: Int = Config.DEFAULT_LISTS_GRID_SPAN,
   val audienceRatingService: AudienceRatingService = AudienceRatingService.ROTTEN_TOMATOES,
+  val browseSortMode: BrowseSortMode = BrowseSortMode.NEW_RELEASE,
 )

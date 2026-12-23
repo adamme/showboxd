@@ -687,6 +687,7 @@ class ProgressMoviesMainFragment :
       priorityFilter = browsePriorityFilter,
       minAudienceRating = browseMinAudienceRating,
       ratingService = scrobConfig.audienceRatingService,
+      sortMode = scrobConfig.browseSortMode,
     )
     browseAdapter?.submitList(filtered)
 

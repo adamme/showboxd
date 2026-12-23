@@ -9,6 +9,7 @@ import com.michaldrabik.common.Mode
 import com.michaldrabik.common.dispatchers.CoroutineDispatchers
 import com.michaldrabik.data_remote.scrob.ScrobConfigProvider
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
+import com.michaldrabik.data_remote.scrob.model.BrowseSortMode
 import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.repository.settings.SettingsRepository
 import com.michaldrabik.ui_base.common.AppCountry
@@ -167,6 +168,13 @@ class SettingsGeneralMainCase @Inject constructor(
   suspend fun setAudienceRatingService(service: AudienceRatingService) {
     scrobConfig.audienceRatingService = service
     scrobSyncRepository.triggerAudienceScoreBackfill(service)
+    eventsManager.sendEvent(ReloadData)
+  }
+
+  fun getBrowseSortMode(): BrowseSortMode = scrobConfig.browseSortMode
+
+  suspend fun setBrowseSortMode(mode: BrowseSortMode) {
+    scrobConfig.browseSortMode = mode
     eventsManager.sendEvent(ReloadData)
   }
 }

@@ -13,6 +13,7 @@ import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
+import com.michaldrabik.data_remote.scrob.model.BrowseSortMode
 import com.michaldrabik.data_remote.scrob.model.LifecycleStage
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.scrob.ScrobSyncRepository
@@ -281,6 +282,7 @@ object ShowboxdMoviesHelper {
     priorityFilter: MoviePriority? = null,
     minAudienceRating: Int = 0,
     ratingService: AudienceRatingService = AudienceRatingService.ROTTEN_TOMATOES,
+    sortMode: BrowseSortMode = BrowseSortMode.NEW_RELEASE,
   ): List<WatchlistMovieEntry> {
     val q = query.trim().lowercase()
     return allEntries
@@ -340,14 +342,37 @@ object ShowboxdMoviesHelper {
             if (entry.enriched.stage == LifecycleStage.COMING_SOON) comingSoonSortKey(entry) else 0L
           }
           .thenBy { entry ->
-            if (browseSectionRank(entry.enriched.stage) == 2 && entry.isPinnedTop5) 0 else 1
+            if (browseSectionRank(entry.enriched.stage) != 2) {
+              0
+            } else {
+              when (sortMode) {
+                BrowseSortMode.NEW_RELEASE -> if (entry.enriched.stage == LifecycleStage.NEW_RELEASE) 0 else 1
+                BrowseSortMode.PINNED -> if (entry.isPinnedTop5) 0 else 1
+              }
+            }
+          }
+          .thenBy { entry ->
+            if (browseSectionRank(entry.enriched.stage) != 2) {
+              0
+            } else {
+              when (sortMode) {
+                BrowseSortMode.NEW_RELEASE -> if (entry.isPinnedTop5) 0 else 1
+                BrowseSortMode.PINNED -> if (entry.enriched.stage == LifecycleStage.NEW_RELEASE) 0 else 1
+              }
+            }
           }
           .thenBy { priorityRank(it.priority) }
           .thenByDescending { effectiveYear(it) }
-          .thenByDescending { it.enriched.releaseDate.trim() }
+          .thenByDescending { releaseDateEpochDay(it) }
           .thenBy { it.movie.title.lowercase() },
       )
       .toList()
+  }
+
+  private fun releaseDateEpochDay(entry: WatchlistMovieEntry): Long {
+    val parsed = MovieMetadataEnricher.parseLocalDate(entry.enriched.releaseDate)
+      ?: entry.movie.released
+    return parsed?.toEpochDay() ?: Long.MIN_VALUE
   }
 
   private fun comingSoonSortKey(entry: WatchlistMovieEntry): Long {

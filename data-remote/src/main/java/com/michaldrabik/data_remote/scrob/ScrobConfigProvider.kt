@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.michaldrabik.data_remote.Config
 import com.michaldrabik.data_remote.scrob.model.AudienceRatingService
+import com.michaldrabik.data_remote.scrob.model.BrowseSortMode
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONArray
@@ -66,6 +67,7 @@ class ScrobConfigProvider private constructor(
     private const val KEY_NOTIFY_MOVIE_HOUR = "SHOWBOXD_NOTIFY_MOVIE_HOUR"
     private const val KEY_NOTIFY_MOVIE_MINUTE = "SHOWBOXD_NOTIFY_MOVIE_MINUTE"
     private const val KEY_AUDIENCE_RATING_SERVICE = "SHOWBOXD_AUDIENCE_RATING_SERVICE"
+    private const val KEY_MOVIES_BROWSE_SORT_MODE = "SHOWBOXD_MOVIES_BROWSE_SORT_MODE"
     private const val KEY_MOVIES_BROWSE_FILTER_MODE = "SHOWBOXD_MOVIES_BROWSE_FILTER_MODE"
     private const val KEY_MOVIES_BROWSE_PRIORITY_FILTER = "SHOWBOXD_MOVIES_BROWSE_PRIORITY_FILTER"
     private const val KEY_MOVIES_BROWSE_MIN_RATING = "SHOWBOXD_MOVIES_BROWSE_MIN_RATING"
@@ -619,6 +621,12 @@ class ScrobConfigProvider private constructor(
     get() = AudienceRatingService.fromKey(prefs.getString(KEY_AUDIENCE_RATING_SERVICE, null))
     set(value) {
       prefs.edit().putString(KEY_AUDIENCE_RATING_SERVICE, value.key).apply()
+    }
+
+  var browseSortMode: BrowseSortMode
+    get() = BrowseSortMode.fromKey(prefs.getString(KEY_MOVIES_BROWSE_SORT_MODE, null))
+    set(value) {
+      prefs.edit().putString(KEY_MOVIES_BROWSE_SORT_MODE, value.key).apply()
     }
 
   var moviesBrowseFilterMode: String

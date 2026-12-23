@@ -3,6 +3,12 @@ package com.michaldrabik.repository.scrob
 import com.google.common.truth.Truth.assertThat
 import com.michaldrabik.data_local.database.model.Episode as EpisodeDb
 import com.michaldrabik.data_local.database.model.Season as SeasonDb
+import com.michaldrabik.data_remote.scrob.model.EnrichedMovieMetadata
+import com.michaldrabik.data_remote.scrob.model.LifecycleStage
+import com.michaldrabik.ui_model.IdTmdb
+import com.michaldrabik.ui_model.IdTrakt
+import com.michaldrabik.ui_model.Ids
+import com.michaldrabik.ui_model.Movie
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -232,4 +238,105 @@ class ScrobSyncWatchedAtTest {
     lastExportedAt = null,
     lastWatchedAt = if (isWatched) now.minusDays(1) else null,
   )
+
+  @Test
+  fun `resolveVodNotificationKeyIfDue only notifies on exact VOD release day at or after notify time`() {
+    val nowAt10am = ZonedDateTime.of(2026, 12, 23, 10, 0, 0, 0, ZoneOffset.UTC)
+    val nowAt7am = ZonedDateTime.of(2026, 12, 23, 7, 0, 0, 0, ZoneOffset.UTC)
+    val movie = Movie.EMPTY.copy(
+      ids = Ids.EMPTY.copy(trakt = IdTrakt(10L), tmdb = IdTmdb(555L)),
+      title = "Runner",
+    )
+
+    // Released on VOD 30 days ago (still in 180-day NEW_RELEASE window) -> must NOT notify
+    val oldVodMeta = EnrichedMovieMetadata(
+      tmdbId = 555L,
+      title = "Runner",
+      vodDate = "2026-11-23",
+      stage = LifecycleStage.NEW_RELEASE,
+    )
+    assertThat(
+      ScrobSyncRepository.resolveVodNotificationKeyIfDue(
+        meta = oldVodMeta,
+        movie = movie,
+        nowLocal = nowAt10am,
+        notifyHour = 9,
+        notifyMinute = 0,
+        notifyVodEnabled = true,
+        episodesNotificationsEnabled = true,
+        existingNotifiedKeys = emptySet(),
+      ),
+    ).isNull()
+
+    // No VOD date (theatrical only) -> must NOT notify
+    val noVodMeta = oldVodMeta.copy(vodDate = "", releaseDate = "2026-10-01", isStreamingFirst = false)
+    assertThat(
+      ScrobSyncRepository.resolveVodNotificationKeyIfDue(
+        meta = noVodMeta,
+        movie = movie,
+        nowLocal = nowAt10am,
+        notifyHour = 9,
+        notifyMinute = 0,
+        notifyVodEnabled = true,
+        episodesNotificationsEnabled = true,
+        existingNotifiedKeys = emptySet(),
+      ),
+    ).isNull()
+
+    // VOD date is today, but before configured 9:00 notify hour -> wait for AnnouncementManager
+    val todayVodMeta = oldVodMeta.copy(vodDate = "2026-12-23")
+    assertThat(
+      ScrobSyncRepository.resolveVodNotificationKeyIfDue(
+        meta = todayVodMeta,
+        movie = movie,
+        nowLocal = nowAt7am,
+        notifyHour = 9,
+        notifyMinute = 0,
+        notifyVodEnabled = true,
+        episodesNotificationsEnabled = true,
+        existingNotifiedKeys = emptySet(),
+      ),
+    ).isNull()
+
+    // VOD date is today and at/after 9:00 -> notifies with AnnouncementManager-compatible dedup key
+    val key = ScrobSyncRepository.resolveVodNotificationKeyIfDue(
+      meta = todayVodMeta,
+      movie = movie,
+      nowLocal = nowAt10am,
+      notifyHour = 9,
+      notifyMinute = 0,
+      notifyVodEnabled = true,
+      episodesNotificationsEnabled = true,
+      existingNotifiedKeys = emptySet(),
+    )
+    assertThat(key).isEqualTo("555:VOD_STREAMING:2026-12-23")
+
+    // Already notified -> returns null
+    assertThat(
+      ScrobSyncRepository.resolveVodNotificationKeyIfDue(
+        meta = todayVodMeta,
+        movie = movie,
+        nowLocal = nowAt10am,
+        notifyHour = 9,
+        notifyMinute = 0,
+        notifyVodEnabled = true,
+        episodesNotificationsEnabled = true,
+        existingNotifiedKeys = setOf("555:VOD_STREAMING:2026-12-23"),
+      ),
+    ).isNull()
+
+    // VOD notifications disabled -> returns null
+    assertThat(
+      ScrobSyncRepository.resolveVodNotificationKeyIfDue(
+        meta = todayVodMeta,
+        movie = movie,
+        nowLocal = nowAt10am,
+        notifyHour = 9,
+        notifyMinute = 0,
+        notifyVodEnabled = false,
+        episodesNotificationsEnabled = true,
+        existingNotifiedKeys = emptySet(),
+      ),
+    ).isNull()
+  }
 }

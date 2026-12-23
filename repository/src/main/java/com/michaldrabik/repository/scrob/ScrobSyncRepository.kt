@@ -301,6 +301,32 @@ class ScrobSyncRepository @Inject constructor(
         }
         .getOrNull()
     }
+
+    internal fun resolveVodNotificationKeyIfDue(
+      meta: EnrichedMovieMetadata,
+      movie: Movie,
+      nowLocal: ZonedDateTime,
+      notifyHour: Int,
+      notifyMinute: Int,
+      notifyVodEnabled: Boolean,
+      episodesNotificationsEnabled: Boolean,
+      existingNotifiedKeys: Set<String>,
+    ): String? {
+      if (!notifyVodEnabled || !episodesNotificationsEnabled) return null
+      val today = nowLocal.toLocalDate()
+      val vodDate = MovieMetadataEnricher.parseLocalDate(meta.vodDate)
+        ?: if (meta.isStreamingFirst) {
+          MovieMetadataEnricher.parseLocalDate(meta.releaseDate) ?: movie.released
+        } else {
+          null
+        }
+      if (vodDate != today) return null
+      val targetZdt = today.atTime(notifyHour, notifyMinute).atZone(nowLocal.zone)
+      if (nowLocal.isBefore(targetZdt)) return null
+      val tmdbOrTrakt = movie.ids.tmdb.id.takeIf { it > 0L } ?: movie.traktId
+      val dedupKey = "$tmdbOrTrakt:VOD_STREAMING:$vodDate"
+      return dedupKey.takeUnless { existingNotifiedKeys.contains(it) }
+    }
   }
 
   private val syncMutex = Mutex()
@@ -1579,7 +1605,13 @@ class ScrobSyncRepository @Inject constructor(
     newReleaseAlerts: MutableList<EnrichedMovieMetadata>,
     newReleaseMovieTraktIds: MutableMap<Long, Long>,
   ) {
-    val today = LocalDate.now()
+    val zone = ZoneId.systemDefault()
+    val nowLocal = ZonedDateTime.now(zone)
+    val today = nowLocal.toLocalDate()
+    val notifyVodEnabled = remoteSource.scrobConfig.notifyMovieVodStreaming
+    val episodesNotificationsEnabled = localSource.settings.getAll()?.episodesNotificationsEnabled != false
+    val notifyHour = remoteSource.scrobConfig.movieReleaseNotifyHour
+    val notifyMinute = remoteSource.scrobConfig.movieReleaseNotifyMinute
     val existingNotifiedNew = remoteSource.scrobConfig.getNotifiedSet("new_releases")
     val existingCache = remoteSource.scrobConfig.getMetadataCacheMap()
     val nowMs = System.currentTimeMillis()
@@ -1638,8 +1670,18 @@ class ScrobSyncRepository @Inject constructor(
               val key = remoteSource.enricher.cacheKeyFor(meta.tmdbId, meta.imdbId, meta.title, meta.year)
               val encoded = remoteSource.enricher.encodeCached(meta)
               synchronized(chunkUpdates) { chunkUpdates[key] = encoded }
-              if (meta.stage == LifecycleStage.NEW_RELEASE && !existingNotifiedNew.contains(key)) {
-                remoteSource.scrobConfig.addNotifiedKey("new_releases", key)
+              val dedupKey = resolveVodNotificationKeyIfDue(
+                meta = meta,
+                movie = movie,
+                nowLocal = nowLocal,
+                notifyHour = notifyHour,
+                notifyMinute = notifyMinute,
+                notifyVodEnabled = notifyVodEnabled,
+                episodesNotificationsEnabled = episodesNotificationsEnabled,
+                existingNotifiedKeys = existingNotifiedNew,
+              )
+              if (dedupKey != null) {
+                remoteSource.scrobConfig.addNotifiedKey("new_releases", dedupKey)
                 synchronized(newReleaseAlerts) {
                   newReleaseAlerts.add(meta)
                   newReleaseMovieTraktIds[meta.tmdbId] = movie.traktId

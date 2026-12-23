@@ -266,4 +266,34 @@ class MovieMetadataEnricherTest {
       ),
     )
   }
+
+  @Test
+  fun `classifyLifecycleStage respects configurable newReleaseWindowMonths`() {
+    val enricher = createEnricher()
+    val today = LocalDate.of(2026, 12, 23)
+
+    // Released on VOD 2.5 months ago: NEW_RELEASE with 3-month window, AVAILABLE with 2-month window
+    assertEquals(
+      LifecycleStage.NEW_RELEASE,
+      enricher.classifyLifecycleStage(
+        theatricalRaw = "2026-09-01",
+        streamingRaw = "2026-10-05",
+        isStreamingFirst = false,
+        year = 2026,
+        today = today,
+        newReleaseWindowMonths = 3,
+      ),
+    )
+    assertEquals(
+      LifecycleStage.AVAILABLE,
+      enricher.classifyLifecycleStage(
+        theatricalRaw = "2026-09-01",
+        streamingRaw = "2026-10-05",
+        isStreamingFirst = false,
+        year = 2026,
+        today = today,
+        newReleaseWindowMonths = 2,
+      ),
+    )
+  }
 }

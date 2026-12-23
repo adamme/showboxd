@@ -46,7 +46,6 @@ class MovieMetadataEnricher @Inject constructor(
     private const val IMDB_DATASET_TTL_MS = 24L * 60L * 60L * 1000L // 24 hours
     private const val IMDB_RATINGS_DATASET_URL = "https://datasets.imdbws.com/title.ratings.tsv.gz"
     private const val OMDB_RATE_LIMIT_COOLDOWN_MS = 60L * 60L * 1000L // 1 hour
-    private const val NEW_RELEASE_WINDOW_DAYS = 180L
     private const val CATALOG_CUTOFF_DAYS = 365L
     private const val DEFAULT_THEATRICAL_WINDOW_DAYS = 45L
     private const val USER_AGENT =
@@ -1194,7 +1193,9 @@ class MovieMetadataEnricher @Inject constructor(
     isStreamingFirst: Boolean,
     year: Int = 0,
     today: LocalDate = LocalDate.now(),
+    newReleaseWindowMonths: Int = scrobConfig.newReleaseWindowMonths,
   ): LifecycleStage {
+    val windowMonths = newReleaseWindowMonths.coerceIn(1, 6).toLong()
     val rawTheatrical = parseLocalDate(theatricalRaw)
     val effectiveYear = year.takeIf { it > 1900 } ?: rawTheatrical?.year ?: 0
     if (effectiveYear > today.year) {
@@ -1243,8 +1244,8 @@ class MovieMetadataEnricher @Inject constructor(
     val streamingArrived = streamingDate != null && !streamingDate.isAfter(today)
     if (isStreamingFirst && (streamingArrived || (streamingDate == null && theatricalDate != null && !theatricalDate.isAfter(today)))) {
       val ref = streamingDate ?: theatricalDate ?: today
-      val daysSince = ChronoUnit.DAYS.between(ref, today)
-      return if (daysSince in 0..NEW_RELEASE_WINDOW_DAYS) LifecycleStage.NEW_RELEASE else LifecycleStage.AVAILABLE
+      val isWithinWindow = !today.isBefore(ref) && !today.isAfter(ref.plusMonths(windowMonths))
+      return if (isWithinWindow) LifecycleStage.NEW_RELEASE else LifecycleStage.AVAILABLE
     }
 
     // Stage 2: Currently in theaters (not yet VOD, within theatrical window)
@@ -1255,16 +1256,15 @@ class MovieMetadataEnricher @Inject constructor(
       }
     }
 
-    // Stage 3: New Release (within 6 months of home/VOD availability)
+    // Stage 3: New Release (within configured months of home/VOD availability)
     val homeDate = streamingDate ?: theatricalDate?.plusDays(DEFAULT_THEATRICAL_WINDOW_DAYS) ?: theatricalDate
     if (homeDate != null && !homeDate.isAfter(today)) {
-      val daysSinceHome = ChronoUnit.DAYS.between(homeDate, today)
-      if (daysSinceHome in 0..NEW_RELEASE_WINDOW_DAYS) {
+      if (!today.isAfter(homeDate.plusMonths(windowMonths))) {
         return LifecycleStage.NEW_RELEASE
       }
     }
 
-    // Stage 4: Graduated (> 6 months)
+    // Stage 4: Graduated (> configured months)
     return LifecycleStage.AVAILABLE
   }
 

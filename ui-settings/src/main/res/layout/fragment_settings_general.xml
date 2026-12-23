@@ -77,7 +77,7 @@
     android:id="@+id/settingsBrowseSort"
     style="@style/Settings.ItemLayout"
     app:layout_constrainedWidth="true"
-    app:layout_constraintBottom_toTopOf="@id/settingsLanguage"
+    app:layout_constraintBottom_toTopOf="@id/settingsNewReleaseWindow"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
     app:layout_constraintTop_toBottomOf="@id/settingsAudienceRating"
@@ -123,12 +123,61 @@
   </androidx.constraintlayout.widget.ConstraintLayout>
 
   <androidx.constraintlayout.widget.ConstraintLayout
+    android:id="@+id/settingsNewReleaseWindow"
+    style="@style/Settings.ItemLayout"
+    app:layout_constrainedWidth="true"
+    app:layout_constraintBottom_toTopOf="@id/settingsLanguage"
+    app:layout_constraintEnd_toEndOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintTop_toBottomOf="@id/settingsBrowseSort"
+    >
+
+    <TextView
+      android:id="@+id/settingsNewReleaseWindowTitle"
+      style="@style/Settings.Title"
+      android:text="@string/textSettingsNewReleaseWindowTitle"
+      app:layout_constraintBottom_toTopOf="@id/settingsNewReleaseWindowDescription"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toTopOf="parent"
+      app:layout_constraintVertical_chainStyle="packed"
+      />
+
+    <TextView
+      android:id="@+id/settingsNewReleaseWindowDescription"
+      style="@style/Settings.Summary"
+      android:layout_width="wrap_content"
+      android:layout_marginEnd="@dimen/spaceSmall"
+      android:text="@string/textSettingsNewReleaseWindowSummary"
+      app:layout_constrainedWidth="true"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintEnd_toStartOf="@id/settingsNewReleaseWindowValue"
+      app:layout_constraintHorizontal_bias="0"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toBottomOf="@id/settingsNewReleaseWindowTitle"
+      />
+
+    <TextView
+      android:id="@+id/settingsNewReleaseWindowValue"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:gravity="end"
+      android:maxLines="1"
+      android:textColor="?attr/colorAccent"
+      app:layout_constraintBottom_toBottomOf="parent"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintTop_toTopOf="parent"
+      tools:text="6 months"
+      />
+
+  </androidx.constraintlayout.widget.ConstraintLayout>
+
+  <androidx.constraintlayout.widget.ConstraintLayout
     android:id="@+id/settingsLanguage"
     style="@style/Settings.ItemLayout"
     app:layout_constraintBottom_toTopOf="@+id/settingsCountry"
     app:layout_constraintEnd_toEndOf="parent"
     app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/settingsBrowseSort"
+    app:layout_constraintTop_toBottomOf="@id/settingsNewReleaseWindow"
     >
 
     <TextView

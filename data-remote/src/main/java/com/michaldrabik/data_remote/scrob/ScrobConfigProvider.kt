@@ -68,6 +68,7 @@ class ScrobConfigProvider private constructor(
     private const val KEY_NOTIFY_MOVIE_MINUTE = "SHOWBOXD_NOTIFY_MOVIE_MINUTE"
     private const val KEY_AUDIENCE_RATING_SERVICE = "SHOWBOXD_AUDIENCE_RATING_SERVICE"
     private const val KEY_MOVIES_BROWSE_SORT_MODE = "SHOWBOXD_MOVIES_BROWSE_SORT_MODE"
+    private const val KEY_NEW_RELEASE_MONTHS = "SHOWBOXD_NEW_RELEASE_MONTHS"
     private const val KEY_MOVIES_BROWSE_FILTER_MODE = "SHOWBOXD_MOVIES_BROWSE_FILTER_MODE"
     private const val KEY_MOVIES_BROWSE_PRIORITY_FILTER = "SHOWBOXD_MOVIES_BROWSE_PRIORITY_FILTER"
     private const val KEY_MOVIES_BROWSE_MIN_RATING = "SHOWBOXD_MOVIES_BROWSE_MIN_RATING"
@@ -627,6 +628,12 @@ class ScrobConfigProvider private constructor(
     get() = BrowseSortMode.fromKey(prefs.getString(KEY_MOVIES_BROWSE_SORT_MODE, null))
     set(value) {
       prefs.edit().putString(KEY_MOVIES_BROWSE_SORT_MODE, value.key).apply()
+    }
+
+  var newReleaseWindowMonths: Int
+    get() = prefs.getInt(KEY_NEW_RELEASE_MONTHS, 6).coerceIn(1, 6)
+    set(value) {
+      prefs.edit().putInt(KEY_NEW_RELEASE_MONTHS, value.coerceIn(1, 6)).apply()
     }
 
   var moviesBrowseFilterMode: String

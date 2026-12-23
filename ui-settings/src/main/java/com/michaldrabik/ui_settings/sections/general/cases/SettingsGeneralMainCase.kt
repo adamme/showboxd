@@ -177,4 +177,12 @@ class SettingsGeneralMainCase @Inject constructor(
     scrobConfig.browseSortMode = mode
     eventsManager.sendEvent(ReloadData)
   }
+
+  fun getNewReleaseWindowMonths(): Int = scrobConfig.newReleaseWindowMonths
+
+  suspend fun setNewReleaseWindowMonths(months: Int) {
+    scrobConfig.newReleaseWindowMonths = months
+    scrobSyncRepository.invalidateWatchlistMetadataCache()
+    eventsManager.sendEvent(ReloadData)
+  }
 }

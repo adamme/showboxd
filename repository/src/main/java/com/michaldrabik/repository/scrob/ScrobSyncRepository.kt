@@ -512,6 +512,13 @@ class ScrobSyncRepository @Inject constructor(
     )
   }
 
+  fun invalidateWatchlistMetadataCache() {
+    cachedWatchlistMovieEntries = null
+    watchlistCacheDirty = true
+    _syncVersion.value = _syncVersion.value + 1L
+    scheduleWarmCacheRefresh()
+  }
+
   private fun bumpVersion() {
     diaryCacheDirty = true
     watchlistCacheDirty = true

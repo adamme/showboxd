@@ -48,6 +48,7 @@ class SettingsGeneralViewModel @Inject constructor(
   private val tabletsColumnsState = MutableStateFlow(Config.DEFAULT_LISTS_GRID_SPAN)
   private val audienceRatingServiceState = MutableStateFlow(AudienceRatingService.ROTTEN_TOMATOES)
   private val browseSortModeState = MutableStateFlow(BrowseSortMode.NEW_RELEASE)
+  private val newReleaseWindowMonthsState = MutableStateFlow(6)
 
   fun loadSettings() {
     viewModelScope.launch {
@@ -69,6 +70,7 @@ class SettingsGeneralViewModel @Inject constructor(
     tabletsColumnsState.value = mainCase.getTabletsColumns()
     audienceRatingServiceState.value = mainCase.getAudienceRatingService()
     browseSortModeState.value = mainCase.getBrowseSortMode()
+    newReleaseWindowMonthsState.value = mainCase.getNewReleaseWindowMonths()
     restartAppState.value = restartApp
   }
 
@@ -180,10 +182,18 @@ class SettingsGeneralViewModel @Inject constructor(
     }
   }
 
+  fun setNewReleaseWindowMonths(months: Int) {
+    viewModelScope.launch {
+      mainCase.setNewReleaseWindowMonths(months)
+      refreshSettings()
+    }
+  }
+
   private val browsePrefsState = kotlinx.coroutines.flow.combine(
     audienceRatingServiceState,
     browseSortModeState,
-  ) { audience, sortMode -> audience to sortMode }
+    newReleaseWindowMonthsState,
+  ) { audience, sortMode, months -> Triple(audience, sortMode, months) }
 
   val uiState = combine(
     settingsState,
@@ -217,6 +227,7 @@ class SettingsGeneralViewModel @Inject constructor(
       progressDateSelectionType = s12,
       audienceRatingService = sBrowse.first,
       browseSortMode = sBrowse.second,
+      newReleaseWindowMonths = sBrowse.third,
     )
   }.stateIn(
     scope = viewModelScope,

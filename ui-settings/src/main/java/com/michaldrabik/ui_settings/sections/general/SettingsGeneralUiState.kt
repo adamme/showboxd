@@ -28,4 +28,5 @@ data class SettingsGeneralUiState(
   val tabletColumns: Int = Config.DEFAULT_LISTS_GRID_SPAN,
   val audienceRatingService: AudienceRatingService = AudienceRatingService.ROTTEN_TOMATOES,
   val browseSortMode: BrowseSortMode = BrowseSortMode.NEW_RELEASE,
+  val newReleaseWindowMonths: Int = 6,
 )

@@ -80,6 +80,7 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
         renderTabletColumns(tabletColumns)
         renderAudienceRatingService(audienceRatingService)
         renderBrowseSortMode(browseSortMode)
+        renderNewReleaseWindow(newReleaseWindowMonths)
 
         if (restartApp) restartApp()
       }
@@ -177,6 +178,32 @@ class SettingsGeneralFragment : BaseFragment<SettingsGeneralViewModel>(R.layout.
         dialog.dismiss()
       }.show()
   }
+
+  private fun renderNewReleaseWindow(months: Int) {
+    with(binding) {
+      settingsNewReleaseWindowValue.text = formatMonthsLabel(months)
+      settingsNewReleaseWindow.onClick {
+        showNewReleaseWindowDialog(months)
+      }
+    }
+  }
+
+  private fun showNewReleaseWindowDialog(months: Int) {
+    val options = (1..6).toList()
+    val selected = options.indexOf(months).coerceAtLeast(0)
+    MaterialAlertDialogBuilder(requireContext(), R.style.AlertDialog)
+      .setTitle(R.string.textSettingsNewReleaseWindowTitle)
+      .setBackground(ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog))
+      .setSingleChoiceItems(options.map(::formatMonthsLabel).toTypedArray(), selected) { dialog, index ->
+        if (index != selected) {
+          viewModel.setNewReleaseWindowMonths(options[index])
+        }
+        dialog.dismiss()
+      }.show()
+  }
+
+  private fun formatMonthsLabel(months: Int): String =
+    if (months == 1) "1 month" else "$months months"
 
   private fun renderCountry(country: AppCountry?) {
     if (country == null) return

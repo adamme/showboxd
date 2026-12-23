@@ -71,6 +71,8 @@
   <string name="textSettingsAudienceRatingSummary">Service used for movie &amp; show ratings across Watchlist, Collection, and Diary.</string>
   <string name="textSettingsBrowseSortTitle">Browse Movies Sort</string>
   <string name="textSettingsBrowseSortSummary">Order used for watchable movies in Browse.</string>
+  <string name="textSettingsNewReleaseWindowTitle">New Release Window</string>
+  <string name="textSettingsNewReleaseWindowSummary">How long movies keep the New release tag after VOD/streaming release.</string>
   <string name="textSettingsWidgets">Widgets</string>
   <string name="textSettingsWidgetsLabelsTitle">Titles</string>
   <string name="textSettingsWidgetsLabelsSummary">Display translucent widgets titles.</string>

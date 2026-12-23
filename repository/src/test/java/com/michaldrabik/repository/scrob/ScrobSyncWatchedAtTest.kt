@@ -298,7 +298,7 @@ class ScrobSyncWatchedAtTest {
       ),
     ).isNull()
 
-    // VOD date is today and at/after 9:00 -> notifies with AnnouncementManager-compatible dedup key
+    // VOD date is today and at/after 9:00 -> notifies with date-independent dedup key
     val key = ScrobSyncRepository.resolveVodNotificationKeyIfDue(
       meta = todayVodMeta,
       movie = movie,
@@ -309,9 +309,9 @@ class ScrobSyncWatchedAtTest {
       episodesNotificationsEnabled = true,
       existingNotifiedKeys = emptySet(),
     )
-    assertThat(key).isEqualTo("555:VOD_STREAMING:2026-12-23")
+    assertThat(key).isEqualTo("555:VOD_STREAMING")
 
-    // Already notified -> returns null
+    // Already notified (same key or legacy date-suffixed key from earlier VOD date) -> never notifies a second time
     assertThat(
       ScrobSyncRepository.resolveVodNotificationKeyIfDue(
         meta = todayVodMeta,
@@ -321,7 +321,19 @@ class ScrobSyncWatchedAtTest {
         notifyMinute = 0,
         notifyVodEnabled = true,
         episodesNotificationsEnabled = true,
-        existingNotifiedKeys = setOf("555:VOD_STREAMING:2026-12-23"),
+        existingNotifiedKeys = setOf("555:VOD_STREAMING"),
+      ),
+    ).isNull()
+    assertThat(
+      ScrobSyncRepository.resolveVodNotificationKeyIfDue(
+        meta = todayVodMeta,
+        movie = movie,
+        nowLocal = nowAt10am,
+        notifyHour = 9,
+        notifyMinute = 0,
+        notifyVodEnabled = true,
+        episodesNotificationsEnabled = true,
+        existingNotifiedKeys = setOf("555:VOD_STREAMING:2026-11-15"),
       ),
     ).isNull()
 

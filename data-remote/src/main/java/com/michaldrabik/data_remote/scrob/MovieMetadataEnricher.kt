@@ -81,6 +81,22 @@ class MovieMetadataEnricher @Inject constructor(
 
     private val OUT_DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
+    internal fun earliestValidHomeDate(
+      candidates: List<LocalDate>,
+      effectiveYear: Int,
+      origReleaseLocal: LocalDate?,
+    ): LocalDate? =
+      candidates
+        .filter { date ->
+          val yearOk = effectiveYear <= 1900 || kotlin.math.abs(date.year - effectiveYear) <= 1
+          val relOk = origReleaseLocal == null || (
+            ChronoUnit.DAYS.between(origReleaseLocal, date) <= CATALOG_CUTOFF_DAYS &&
+              ChronoUnit.DAYS.between(date, origReleaseLocal) <= 30
+            )
+          yearOk && relOk
+        }
+        .minOrNull()
+
     fun normalizeTitle(raw: String): String =
       raw
         .replace(Regex("\\(\\d{4}\\)\\s*$"), "")
@@ -1013,7 +1029,10 @@ class MovieMetadataEnricher @Inject constructor(
     var resolvedImdbScore = ""
     var resolvedMetascore = ""
     val scrobTheatrical = (effectiveRelDates["3"] ?: effectiveRelDates["theatrical"] ?: effectiveRelDates["premiere"] ?: "").take(10)
-    var rtStreaming = (effectiveRelDates["4"] ?: effectiveRelDates["digital"] ?: effectiveRelDates["streaming"] ?: "").take(10)
+    val homeDateCandidates = mutableListOf<LocalDate>()
+    listOf("4", "digital", "streaming").forEach { key ->
+      effectiveRelDates[key]?.take(10)?.let(::parseLocalDate)?.let { homeDateCandidates.add(it) }
+    }
     var isStreamingFirst = false
 
     val omdbLookupYear = year.takeIf { it > 1900 } ?: parseLocalDate(resolvedRelease)?.year ?: 0
@@ -1059,7 +1078,7 @@ class MovieMetadataEnricher @Inject constructor(
         if (rtCriticFallback.isBlank() && rt.criticScore.isNotBlank()) rtCriticFallback = rt.criticScore
         if (rt.url.isNotBlank()) rtUrl = rt.url
         if (rt.theatricalDate.isNotBlank()) rtTheatrical = rt.theatricalDate
-        if (rt.streamingDate.isNotBlank() && rtStreaming.isBlank()) rtStreaming = rt.streamingDate
+        if (rt.streamingDate.isNotBlank()) parseLocalDate(rt.streamingDate)?.let { homeDateCandidates.add(it) }
         if (rt.isNetflix) isNetflix = true
         if (rt.isStreamingFirst) isStreamingFirst = true
       }
@@ -1075,10 +1094,9 @@ class MovieMetadataEnricher @Inject constructor(
       (origReleaseLocal != null && ChronoUnit.DAYS.between(origReleaseLocal, today) > CATALOG_CUTOFF_DAYS)
 
     // 3. Resolve VOD / Digital date:
-    // Prefer exact-ID Scrob/TMDB digital release date & year-matched RT streaming date FIRST;
-    // only fall back to title-based DVDsReleaseDates when confirmed & consistent with year/theatrical date.
-    var streamingLocal: LocalDate? = parseLocalDate(rtStreaming)
-    if (streamingLocal == null && !isCatalogMovie) {
+    // Collect all valid VOD/digital/streaming dates and pick the EARLIEST one so a later
+    // SVOD/streaming window never overrides an earlier VOD date.
+    if (!isCatalogMovie) {
       val vodCalendar = getOrFetchVodCalendar()
       val calRaw = vodCalendar[normalizeTitle(cleanTitle)].orEmpty()
       val calLocal = parseLocalDate(calRaw)
@@ -1086,20 +1104,16 @@ class MovieMetadataEnricher @Inject constructor(
         (origReleaseLocal == null || !calLocal.isBefore(origReleaseLocal)) &&
         (effectiveYear <= 0 || kotlin.math.abs(calLocal.year - effectiveYear) <= 1)
       ) {
-        streamingLocal = calLocal
+        homeDateCandidates.add(calLocal)
       }
     }
 
     // Discard catalog re-issue digital dates on older films (e.g. 2003 movie re-issued digitally in 2026)
     // and mismatched streaming dates (e.g. a 2017 VOD date from a same-named older film matched against a 2027 movie).
-    if (isCatalogMovie ||
-      (streamingLocal != null && effectiveYear > 1900 && kotlin.math.abs(streamingLocal.year - effectiveYear) > 1) ||
-      (origReleaseLocal != null && streamingLocal != null && (
-        ChronoUnit.DAYS.between(origReleaseLocal, streamingLocal) > CATALOG_CUTOFF_DAYS ||
-          ChronoUnit.DAYS.between(streamingLocal, origReleaseLocal) > 30
-        ))
-    ) {
-      streamingLocal = null
+    val streamingLocal: LocalDate? = if (isCatalogMovie) {
+      null
+    } else {
+      earliestValidHomeDate(homeDateCandidates, effectiveYear, origReleaseLocal)
     }
     val vodDate = streamingLocal?.let(::formatHumanDate).orEmpty()
 

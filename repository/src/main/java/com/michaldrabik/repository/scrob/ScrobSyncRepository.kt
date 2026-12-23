@@ -324,8 +324,8 @@ class ScrobSyncRepository @Inject constructor(
       val targetZdt = today.atTime(notifyHour, notifyMinute).atZone(nowLocal.zone)
       if (nowLocal.isBefore(targetZdt)) return null
       val tmdbOrTrakt = movie.ids.tmdb.id.takeIf { it > 0L } ?: movie.traktId
-      val dedupKey = "$tmdbOrTrakt:VOD_STREAMING:$vodDate"
-      return dedupKey.takeUnless { existingNotifiedKeys.contains(it) }
+      val dedupKey = "$tmdbOrTrakt:VOD_STREAMING"
+      return dedupKey.takeUnless { existingNotifiedKeys.any { k -> k == it || k.startsWith("$it:") } }
     }
   }
 

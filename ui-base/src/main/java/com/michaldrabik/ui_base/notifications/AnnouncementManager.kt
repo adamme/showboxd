@@ -260,8 +260,8 @@ class AnnouncementManager @Inject constructor(
       for ((releaseDate, category) in candidates) {
         if (releaseDate.isBefore(today) || releaseDate.isAfter(horizon)) continue
         val tmdbOrTrakt = movie.ids.tmdb.id.takeIf { it > 0L } ?: movie.traktId
-        val dedupKey = "$tmdbOrTrakt:${category.name}:$releaseDate"
-        if (notifiedSet.contains(dedupKey)) continue
+        val dedupKey = "$tmdbOrTrakt:${category.name}"
+        if (notifiedSet.any { it == dedupKey || it.startsWith("$dedupKey:") }) continue
 
         val targetZdt = releaseDate.atTime(notifyHour, notifyMinute).atZone(zone)
         val delayMs = Duration.between(nowLocal, targetZdt).toMillis()

@@ -250,4 +250,20 @@ class MovieMetadataEnricherTest {
     assertEquals(null, enricher.parseImdbRatingFromTsvStream(sampleTsv.inputStream(), "tt9999999"))
     assertEquals(null, enricher.parseImdbRatingFromTsvStream(sampleTsv.inputStream(), "tt0000000"))
   }
+
+  @Test
+  fun `earliestValidHomeDate picks earlier VOD date over later streaming date`() {
+    val theatrical = LocalDate.of(2026, 3, 1)
+    val vodDate = LocalDate.of(2026, 4, 14)
+    val streamingDate = LocalDate.of(2026, 6, 5)
+
+    assertEquals(
+      vodDate,
+      MovieMetadataEnricher.earliestValidHomeDate(
+        candidates = listOf(streamingDate, vodDate),
+        effectiveYear = 2026,
+        origReleaseLocal = theatrical,
+      ),
+    )
+  }
 }

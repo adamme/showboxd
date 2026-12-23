@@ -38,6 +38,10 @@ class AnnouncementWorker(
     if (!dedupKey.isNullOrBlank()) {
       val scrobPrefs = applicationContext.getSharedPreferences("PREFERENCES_SHOWBOXD_SCROB", Context.MODE_PRIVATE)
       val scrobConfig = ScrobConfigProvider(scrobPrefs)
+      val existing = scrobConfig.getNotifiedSet("new_releases")
+      if (existing.any { it == dedupKey || it.startsWith("$dedupKey:") }) {
+        return Result.success()
+      }
       if (!scrobConfig.addNotifiedKey("new_releases", dedupKey)) {
         return Result.success()
       }

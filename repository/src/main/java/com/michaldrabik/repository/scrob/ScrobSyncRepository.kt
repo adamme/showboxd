@@ -352,6 +352,23 @@ class ScrobSyncRepository @Inject constructor(
     bumpVersion()
   }
 
+  internal fun removeLocalMoviePriorityAndPin(tmdbId: Long): Boolean {
+    var wasPinned = false
+    if (tmdbId > 0L) {
+      val currentPrio = priorityByTmdbId
+      if (currentPrio.containsKey(tmdbId)) {
+        setPrioritiesAndPersist(currentPrio - tmdbId)
+      }
+      val currentPinned = remoteSource.scrobConfig.getPinnedTop5Ids()
+      if (currentPinned.contains(tmdbId)) {
+        remoteSource.scrobConfig.setPinnedTop5Ids(currentPinned - tmdbId)
+        wasPinned = true
+      }
+    }
+    bumpVersion()
+    return wasPinned
+  }
+
   fun dismissMovieRatePrompt(tmdbId: Long, traktId: Long) {
     val key = RatePromptNotifier.moviePromptKey(tmdbId, traktId)
     remoteSource.scrobConfig.addNotifiedKey("prompt_watch", key)
@@ -976,8 +993,16 @@ class ScrobSyncRepository @Inject constructor(
     ctx: LocalSyncContext,
     localChanged: AtomicBoolean,
   ): Set<Long> {
-    val dropped = runCatching { scrob.fetchDroppedShows() }.getOrDefault(emptyList())
+    val dropped = runCatching { scrob.fetchDroppedShows() }.getOrNull() ?: return emptySet()
     val droppedTmdbIds = dropped.mapTo(HashSet()) { it.tmdbId }
+
+    val localArchived = localSource.archiveShows.getAll()
+    for (archived in localArchived) {
+      if (archived.idTmdb > 0L && !droppedTmdbIds.contains(archived.idTmdb)) {
+        localSource.archiveShows.deleteById(archived.idTrakt)
+        localChanged.set(true)
+      }
+    }
     if (dropped.isEmpty()) return droppedTmdbIds
 
     val newlyDroppedShows = ArrayList<Show>()
@@ -1584,6 +1609,13 @@ class ScrobSyncRepository @Inject constructor(
               val key = remoteSource.enricher.cacheKeyFor(meta.tmdbId, meta.imdbId, meta.title, meta.year)
               val encoded = remoteSource.enricher.encodeCached(meta)
               synchronized(chunkUpdates) { chunkUpdates[key] = encoded }
+              if (meta.stage == LifecycleStage.NEW_RELEASE && !existingNotifiedNew.contains(key)) {
+                remoteSource.scrobConfig.addNotifiedKey("new_releases", key)
+                synchronized(newReleaseAlerts) {
+                  newReleaseAlerts.add(meta)
+                  newReleaseMovieTraktIds[meta.tmdbId] = movie.traktId
+                }
+              }
             }
           }
         }.awaitAll()
@@ -4033,10 +4065,17 @@ class ScrobSyncRepository @Inject constructor(
         }
         notifyMovieCompletedIfUnrated(movie, completedAtMs)
       }
-      MoviePriority.HIGH, MoviePriority.MEDIUM, MoviePriority.LOW, MoviePriority.UNPRIORITIZED -> {
-        if (!localSource.watchlistMovies.checkExists(movie.traktId)) {
-          localSource.watchlistMovies.insert(WatchlistMovie.fromTraktId(movie.traktId, nowUtcMillis()))
+      MoviePriority.HIGH, MoviePriority.MEDIUM, MoviePriority.LOW -> {
+        transactions.withTransaction {
+          if (!localSource.watchlistMovies.checkExists(movie.traktId)) {
+            localSource.watchlistMovies.insert(WatchlistMovie.fromTraktId(movie.traktId, nowUtcMillis()))
+          }
+          localSource.myMovies.deleteById(movie.traktId)
+          localSource.archiveMovies.deleteById(movie.traktId)
         }
+        setPrioritiesAndPersist(priorityByTmdbId + (tmdbId to newPriority))
+      }
+      MoviePriority.UNPRIORITIZED -> {
         setPrioritiesAndPersist(priorityByTmdbId + (tmdbId to newPriority))
       }
     }

@@ -88,10 +88,7 @@ class ProgressViewModel @Inject constructor(
     when {
       this.timestamp != state.timestamp && state.timestamp != 0L -> {
         this.timestamp = state.timestamp ?: 0L
-        val elapsed = System.currentTimeMillis() - lastLoadedAtMs
-        if (elapsed > 400L || itemsState.value == null || !itemsCase.isFreshInMemory()) {
-          loadItems(resetScroll = state.resetScroll?.consume() == true)
-        }
+        loadItems(resetScroll = state.resetScroll?.consume() == true)
       }
       this.searchQuery != state.searchQuery -> {
         this.searchQuery = state.searchQuery

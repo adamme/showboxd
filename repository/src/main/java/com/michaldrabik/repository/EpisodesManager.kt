@@ -277,6 +277,15 @@ class EpisodesManager @Inject constructor(
 
       episodesLocalSource.upsert(updateEpisodes)
       seasonsLocalSource.update(updateSeasons)
+      val remainingMaxMs = if (skipSpecials) {
+        watchedEpisodes
+          .filter { it.seasonNumber == 0 && it.isWatched }
+          .mapNotNull { it.lastWatchedAt?.toMillis() }
+          .maxOrNull() ?: 0L
+      } else {
+        0L
+      }
+      showsRepository.myShows.updateWatchedAt(showId.id, remainingMaxMs)
     }
     val show = runCatching {
       showsRepository.myShows.load(showId)
@@ -285,6 +294,16 @@ class EpisodesManager @Inject constructor(
     }.getOrNull()
     if (show != null) {
       clearedSeasonNums.forEach { sNum -> scrobSyncRepository.clearSeasonRatePrompt(show, sNum) }
+      val showTmdbId = show.ids.tmdb.id
+      if (showTmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured && clearedSeasonNums.isNotEmpty()) {
+        val seasonsToDelete = clearedSeasonNums.toList()
+        bgScope.launch {
+          for (sNum in seasonsToDelete) {
+            runCatching { remoteSource.scrob.deleteSeasonWatched(showTmdbId, sNum) }
+              .onFailure { Timber.w(it, "Failed to push unwatched season %d to Scrob", sNum) }
+          }
+        }
+      }
     }
     scrobSyncRepository.onLocalWatchChanged()
   }

@@ -86,6 +86,15 @@ interface EpisodesDao : EpisodesLocalDataSource {
   ): Episode?
 
   @Query(
+    "SELECT * from episodes where id_show_trakt = :showTraktId AND is_watched = 0 AND season_number != 0 AND first_aired > :fromTime AND first_aired <= :toTime ORDER BY season_number ASC, episode_number ASC",
+  )
+  override suspend fun getAllUnwatched(
+    showTraktId: Long,
+    fromTime: Long,
+    toTime: Long,
+  ): List<Episode>
+
+  @Query(
     "SELECT * from episodes where id_show_trakt = :showTraktId " +
       "AND is_watched = 0 " +
       "AND season_number != 0 " +

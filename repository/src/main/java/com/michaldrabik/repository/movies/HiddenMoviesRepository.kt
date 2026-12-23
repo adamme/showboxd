@@ -46,11 +46,11 @@ class HiddenMoviesRepository @Inject constructor(
     }
     if (wasInMyMovies) {
       scrobSyncRepository.clearMovieRatePromptById(id.id)
-      scrobSyncRepository.onLocalWatchChanged()
       if (tmdbId > 0L) {
         scrobSyncRepository.deleteMovieHistoryInBackground(tmdbId)
       }
     }
+    scrobSyncRepository.removeLocalMoviePriorityAndPin(tmdbId)
   }
 
   suspend fun delete(id: IdTrakt) = localSource.archiveMovies.deleteById(id.id)

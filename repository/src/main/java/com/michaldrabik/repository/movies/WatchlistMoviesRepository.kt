@@ -7,6 +7,7 @@ import com.michaldrabik.data_local.utilities.TransactionsProvider
 import com.michaldrabik.data_remote.RemoteDataSource
 import com.michaldrabik.data_remote.scrob.model.MoviePriority
 import com.michaldrabik.repository.mappers.Mappers
+import com.michaldrabik.repository.scrob.ScrobSyncRepository
 import com.michaldrabik.ui_model.IdTrakt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -19,6 +20,7 @@ class WatchlistMoviesRepository @Inject constructor(
   private val remoteSource: RemoteDataSource,
   private val transactions: TransactionsProvider,
   private val mappers: Mappers,
+  private val scrobSyncRepository: ScrobSyncRepository,
 ) {
 
   suspend fun loadAll() =
@@ -44,6 +46,7 @@ class WatchlistMoviesRepository @Inject constructor(
         archiveMovies.deleteById(movie.idTrakt)
       }
     }
+    scrobSyncRepository.onLocalWatchChanged()
     if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
       withContext(NonCancellable + Dispatchers.IO) {
         runCatching {
@@ -63,24 +66,15 @@ class WatchlistMoviesRepository @Inject constructor(
   suspend fun delete(id: IdTrakt) {
     val tmdbId = localSource.movies.getById(id.id)?.idTmdb ?: 0L
     localSource.watchlistMovies.deleteById(id.id)
-    if (tmdbId > 0L) {
-      val currentPrio = remoteSource.scrobConfig.getPriorityMap()
-      if (currentPrio.containsKey(tmdbId)) {
-        remoteSource.scrobConfig.savePriorityMap(currentPrio - tmdbId)
-      }
-      val currentPinned = remoteSource.scrobConfig.getPinnedTop5Ids()
-      if (currentPinned.contains(tmdbId)) {
-        remoteSource.scrobConfig.setPinnedTop5Ids(currentPinned - tmdbId)
-      }
-      if (remoteSource.scrobConfig.isScrobConfigured) {
-        withContext(Dispatchers.IO) {
-          runCatching {
-            remoteSource.scrob.setMoviePriority(tmdbId, MoviePriority.WONT_WATCH)
-            if (currentPinned.contains(tmdbId)) {
-              remoteSource.scrob.setPinned(tmdbId, false)
-            }
-          }.onFailure { Timber.w(it, "Failed to remove watchlist movie from Scrob") }
-        }
+    val wasPinned = scrobSyncRepository.removeLocalMoviePriorityAndPin(tmdbId)
+    if (tmdbId > 0L && remoteSource.scrobConfig.isScrobConfigured) {
+      withContext(Dispatchers.IO) {
+        runCatching {
+          remoteSource.scrob.setMoviePriority(tmdbId, MoviePriority.WONT_WATCH)
+          if (wasPinned) {
+            remoteSource.scrob.setPinned(tmdbId, false)
+          }
+        }.onFailure { Timber.w(it, "Failed to remove watchlist movie from Scrob") }
       }
     }
   }

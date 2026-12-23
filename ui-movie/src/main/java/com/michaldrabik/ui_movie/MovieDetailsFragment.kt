@@ -412,7 +412,9 @@ class MovieDetailsFragment : BaseFragment<MovieDetailsViewModel>(R.layout.fragme
         is Result.ReleaseDate -> viewModel.addToMyMovies(isCustomDateSelected = true, customDate = result.date)
       }
     }
-    val options = DateSelectionBottomSheet.createBundle(movie.released?.atStartOfDay(UTC))
+    val options = DateSelectionBottomSheet.createBundle(
+      movie.released?.atStartOfDay(java.time.ZoneId.systemDefault()),
+    )
     navigateToSafe(R.id.actionMovieDetailsFragmentToDateSelection, options)
   }
 

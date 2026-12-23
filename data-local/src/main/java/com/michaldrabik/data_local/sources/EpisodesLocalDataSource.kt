@@ -51,6 +51,12 @@ interface EpisodesLocalDataSource {
     toTime: Long,
   ): Episode?
 
+  suspend fun getAllUnwatched(
+    showTraktId: Long,
+    fromTime: Long,
+    toTime: Long,
+  ): List<Episode>
+
   suspend fun getFirstUnwatchedAfterEpisode(
     showTraktId: Long,
     seasonNumber: Int,

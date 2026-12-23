@@ -77,6 +77,7 @@ class RatingsBottomSheet : BaseBottomSheetFragment(R.layout.view_rate_sheet) {
     with(binding) { listOf(star1, star2, star3, star4, star5) }
   }
   private var selectedRating = INITIAL_RATING
+  private var hasAppliedInitialRating = false
   private var isBeforeSunrise = LocalTime.now().hour < 4
   private var currentSelectedDate: LocalDate =
     if (LocalTime.now().hour < 4) LocalDate.now().minusDays(1) else LocalDate.now()
@@ -202,7 +203,8 @@ class RatingsBottomSheet : BaseBottomSheetFragment(R.layout.view_rate_sheet) {
             viewRateSheetRemoveButton.visibleIf(it != TraktRating.EMPTY)
           }
           viewRateSheetStarsLayout.visible()
-          if (it != TraktRating.EMPTY && isLoading != true) {
+          if (it != TraktRating.EMPTY && isLoading != true && !hasAppliedInitialRating) {
+            hasAppliedInitialRating = true
             renderRating(it.rating, animate = false, syncSlider = true)
           }
         }

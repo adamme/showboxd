@@ -95,7 +95,7 @@ class ProgressItemsCase @Inject constructor(
           )
           if (restored != null) {
             cachedEmptyQueryItems = restored
-            cachedItemsTimestampMs = System.currentTimeMillis()
+            cachedItemsTimestampMs = 0L
             cachedNextEpisodeType = currentType
             return restored
           }

@@ -99,8 +99,9 @@ class AnnouncementManager @Inject constructor(
         }
 
         val fromTime = if (delay.isBefore()) nowMillis else nowMillis - delay.delayMs
-        val episode = localSource.episodes.getFirstUnwatched(show.idTrakt, fromTime - lookbackMs, limit.toMillis())
-        episode?.firstAired?.let { storedAirDate ->
+        val candidates = localSource.episodes.getAllUnwatched(show.idTrakt, fromTime - lookbackMs, limit.toMillis())
+        for (episode in candidates) {
+          val storedAirDate = episode.firstAired ?: continue
           val resolvedAirDate = runCatching {
             tvMazeAirTimeClient.resolveEpisodeAirTime(
               tvdbId = show.idTvdb,
@@ -132,6 +133,7 @@ class AnnouncementManager @Inject constructor(
               delay = delay,
               language = language,
             )
+            break
           } else {
             Timber.d("Episode air time with delay has already passed or is outside horizon.")
           }

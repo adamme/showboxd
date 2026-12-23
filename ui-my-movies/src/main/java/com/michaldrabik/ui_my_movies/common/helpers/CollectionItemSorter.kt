@@ -12,7 +12,7 @@ import com.michaldrabik.ui_model.SortType
 import com.michaldrabik.ui_model.SortType.ASCENDING
 import com.michaldrabik.ui_model.SortType.DESCENDING
 import com.michaldrabik.ui_my_movies.common.recycler.CollectionListItem
-import java.util.UUID
+import java.util.Random
 import javax.inject.Inject
 
 class CollectionItemSorter @Inject constructor() {
@@ -52,7 +52,9 @@ class CollectionItemSorter @Inject constructor() {
           .thenBy { it.movie.year }
       }
       RANDOM -> {
-        compareBy { UUID.randomUUID() }
+        val keys = HashMap<Long, Long>()
+        val rng = Random()
+        compareBy { keys.getOrPut(it.movie.traktId) { rng.nextLong() } }
       }
       else -> {
         throw IllegalStateException("Invalid sort order")
@@ -85,7 +87,9 @@ class CollectionItemSorter @Inject constructor() {
           .thenByDescending { it.movie.year }
       }
       RANDOM -> {
-        compareBy { UUID.randomUUID() }
+        val keys = HashMap<Long, Long>()
+        val rng = Random()
+        compareBy { keys.getOrPut(it.movie.traktId) { rng.nextLong() } }
       }
       else -> {
         throw IllegalStateException("Invalid sort order")

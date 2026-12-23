@@ -220,11 +220,11 @@ class MovieDetailsViewModel @Inject constructor(
   fun setWatchPriority(priority: MoviePriority) {
     viewModelScope.launch {
       try {
+        val currentFollowed = followedState.value
+        if (currentFollowed?.isMyMovie == true) return@launch
         scrobSyncRepository.applyPriorityChange(movie, priority)
         priorityState.value = priority
-        val currentFollowed = followedState.value
         if (priority in listOf(MoviePriority.HIGH, MoviePriority.MEDIUM, MoviePriority.LOW) &&
-          currentFollowed?.isMyMovie != true &&
           currentFollowed?.isWatchlist != true
         ) {
           followedState.value = FollowedState.inWatchlist()

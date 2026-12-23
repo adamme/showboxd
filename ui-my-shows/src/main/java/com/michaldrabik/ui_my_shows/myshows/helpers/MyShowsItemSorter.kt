@@ -12,7 +12,7 @@ import com.michaldrabik.ui_model.SortType
 import com.michaldrabik.ui_model.SortType.ASCENDING
 import com.michaldrabik.ui_model.SortType.DESCENDING
 import com.michaldrabik.ui_my_shows.myshows.recycler.MyShowsItem
-import java.util.UUID
+import java.util.Random
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -52,7 +52,9 @@ class MyShowsItemSorter @Inject constructor() {
         compareBy<MyShowsItem> { it.show.year }.thenBy { it.show.firstAired }
       }
       RANDOM -> {
-        compareBy { UUID.randomUUID() }
+        val keys = HashMap<Long, Long>()
+        val rng = Random()
+        compareBy { keys.getOrPut(it.show.traktId) { rng.nextLong() } }
       }
       else -> {
         throw IllegalStateException("Invalid sort order")
@@ -84,7 +86,9 @@ class MyShowsItemSorter @Inject constructor() {
         compareByDescending<MyShowsItem> { it.show.year }.thenByDescending { it.show.firstAired }
       }
       RANDOM -> {
-        compareBy { UUID.randomUUID() }
+        val keys = HashMap<Long, Long>()
+        val rng = Random()
+        compareBy { keys.getOrPut(it.show.traktId) { rng.nextLong() } }
       }
       else -> {
         throw IllegalStateException("Invalid sort order")

@@ -1111,7 +1111,7 @@ class ScrobApiClient @Inject constructor(
     when (priority) {
       MoviePriority.HIGH -> {
         if (watchlistId != null) runCatching { addListItem(watchlistId, tmdbId, "movie") }
-        if (highDetail?.items?.none { it.media.tmdbId == tmdbId } != false) {
+        if (highDetail?.items?.none { it.media.tmdbId == tmdbId && it.media.type == "movie" } != false) {
           addListItem(bundle.high.id, tmdbId, "movie")
         }
         removeFrom(mediumDetail)
@@ -1119,7 +1119,7 @@ class ScrobApiClient @Inject constructor(
       }
       MoviePriority.MEDIUM -> {
         if (watchlistId != null) runCatching { addListItem(watchlistId, tmdbId, "movie") }
-        if (mediumDetail?.items?.none { it.media.tmdbId == tmdbId } != false) {
+        if (mediumDetail?.items?.none { it.media.tmdbId == tmdbId && it.media.type == "movie" } != false) {
           addListItem(bundle.medium.id, tmdbId, "movie")
         }
         removeFrom(highDetail)
@@ -1127,7 +1127,7 @@ class ScrobApiClient @Inject constructor(
       }
       MoviePriority.LOW -> {
         if (watchlistId != null) runCatching { addListItem(watchlistId, tmdbId, "movie") }
-        if (lowDetail?.items?.none { it.media.tmdbId == tmdbId } != false) {
+        if (lowDetail?.items?.none { it.media.tmdbId == tmdbId && it.media.type == "movie" } != false) {
           addListItem(bundle.low.id, tmdbId, "movie")
         }
         removeFrom(highDetail)

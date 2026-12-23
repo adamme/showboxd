@@ -14,7 +14,7 @@ import com.michaldrabik.ui_model.SortType.ASCENDING
 import com.michaldrabik.ui_model.SortType.DESCENDING
 import com.michaldrabik.ui_progress.progress.recycler.ProgressListItem
 import java.util.Locale
-import java.util.UUID
+import java.util.Random
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,7 +51,9 @@ class ProgressItemsSorter @Inject constructor() {
         compareBy<ProgressListItem.Episode> { it.totalCount - it.watchedCount }.thenBy { getTitle(it) }
       }
       RANDOM -> {
-        compareBy { UUID.randomUUID() }
+        val keys = HashMap<Long, Long>()
+        val rng = Random()
+        compareBy { keys.getOrPut(it.show.traktId) { rng.nextLong() } }
       }
       else -> {
         throw IllegalStateException("Invalid sort order")
@@ -83,7 +85,9 @@ class ProgressItemsSorter @Inject constructor() {
         }.thenBy { getTitle(it) }
       }
       RANDOM -> {
-        compareBy { UUID.randomUUID() }
+        val keys = HashMap<Long, Long>()
+        val rng = Random()
+        compareBy { keys.getOrPut(it.show.traktId) { rng.nextLong() } }
       }
       else -> {
         throw IllegalStateException("Invalid sort order")

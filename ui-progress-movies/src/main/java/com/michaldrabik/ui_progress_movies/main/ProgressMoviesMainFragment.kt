@@ -776,7 +776,9 @@ class ProgressMoviesMainFragment :
         is Result.ReleaseDate -> viewModel.setWatchedMovie(movie, result.date)
       }
     }
-    val options = DateSelectionBottomSheet.createBundle(movie.released?.atStartOfDay(UTC))
+    val options = DateSelectionBottomSheet.createBundle(
+      movie.released?.atStartOfDay(java.time.ZoneId.systemDefault()),
+    )
     navigateToSafe(R.id.actionProgressMoviesFragmentToDateSelection, options)
   }
 

@@ -67,15 +67,22 @@ class MyMoviesLoadCase @Inject constructor(
       }
     }
 
-  private fun List<MyMoviesItem>.filterByGenre(genres: List<String>) =
-    filter { item ->
-      genres.isEmpty() ||
-        item.movie.genres.any { genre -> genre.lowercase() in genres } ||
+  private fun List<MyMoviesItem>.filterByGenre(genres: List<String>): List<MyMoviesItem> {
+    if (genres.isEmpty()) return this
+    val checkChristmas = "christmas" in genres
+    val cacheMap = if (checkChristmas) {
+      audienceRatingResolver.triggerChristmasBackfill()
+      audienceRatingResolver.loadMetadataCacheMap()
+    } else {
+      emptyMap()
+    }
+    return filter { item ->
+      item.movie.genres.any { genre -> genre.lowercase() in genres } ||
         ("time-travel" in genres &&
           MovieMetadataEnricher.isTimeTravelText(item.movie.title, item.movie.overview, item.movie.genres)) ||
-        ("christmas" in genres &&
-          MovieMetadataEnricher.isChristmasText(item.movie.title, item.movie.overview, item.movie.genres))
+        (checkChristmas && audienceRatingResolver.isChristmasMovie(item.movie, cacheMap))
     }
+  }
 
   suspend fun loadRecentMovies(): List<Movie> =
     withContext(dispatchers.IO) {

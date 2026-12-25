@@ -328,12 +328,16 @@ object ShowboxdMoviesHelper {
               )
             )
           val matchesChristmas = "christmas" in selectedGenreSlugs && (
-            entry.enriched.isChristmas ||
-              MovieMetadataEnricher.isChristmasText(
-                entry.movie.title,
-                entry.enriched.plot.ifBlank { entry.movie.overview },
-                entry.movie.genres,
-              )
+            if (entry.enriched.christmasVetted) {
+              entry.enriched.isChristmas
+            } else {
+              entry.enriched.isChristmas ||
+                MovieMetadataEnricher.isChristmasText(
+                  entry.movie.title,
+                  entry.enriched.plot.ifBlank { entry.movie.overview },
+                  entry.movie.genres,
+                )
+            }
             )
           matchesTimeTravel ||
             matchesChristmas ||

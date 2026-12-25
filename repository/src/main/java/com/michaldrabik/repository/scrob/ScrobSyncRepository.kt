@@ -337,6 +337,7 @@ class ScrobSyncRepository @Inject constructor(
   private val backfillLock = Any()
   private var audienceBackfillJob: Job? = null
   private var audienceBackfillService: AudienceRatingService? = null
+  private var christmasBackfillJob: Job? = null
   private var showOverviewHydrationJob: Job? = null
   private val attemptedAudienceBackfill = ConcurrentHashMap<Long, Long>()
   private val attemptedShowAudienceBackfill = ConcurrentHashMap<Long, Long>()
@@ -1706,6 +1707,7 @@ class ScrobSyncRepository @Inject constructor(
         }
       }
     }
+    triggerChristmasBackfill()
   }
 
   private suspend fun checkRewindNotificationsStep(
@@ -3556,6 +3558,81 @@ class ScrobSyncRepository @Inject constructor(
         }
       }
     }
+
+  fun triggerChristmasBackfill() {
+    synchronized(backfillLock) {
+      if (christmasBackfillJob?.isActive == true) return
+      christmasBackfillJob = bgScope.launch {
+        runCatching {
+          val allMovies = (
+            localSource.watchlistMovies.getAll() +
+              localSource.myMovies.getAll() +
+              localSource.archiveMovies.getAll()
+            )
+            .distinctBy { it.idTrakt }
+            .map { mappers.movie.fromDatabase(it) }
+          if (allMovies.isEmpty()) return@launch
+
+          val existingCache = remoteSource.scrobConfig.getMetadataCacheMap()
+          val toVet = allMovies.filter { movie ->
+            val hasPublicId = movie.ids.tmdb.id > 0L || movie.ids.imdb.id.isNotBlank()
+            if (!hasPublicId) return@filter false
+            val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
+            val cached = existingCache[key]
+            cached == null || !cached.optBoolean("christmasVetted", false)
+          }
+          if (toVet.isEmpty()) return@launch
+
+          val sem = Semaphore(8)
+          for (chunk in toVet.chunked(24)) {
+            val latestCache = remoteSource.scrobConfig.getMetadataCacheMap()
+            val chunkUpdates = mutableMapOf<String, org.json.JSONObject>()
+            coroutineScope {
+              chunk.map { movie ->
+                async {
+                  sem.withPermit {
+                    val vettedResult = remoteSource.enricher.vetChristmasFromPublicDbs(
+                      tmdbId = movie.ids.tmdb.id,
+                      imdbId = movie.ids.imdb.id,
+                    ) ?: return@withPermit
+                    val key = remoteSource.enricher.cacheKeyFor(
+                      movie.ids.tmdb.id,
+                      movie.ids.imdb.id,
+                      movie.title,
+                      movie.year,
+                    )
+                    val existing = latestCache[key]
+                    val patched = if (existing != null) {
+                      org.json.JSONObject(existing.toString())
+                        .put("isChristmas", vettedResult)
+                        .put("christmasVetted", true)
+                    } else {
+                      val fallback = remoteSource.enricher.getCachedOrFallback(
+                        cacheMap = emptyMap(),
+                        tmdbId = movie.ids.tmdb.id,
+                        imdbId = movie.ids.imdb.id,
+                        title = movie.title,
+                        year = movie.year,
+                        releaseDateHint = movie.released?.toString().orEmpty(),
+                        genresHint = movie.genres,
+                        plotHint = movie.overview,
+                      ).copy(isChristmas = vettedResult, christmasVetted = true)
+                      remoteSource.enricher.encodeCached(fallback)
+                    }
+                    synchronized(chunkUpdates) { chunkUpdates[key] = patched }
+                  }
+                }
+              }.awaitAll()
+            }
+            if (chunkUpdates.isNotEmpty()) {
+              remoteSource.scrobConfig.saveMetadataCacheEntries(chunkUpdates)
+              invalidateWatchlistMetadataCache()
+            }
+          }
+        }.onFailure { Timber.w(it, "Christmas metadata backfill failed") }
+      }
+    }
+  }
 
   fun triggerAudienceScoreBackfill(
     service: AudienceRatingService = remoteSource.scrobConfig.audienceRatingService,

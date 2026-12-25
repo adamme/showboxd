@@ -60,6 +60,10 @@ class HiddenLoadMoviesCase @Inject constructor(
       val sortOrder = settingsRepository.sorting.hiddenMoviesSortOrder
       val sortType = settingsRepository.sorting.hiddenMoviesSortType
       val genres = settingsRepository.filters.hiddenMoviesGenres
+      val genreSlugs = genres.map { it.slug.lowercase() }
+      if ("christmas" in genreSlugs) {
+        audienceRatingResolver.triggerChristmasBackfill()
+      }
 
       val moviesItems = moviesRepository.hiddenMovies
         .loadAll()
@@ -76,7 +80,7 @@ class HiddenLoadMoviesCase @Inject constructor(
           )
         }.awaitAll()
         .filterByQuery(searchQuery)
-        .filterByGenre(genres.map { it.slug.lowercase() })
+        .filterByGenre(genreSlugs, audienceCtx.cacheMap)
         .sortedWith(sorter.sort(sortOrder, sortType))
 
       val filtersItem = loadFiltersItem(
@@ -118,15 +122,17 @@ class HiddenLoadMoviesCase @Inject constructor(
           ?.contains(query, true) == true
     }
 
-  private fun List<CollectionListItem.MovieItem>.filterByGenre(genres: List<String>) =
-    filter { item ->
-      genres.isEmpty() ||
-        item.movie.genres.any { genre -> genre.lowercase() in genres } ||
-        ("time-travel" in genres &&
-          MovieMetadataEnricher.isTimeTravelText(item.movie.title, item.movie.overview, item.movie.genres)) ||
-        ("christmas" in genres &&
-          MovieMetadataEnricher.isChristmasText(item.movie.title, item.movie.overview, item.movie.genres))
-    }
+  private fun List<CollectionListItem.MovieItem>.filterByGenre(
+    genres: List<String>,
+    cacheMap: Map<String, org.json.JSONObject>,
+  ) = filter { item ->
+    genres.isEmpty() ||
+      item.movie.genres.any { genre -> genre.lowercase() in genres } ||
+      ("time-travel" in genres &&
+        MovieMetadataEnricher.isTimeTravelText(item.movie.title, item.movie.overview, item.movie.genres)) ||
+      ("christmas" in genres &&
+        audienceRatingResolver.isChristmasMovie(item.movie, cacheMap))
+  }
 
   suspend fun loadTranslation(
     movie: Movie,

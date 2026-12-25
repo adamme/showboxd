@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object ShowboxdSnapshotStore {
   private const val DIARY_MAGIC = 0x53425844 // "SBXD"
   private const val MOVIES_MAGIC = 0x5342584D // "SBXM"
-  private const val VERSION = 2
+  private const val VERSION = 3
 
   private val diaryLock = Any()
   private val moviesLock = Any()
@@ -379,6 +379,7 @@ object ShowboxdSnapshotStore {
     out.writeBoolean(e.isStreamingFirst)
     out.writeBoolean(e.isTimeTravel)
     out.writeBoolean(e.isChristmas)
+    out.writeBoolean(e.christmasVetted)
     writeStr(out, e.genre)
     writeStr(out, e.plot)
     writeStr(out, e.posterUrl)
@@ -403,6 +404,7 @@ object ShowboxdSnapshotStore {
       isStreamingFirst = inp.readBoolean(),
       isTimeTravel = inp.readBoolean(),
       isChristmas = inp.readBoolean(),
+      christmasVetted = inp.readBoolean(),
       genre = readStr(inp),
       plot = readStr(inp),
       posterUrl = readStr(inp),

@@ -292,9 +292,28 @@ class ShowboxdMoviesHelperTest {
       ),
     )
     val nonHoliday = entry(52L, "Roman Holiday", movieGenres = listOf("romance"))
+    val vettedNotChristmas = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(53L)),
+        title = "The Expendables",
+        year = 2010,
+        genres = listOf("action"),
+        overview = "Lee Christmas and team celebrate Christmas Eve after a mission.",
+      ),
+      priority = MoviePriority.MEDIUM,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "The Expendables",
+        year = 2010,
+        isChristmas = false,
+        christmasVetted = true,
+        stage = LifecycleStage.AVAILABLE,
+      ),
+    )
 
     val matches = ShowboxdMoviesHelper.filterAndSortBrowse(
-      allEntries = listOf(plotHoliday, wikidataFlag, nonHoliday),
+      allEntries = listOf(plotHoliday, wikidataFlag, nonHoliday, vettedNotChristmas),
       query = "",
       filterMode = BrowseFilterMode.ALL,
       selectedGenreSlugs = setOf("christmas"),

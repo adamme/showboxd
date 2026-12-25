@@ -59,14 +59,47 @@ class MovieMetadataEnricher @Inject constructor(
     private val TIME_TRAVEL_QIDS = setOf("Q182154", "Q2750812", "Q1047698")
     private val CHRISTMAS_QIDS = setOf("Q28026639", "Q19809", "Q106996", "Q130881", "Q315796", "Q172578")
 
+    private val TMDB_CHRISTMAS_KEYWORD_IDS = setOf(
+      207317, // christmas
+      1991, // santa claus
+      263548, // christmas eve
+      207319, // christmas tree
+      160035, // christmas magic
+      173242, // christmas spirit
+      259930, // christmas movie
+      156764, // hanukkah
+      198332, // kwanzaa
+      186043, // north pole
+      10051, // krampus
+      18049, // scrooge
+      162780, // christmas party
+      165214, // christmas miracle
+      163456, // secret santa
+      240377, // christmas shopping
+      239902, // christmas carol
+      229894, // christmas present
+    )
+
+    private val TMDB_CHRISTMAS_KEYWORD_REGEX = Regex(
+      """\b(christmas|x-?mas|santa\s+claus|secret\s+santa|bad\s+santa|mrs\.?\s*claus|father\s+christmas|kris\s+kringle|north\s+pole|hanukkah|chanukah|kwanzaa|krampus|scrooge|grinch|yule(?:tide)?|boxing\s+day|winter\s+holiday|december\s+holiday|holiday\s+season|nutcracker|mistletoe|reindeer|gingerbread|nativity|snowman|eggnog)\b""",
+      RegexOption.IGNORE_CASE,
+    )
+
+    internal fun isTmdbChristmasKeyword(
+      id: Int,
+      name: String,
+    ): Boolean = id in TMDB_CHRISTMAS_KEYWORD_IDS || TMDB_CHRISTMAS_KEYWORD_REGEX.containsMatchIn(name)
+
     private val HALLOWEEN_KEYWORDS = listOf(
       "halloween", "horror", "thriller", "slasher", "haunted", "ghost", "vampire",
       "zombie", "witch", "demon", "occult", "supernatural", "werewolf", "dracula",
       "frankenstein", "nosferatu", "exorcist", "conjuring", "terrifier", "scream",
     )
 
+    // Strict fallback regex used ONLY before TMDB/Wikidata vetting completes.
+    // Deliberately avoids bare "santa" (Santa Monica/Fe/Barbara) and bare "christmas" (character names like Lee Christmas).
     private val CHRISTMAS_REGEX = Regex(
-      """\b(christmas\w*|x[\s-]?mas|santa(?:\s+claus)?|mrs\.?\s*claus|kris\s+kringle|saint\s+nick|st\.?\s*nick|father\s+christmas|scrooge|grinch|krampus|nutcracker|mistletoe|north\s+pole|reindeer|rudolph|frosty|gingerbread|eggnog|candy\s+cane\w*|yule(?:tide)?|noel|nativity|hanukkah|chanukah|menorah|dreidel|kwanzaa|boxing\s+day|winter\s+solstice|polar\s+express|home\s+alone|nakatomi|sleigh|tinsel|stocking\s+stuffer\w*|december\s+2[45]|dec\.?\s*2[45]|(?:christmas|december|winter|festive)\s+holiday\w*|holiday\s+(?:season|spirit|cheer|magic|miracle|romance|comedy|special|party|tradition\w*|eve|wish|feast|gift\w*|shop\w*|tree|lights))\b""",
+      """\b(christmas\s+(?:eve|day|morning|night|time|spirit|magic|miracle|tree|carol|story|vacation|party|gift\w*|present\w*|season|holiday\w*|chronicles|movie|special|concert|wish|shop\w*|dinner|feast|lights|bell\w*|song\w*|list|angel|elf|elves)|(?:merry|white|last|happy|blue|black|silent|violent|very|for|at|before|until|save|saving|steal|stealing|ruin|ruining|home\s+for|this|next|every)\s+christmas|x-?mas|santa\s+claus|mrs\.?\s*claus|secret\s+santa|bad\s+santa|kris\s+kringle|saint\s+nick|st\.?\s*nick|father\s+christmas|scrooge|grinch|krampus|nutcracker|mistletoe|north\s+pole|reindeer|rudolph|gingerbread|eggnog|candy\s+cane\w*|yuletide|hanukkah|chanukah|menorah|dreidel|kwanzaa|boxing\s+day|winter\s+solstice|polar\s+express|home\s+alone|nakatomi|december\s+2[45]|dec\.?\s*2[45]|(?:christmas|december|winter|festive)\s+holiday\w*|holiday\s+(?:season|spirit|cheer|magic|miracle|romance|comedy|special|party|tradition\w*|eve|wish|feast|gift\w*|shop\w*|tree|lights))\b""",
       RegexOption.IGNORE_CASE,
     )
 
@@ -1213,24 +1246,28 @@ class MovieMetadataEnricher @Inject constructor(
     }
     val vodDate = streamingLocal?.let(::formatHumanDate).orEmpty()
 
-    // 4. Wikidata Time Travel + Christmas + Netflix distributor check
+    // 4. Public-database vetting: TMDB Keywords + Wikidata (Time Travel, Christmas & Netflix)
     var isTimeTravel = isTimeTravelText(cleanTitle, resolvedPlot, genresHint)
-    var isChristmas = isChristmasText(cleanTitle, resolvedPlot, genresHint)
-    if (resolvedImdbId.isNotBlank()) {
-      queryWikidataSignals(resolvedImdbId)?.let { wd ->
-        if (wd.isTimeTravel) isTimeTravel = true
-        if (wd.isChristmas) isChristmas = true
-        if (wd.isNetflix) isNetflix = true
-      }
+    val tmdbChristmas = if (tmdbId > 0L) fetchTmdbChristmasFlag(tmdbId) else null
+    val wikidata = if (resolvedImdbId.isNotBlank()) queryWikidataSignals(resolvedImdbId) else null
+    if (wikidata != null) {
+      if (wikidata.isTimeTravel) isTimeTravel = true
+      if (wikidata.isNetflix) isNetflix = true
     }
 
     // 5. Wikipedia plot fallback if still missing
     if (resolvedPlot.isBlank()) {
       resolvedPlot = fetchWikipediaSummary(cleanTitle, year).orEmpty()
-      if (resolvedPlot.isNotBlank()) {
-        if (!isTimeTravel && isTimeTravelText(cleanTitle, resolvedPlot, genresHint)) isTimeTravel = true
-        if (!isChristmas && isChristmasText(cleanTitle, resolvedPlot, genresHint)) isChristmas = true
+      if (resolvedPlot.isNotBlank() && !isTimeTravel && isTimeTravelText(cleanTitle, resolvedPlot, genresHint)) {
+        isTimeTravel = true
       }
+    }
+
+    val christmasVetted = tmdbChristmas != null || wikidata != null
+    val isChristmas = if (christmasVetted) {
+      tmdbChristmas == true || wikidata?.isChristmas == true
+    } else {
+      isChristmasText(cleanTitle, resolvedPlot, genresHint)
     }
 
     val hasTheatricalWindowFirst = origReleaseLocal != null &&
@@ -1275,6 +1312,7 @@ class MovieMetadataEnricher @Inject constructor(
       isStreamingFirst = effectiveStreamingFirst,
       isTimeTravel = isTimeTravel,
       isChristmas = isChristmas,
+      christmasVetted = christmasVetted,
       genre = effectiveGenre,
       plot = resolvedPlot,
       posterUrl = resolvedPoster,
@@ -1778,7 +1816,68 @@ class MovieMetadataEnricher @Inject constructor(
     return vodCalendarCache
   }
 
-  // ---- Wikidata Signals (Netflix, Time Travel & Christmas) ----
+  // ---- Public Database Vetting (TMDB Keywords + Wikidata) ----
+
+  internal fun parseTmdbChristmasKeywords(json: String): Boolean {
+    val keywords = runCatching { JSONObject(json).optJSONArray("keywords") }.getOrNull() ?: return false
+    for (i in 0 until keywords.length()) {
+      val obj = keywords.optJSONObject(i) ?: continue
+      val id = obj.optInt("id", -1)
+      val name = obj.optString("name", "")
+      if (isTmdbChristmasKeyword(id, name)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  fun fetchTmdbChristmasFlag(tmdbId: Long): Boolean? {
+    if (tmdbId <= 0L) return null
+    val token = scrobConfig.tmdbApiKey.trim()
+    if (token.isEmpty()) return null
+    val url = "https://api.themoviedb.org/3/movie/$tmdbId/keywords"
+    val req = Request.Builder()
+      .url(url)
+      .header("Authorization", "Bearer $token")
+      .header("Accept", "application/json")
+      .header("User-Agent", USER_AGENT)
+      .build()
+    return runCatching {
+      scoresHttpClient.newCall(req).execute().use { resp ->
+        if (!resp.isSuccessful) return@use null
+        val body = resp.body?.string().orEmpty()
+        if (body.isBlank()) return@use null
+        parseTmdbChristmasKeywords(body)
+      }
+    }.getOrNull()
+  }
+
+  suspend fun vetChristmasFromPublicDbs(
+    tmdbId: Long,
+    imdbId: String,
+  ): Boolean? = withContext(Dispatchers.IO) {
+    val tmdb = if (tmdbId > 0L) fetchTmdbChristmasFlag(tmdbId) else null
+    if (tmdb == true) return@withContext true
+    val wd = if (imdbId.isNotBlank()) queryWikidataSignals(imdbId) else null
+    if (wd?.isChristmas == true) return@withContext true
+    if (tmdb != null || wd != null) false else null
+  }
+
+  fun isMovieChristmasFromCache(
+    cacheMap: Map<String, JSONObject>,
+    tmdbId: Long,
+    imdbId: String,
+    title: String,
+    year: Int,
+    plot: String,
+    genres: List<String>,
+  ): Boolean {
+    val cached = cacheMap[cacheKeyFor(tmdbId, imdbId, title, year)]
+    if (cached != null && cached.optBoolean("christmasVetted", false)) {
+      return cached.optBoolean("isChristmas", false)
+    }
+    return cached?.optBoolean("isChristmas", false) == true || isChristmasText(title, plot, genres)
+  }
 
   private data class WikidataSignals(
     val isNetflix: Boolean = false,
@@ -1925,8 +2024,13 @@ class MovieMetadataEnricher @Inject constructor(
       isNetflix = cleanNetflix,
       isStreamingFirst = cleanStreamingFirst,
       isTimeTravel = obj.optBoolean("isTimeTravel"),
-      isChristmas = obj.optBoolean("isChristmas") ||
-        isChristmasText(title, obj.optString("plot").ifBlank { plotHint }),
+      isChristmas = if (obj.optBoolean("christmasVetted", false)) {
+        obj.optBoolean("isChristmas", false)
+      } else {
+        obj.optBoolean("isChristmas", false) ||
+          isChristmasText(title, obj.optString("plot").ifBlank { plotHint })
+      },
+      christmasVetted = obj.optBoolean("christmasVetted", false),
       genre = obj.optString("genre"),
       plot = obj.optString("plot").ifBlank { plotHint },
       posterUrl = obj.optString("posterUrl").ifBlank { posterHint },
@@ -1953,6 +2057,7 @@ class MovieMetadataEnricher @Inject constructor(
       .put("isStreamingFirst", m.isStreamingFirst)
       .put("isTimeTravel", m.isTimeTravel)
       .put("isChristmas", m.isChristmas)
+      .put("christmasVetted", m.christmasVetted)
       .put("genre", m.genre)
       .put("plot", m.plot)
       .put("posterUrl", m.posterUrl)

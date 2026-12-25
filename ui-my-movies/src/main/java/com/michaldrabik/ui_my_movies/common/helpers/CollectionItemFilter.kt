@@ -50,6 +50,7 @@ class CollectionItemFilter @Inject constructor() {
   fun filterGenres(
     item: CollectionListItem,
     genres: List<String>,
+    christmasMatcher: ((com.michaldrabik.ui_model.Movie) -> Boolean)? = null,
   ): Boolean {
     if (genres.isEmpty()) {
       return true
@@ -59,10 +60,10 @@ class CollectionItemFilter @Inject constructor() {
     ) {
       return true
     }
-    if ("christmas" in genres &&
-      MovieMetadataEnricher.isChristmasText(item.movie.title, item.movie.overview, item.movie.genres)
-    ) {
-      return true
+    if ("christmas" in genres) {
+      val matches = christmasMatcher?.invoke(item.movie)
+        ?: MovieMetadataEnricher.isChristmasText(item.movie.title, item.movie.overview, item.movie.genres)
+      if (matches) return true
     }
     return item.movie.genres.any { genre -> genre.lowercase() in genres }
   }

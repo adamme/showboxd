@@ -351,6 +351,9 @@ class BrowseMoviesTabFragment :
     val b = _binding ?: return
     val effectiveQuery = parentQuery.ifBlank { localQuery }
     val genreSlugs = selectedGenres.map { it.slug.lowercase() }.toSet()
+    if ("christmas" in genreSlugs) {
+      scrobSyncRepository.triggerChristmasBackfill()
+    }
     val filtered = ShowboxdMoviesHelper.filterAndSortBrowse(
       allEntries = allEntries,
       query = effectiveQuery,

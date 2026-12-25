@@ -55,6 +55,9 @@ class WatchlistLoadMoviesCase @Inject constructor(
 
       var filtersItem = loadFiltersItem()
       val filtersGenres = filtersItem.genres.map { it.slug.lowercase() }
+      if ("christmas" in filtersGenres) {
+        audienceRatingResolver.triggerChristmasBackfill()
+      }
 
       val moviesItems = moviesRepository.watchlistMovies
         .loadAll()
@@ -73,7 +76,9 @@ class WatchlistLoadMoviesCase @Inject constructor(
         .filter {
           filters.filterByQuery(it, searchQuery) &&
             filters.filterUpcoming(it, filtersItem.upcoming) &&
-            filters.filterGenres(it, filtersGenres)
+            filters.filterGenres(it, filtersGenres) { movie ->
+              audienceRatingResolver.isChristmasMovie(movie, audienceCtx.cacheMap)
+            }
         }.sortedWith(sorter.sort(filtersItem.sortOrder, filtersItem.sortType))
 
       filtersItem = filtersItem.copy(count = moviesItems.size)

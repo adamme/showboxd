@@ -367,5 +367,33 @@ class MovieMetadataEnricherTest {
         plot = "A thief finds himself trapped inside a dream world.",
       ),
     )
+    assertFalse(
+      MovieMetadataEnricher.isChristmasText(
+        title = "Beach Cop",
+        plot = "A detective investigates a string of heists in Santa Monica and Santa Barbara.",
+      ),
+    )
+    assertFalse(
+      MovieMetadataEnricher.isChristmasText(
+        title = "The Expendables",
+        plot = "Mercenary Barney Ross and knife expert Lee Christmas take on a mission.",
+      ),
+    )
+    assertFalse(
+      MovieMetadataEnricher.isChristmasText(
+        title = "The World Is Not Enough",
+        plot = "James Bond teams up with physicist Dr. Christmas Jones to stop a terrorist.",
+      ),
+    )
+  }
+
+  @Test
+  fun `isTmdbChristmasKeyword matches vetted December holiday tags and ignores places or bare holiday`() {
+    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword(207317, "christmas"))
+    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword(156764, "hanukkah"))
+    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword(1991, "santa claus"))
+    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword(999999, "christmas eve"))
+    assertFalse(MovieMetadataEnricher.isTmdbChristmasKeyword(9999, "santa monica"))
+    assertFalse(MovieMetadataEnricher.isTmdbChristmasKeyword(65, "holiday"))
   }
 }

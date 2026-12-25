@@ -198,6 +198,7 @@ data class EnrichedMovieMetadata(
   val isStreamingFirst: Boolean = false,
   val isTimeTravel: Boolean = false,
   val isChristmas: Boolean = false,
+  val christmasVetted: Boolean = false,
   val genre: String = "",
   val plot: String = "",
   val posterUrl: String = "",

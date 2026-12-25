@@ -388,12 +388,29 @@ class MovieMetadataEnricherTest {
   }
 
   @Test
-  fun `isTmdbChristmasKeyword matches vetted December holiday tags and ignores places or bare holiday`() {
-    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword(207317, "christmas"))
-    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword(156764, "hanukkah"))
-    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword(1991, "santa claus"))
-    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword(999999, "christmas eve"))
-    assertFalse(MovieMetadataEnricher.isTmdbChristmasKeyword(9999, "santa monica"))
-    assertFalse(MovieMetadataEnricher.isTmdbChristmasKeyword(65, "holiday"))
+  fun `isTmdbChristmasKeyword matches curated December holiday names and rejects non-holiday keywords`() {
+    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword("christmas"))
+    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword("hanukkah"))
+    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword("kwanzaa"))
+    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword("santa claus"))
+    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword("christmas eve"))
+    assertTrue(MovieMetadataEnricher.isTmdbChristmasKeyword("new year's eve"))
+    assertFalse(MovieMetadataEnricher.isTmdbChristmasKeyword("santa monica"))
+    assertFalse(MovieMetadataEnricher.isTmdbChristmasKeyword("holiday"))
+    assertFalse(MovieMetadataEnricher.isTmdbChristmasKeyword("heist"))
+    assertFalse(MovieMetadataEnricher.isTmdbChristmasKeyword("short film"))
+    assertFalse(MovieMetadataEnricher.isTmdbChristmasKeyword("snowman"))
+    assertFalse(MovieMetadataEnricher.isTmdbChristmasKeyword("abandoned building"))
+  }
+
+  @Test
+  fun `isWikipediaChristmasCategory matches curated December holiday film categories only`() {
+    assertTrue(MovieMetadataEnricher.isWikipediaChristmasCategory("2020s Christmas comedy-drama films"))
+    assertTrue(MovieMetadataEnricher.isWikipediaChristmasCategory("Hanukkah films"))
+    assertTrue(MovieMetadataEnricher.isWikipediaChristmasCategory("Santa Claus in film"))
+    assertTrue(MovieMetadataEnricher.isWikipediaChristmasCategory("Films set around New Year"))
+    assertFalse(MovieMetadataEnricher.isWikipediaChristmasCategory("American action films"))
+    assertFalse(MovieMetadataEnricher.isWikipediaChristmasCategory("Films set in Santa Monica"))
+    assertFalse(MovieMetadataEnricher.isWikipediaChristmasCategory("Heist films"))
   }
 }

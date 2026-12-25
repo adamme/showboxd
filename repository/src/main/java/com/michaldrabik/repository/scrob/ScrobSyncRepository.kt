@@ -3575,11 +3575,11 @@ class ScrobSyncRepository @Inject constructor(
 
           val existingCache = remoteSource.scrobConfig.getMetadataCacheMap()
           val toVet = allMovies.filter { movie ->
-            val hasPublicId = movie.ids.tmdb.id > 0L || movie.ids.imdb.id.isNotBlank()
-            if (!hasPublicId) return@filter false
+            val hasPublicLookup = movie.ids.tmdb.id > 0L || movie.ids.imdb.id.isNotBlank() || movie.title.isNotBlank()
+            if (!hasPublicLookup) return@filter false
             val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
             val cached = existingCache[key]
-            cached == null || !cached.optBoolean("christmasVetted", false)
+            !remoteSource.enricher.isChristmasCacheVetted(cached)
           }
           if (toVet.isEmpty()) return@launch
 
@@ -3594,6 +3594,8 @@ class ScrobSyncRepository @Inject constructor(
                     val vettedResult = remoteSource.enricher.vetChristmasFromPublicDbs(
                       tmdbId = movie.ids.tmdb.id,
                       imdbId = movie.ids.imdb.id,
+                      title = movie.title,
+                      year = movie.year,
                     ) ?: return@withPermit
                     val key = remoteSource.enricher.cacheKeyFor(
                       movie.ids.tmdb.id,
@@ -3606,6 +3608,7 @@ class ScrobSyncRepository @Inject constructor(
                       org.json.JSONObject(existing.toString())
                         .put("isChristmas", vettedResult)
                         .put("christmasVetted", true)
+                        .put("christmasVetVersion", 2)
                     } else {
                       val fallback = remoteSource.enricher.getCachedOrFallback(
                         cacheMap = emptyMap(),

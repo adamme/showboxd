@@ -338,9 +338,11 @@ class ScrobSyncRepository @Inject constructor(
   private var audienceBackfillJob: Job? = null
   private var audienceBackfillService: AudienceRatingService? = null
   private var christmasBackfillJob: Job? = null
+  private var watchlistPlotRepairJob: Job? = null
   private var showOverviewHydrationJob: Job? = null
   private val attemptedAudienceBackfill = ConcurrentHashMap<Long, Long>()
   private val attemptedShowAudienceBackfill = ConcurrentHashMap<Long, Long>()
+  private val attemptedWatchlistPlotRepair = ConcurrentHashMap<Long, Long>()
   private val inFlightCandidatePrefetch = ConcurrentHashMap.newKeySet<String>()
   private val cachedEpisodeHistoryByKey = ConcurrentHashMap<Triple<Long, Int, Int>, ZonedDateTime>()
 
@@ -3508,6 +3510,7 @@ class ScrobSyncRepository @Inject constructor(
       val ratingsMap = localSource.ratings.getAllByType("movie").associateBy { it.idTrakt }
       val posterByTmdb = localSource.movieImages.getAllByType(ImageType.POSTER.key).associateBy { it.idTmdb }
       val pinnedIds = remoteSource.scrobConfig.getPinnedTop5Ids().toSet()
+      remoteSource.scrobConfig.pruneEmptyMetadataStubs()
       val cacheMap = remoteSource.scrobConfig.getMetadataCacheMap()
       val dbRatingsMap = localSource.movieRatings.getAll().associateBy { it.idTrakt }
 
@@ -3556,8 +3559,65 @@ class ScrobSyncRepository @Inject constructor(
             ShowboxdSnapshotStore.writeWatchlistMovies(remoteSource.scrobConfig.cacheDir, result)
           }
         }
+        if (result.any { it.enriched.plot.isBlank() && it.movie.overview.isBlank() }) {
+          triggerWatchlistPlotRepair(result)
+        }
       }
     }
+
+  private fun triggerWatchlistPlotRepair(entries: List<WatchlistMovieEntry>) {
+    synchronized(backfillLock) {
+      if (watchlistPlotRepairJob?.isActive == true) return
+      val now = System.currentTimeMillis()
+      val retryMs = 6L * 60L * 60L * 1000L
+      val missing = entries
+        .filter { entry ->
+          entry.enriched.plot.isBlank() &&
+            entry.movie.overview.isBlank() &&
+            (now - (attemptedWatchlistPlotRepair[entry.movie.traktId] ?: 0L)) >= retryMs
+        }
+        .map { it.movie }
+        .take(500)
+      if (missing.isEmpty()) return
+      missing.forEach { attemptedWatchlistPlotRepair[it.traktId] = now }
+      watchlistPlotRepairJob = bgScope.launch {
+        runCatching {
+          val sem = Semaphore(6)
+          for (chunk in missing.chunked(15)) {
+            val chunkUpdates = mutableMapOf<String, org.json.JSONObject>()
+            coroutineScope {
+              chunk.map { movie ->
+                async {
+                  sem.withPermit {
+                    val meta = runCatching {
+                      remoteSource.enricher.enrichMovie(
+                        tmdbId = movie.ids.tmdb.id,
+                        imdbId = movie.ids.imdb.id,
+                        title = movie.title,
+                        year = movie.year,
+                        releaseDateHint = movie.released?.toString().orEmpty(),
+                        genresHint = movie.genres,
+                        plotHint = movie.overview,
+                        forceRefresh = true,
+                        persistImmediately = false,
+                      )
+                    }.getOrNull() ?: return@withPermit
+                    val key = remoteSource.enricher.cacheKeyFor(meta.tmdbId, meta.imdbId, meta.title, meta.year)
+                    val encoded = remoteSource.enricher.encodeCached(meta)
+                    synchronized(chunkUpdates) { chunkUpdates[key] = encoded }
+                  }
+                }
+              }.awaitAll()
+            }
+            if (chunkUpdates.isNotEmpty()) {
+              remoteSource.scrobConfig.saveMetadataCacheEntries(chunkUpdates)
+              invalidateWatchlistMetadataCache()
+            }
+          }
+        }.onFailure { Timber.w(it, "Watchlist plot repair failed") }
+      }
+    }
+  }
 
   fun triggerChristmasBackfill() {
     synchronized(backfillLock) {
@@ -3573,20 +3633,18 @@ class ScrobSyncRepository @Inject constructor(
             .map { mappers.movie.fromDatabase(it) }
           if (allMovies.isEmpty()) return@launch
 
-          val existingCache = remoteSource.scrobConfig.getMetadataCacheMap()
+          val existingVetMap = remoteSource.scrobConfig.getChristmasVetMap()
           val toVet = allMovies.filter { movie ->
             val hasPublicLookup = movie.ids.tmdb.id > 0L || movie.ids.imdb.id.isNotBlank() || movie.title.isNotBlank()
             if (!hasPublicLookup) return@filter false
             val key = remoteSource.enricher.cacheKeyFor(movie.ids.tmdb.id, movie.ids.imdb.id, movie.title, movie.year)
-            val cached = existingCache[key]
-            !remoteSource.enricher.isChristmasCacheVetted(cached)
+            !existingVetMap.containsKey(key)
           }
           if (toVet.isEmpty()) return@launch
 
           val sem = Semaphore(8)
           for (chunk in toVet.chunked(24)) {
-            val latestCache = remoteSource.scrobConfig.getMetadataCacheMap()
-            val chunkUpdates = mutableMapOf<String, org.json.JSONObject>()
+            val chunkUpdates = mutableMapOf<String, Boolean>()
             coroutineScope {
               chunk.map { movie ->
                 async {
@@ -3603,32 +3661,13 @@ class ScrobSyncRepository @Inject constructor(
                       movie.title,
                       movie.year,
                     )
-                    val existing = latestCache[key]
-                    val patched = if (existing != null) {
-                      org.json.JSONObject(existing.toString())
-                        .put("isChristmas", vettedResult)
-                        .put("christmasVetted", true)
-                        .put("christmasVetVersion", 2)
-                    } else {
-                      val fallback = remoteSource.enricher.getCachedOrFallback(
-                        cacheMap = emptyMap(),
-                        tmdbId = movie.ids.tmdb.id,
-                        imdbId = movie.ids.imdb.id,
-                        title = movie.title,
-                        year = movie.year,
-                        releaseDateHint = movie.released?.toString().orEmpty(),
-                        genresHint = movie.genres,
-                        plotHint = movie.overview,
-                      ).copy(isChristmas = vettedResult, christmasVetted = true)
-                      remoteSource.enricher.encodeCached(fallback)
-                    }
-                    synchronized(chunkUpdates) { chunkUpdates[key] = patched }
+                    synchronized(chunkUpdates) { chunkUpdates[key] = vettedResult }
                   }
                 }
               }.awaitAll()
             }
             if (chunkUpdates.isNotEmpty()) {
-              remoteSource.scrobConfig.saveMetadataCacheEntries(chunkUpdates)
+              remoteSource.scrobConfig.saveChristmasVetEntries(chunkUpdates)
               invalidateWatchlistMetadataCache()
             }
           }

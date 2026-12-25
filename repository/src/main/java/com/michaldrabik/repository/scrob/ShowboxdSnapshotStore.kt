@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object ShowboxdSnapshotStore {
   private const val DIARY_MAGIC = 0x53425844 // "SBXD"
   private const val MOVIES_MAGIC = 0x5342584D // "SBXM"
-  private const val VERSION = 4
+  private const val VERSION = 5
 
   private val diaryLock = Any()
   private val moviesLock = Any()

@@ -69,6 +69,7 @@ class ScrobConfigProvider private constructor(
     private const val KEY_AUDIENCE_RATING_SERVICE = "SHOWBOXD_AUDIENCE_RATING_SERVICE"
     private const val KEY_MOVIES_BROWSE_SORT_MODE = "SHOWBOXD_MOVIES_BROWSE_SORT_MODE"
     private const val KEY_NEW_RELEASE_MONTHS = "SHOWBOXD_NEW_RELEASE_MONTHS"
+    private const val KEY_CHRISTMAS_VET_MAP = "SHOWBOXD_CHRISTMAS_VET_V3_JSON"
     private const val KEY_MOVIES_BROWSE_FILTER_MODE = "SHOWBOXD_MOVIES_BROWSE_FILTER_MODE"
     private const val KEY_MOVIES_BROWSE_PRIORITY_FILTER = "SHOWBOXD_MOVIES_BROWSE_PRIORITY_FILTER"
     private const val KEY_MOVIES_BROWSE_MIN_RATING = "SHOWBOXD_MOVIES_BROWSE_MIN_RATING"
@@ -425,6 +426,8 @@ class ScrobConfigProvider private constructor(
 
   private val metadataCacheLock = Any()
   @Volatile private var metadataCacheMem: MutableMap<String, JSONObject>? = null
+  private val christmasVetLock = Any()
+  @Volatile private var christmasVetMem: MutableMap<String, Boolean>? = null
 
   private fun metadataCacheFile(): File = File(cacheDir, "showboxd_metadata_cache.json")
 
@@ -499,6 +502,62 @@ class ScrobConfigProvider private constructor(
     }
     if (prefs.contains(KEY_METADATA_CACHE)) {
       prefs.edit().remove(KEY_METADATA_CACHE).apply()
+    }
+  }
+
+  fun pruneEmptyMetadataStubs(): Int {
+    synchronized(metadataCacheLock) {
+      val map = ensureMetadataCacheLocked()
+      val toRemove = map.entries
+        .filter { (_, v) ->
+          v.optString("plot").isBlank() &&
+            v.optString("posterUrl").isBlank() &&
+            v.optString("rtAudienceScore").isBlank() &&
+            v.optString("imdbScore").isBlank() &&
+            v.optString("metascore").isBlank() &&
+            v.optString("vodDate").isBlank()
+        }
+        .map { it.key }
+      if (toRemove.isEmpty()) return 0
+      toRemove.forEach { map.remove(it) }
+      val root = JSONObject()
+      map.forEach { (k, v) -> root.put(k, v) }
+      writeMetadataCacheFileLocked(root.toString())
+      return toRemove.size
+    }
+  }
+
+  private fun ensureChristmasVetMapLocked(): MutableMap<String, Boolean> {
+    christmasVetMem?.let { return it }
+    val parsed = mutableMapOf<String, Boolean>()
+    val raw = prefs.getString(KEY_CHRISTMAS_VET_MAP, null)
+    if (!raw.isNullOrEmpty()) {
+      runCatching {
+        val root = JSONObject(raw)
+        val keys = root.keys()
+        while (keys.hasNext()) {
+          val k = keys.next()
+          parsed[k] = root.optBoolean(k, false)
+        }
+      }
+    }
+    christmasVetMem = parsed
+    return parsed
+  }
+
+  fun getChristmasVetMap(): Map<String, Boolean> =
+    synchronized(christmasVetLock) {
+      HashMap(ensureChristmasVetMapLocked())
+    }
+
+  fun saveChristmasVetEntries(updates: Map<String, Boolean>) {
+    if (updates.isEmpty()) return
+    synchronized(christmasVetLock) {
+      val map = ensureChristmasVetMapLocked()
+      map.putAll(updates)
+      val root = JSONObject()
+      map.forEach { (k, v) -> root.put(k, v) }
+      prefs.edit().putString(KEY_CHRISTMAS_VET_MAP, root.toString()).apply()
     }
   }
 

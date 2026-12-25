@@ -119,6 +119,7 @@ class BrowseMoviesTabFragment :
     updateGenreChipUi()
     updatePriorityRatingChipUi()
     reloadData(force = false)
+    scrobSyncRepository.triggerWatchlistMoviesDetailHydrationIfNeeded()
   }
 
   override fun onDestroyView() {

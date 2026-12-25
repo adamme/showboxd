@@ -416,4 +416,13 @@ class MovieMetadataEnricherTest {
     assertFalse(MovieMetadataEnricher.isWikipediaChristmasCategory("Films set in Santa Monica"))
     assertFalse(MovieMetadataEnricher.isWikipediaChristmasCategory("Heist films"))
   }
+
+  @Test
+  fun `normalizeGenreSlug converts TMDB genre display names into app slugs`() {
+    assertEquals("science-fiction", MovieMetadataEnricher.normalizeGenreSlug("Science Fiction"))
+    assertEquals("science-fiction", MovieMetadataEnricher.normalizeGenreSlug("Sci-Fi"))
+    assertEquals("tv-movie", MovieMetadataEnricher.normalizeGenreSlug("TV Movie"))
+    assertEquals("action-and-adventure", MovieMetadataEnricher.normalizeGenreSlug("Action & Adventure"))
+    assertEquals("drama", MovieMetadataEnricher.normalizeGenreSlug("  Drama  "))
+  }
 }

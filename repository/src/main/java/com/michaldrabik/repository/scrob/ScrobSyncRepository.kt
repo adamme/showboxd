@@ -624,6 +624,7 @@ class ScrobSyncRepository @Inject constructor(
       if (cachedMasterDiaryAll == null || diaryCacheDirty) {
         runCatching { loadMasterDiaryEntries(DiaryFilter.ALL) }
       }
+      triggerWatchlistMoviesDetailHydrationIfNeeded()
       triggerAudienceScoreBackfill()
     }
   }
@@ -1680,6 +1681,13 @@ class ScrobSyncRepository @Inject constructor(
               val key = remoteSource.enricher.cacheKeyFor(meta.tmdbId, meta.imdbId, meta.title, meta.year)
               val encoded = remoteSource.enricher.encodeCached(meta)
               synchronized(chunkUpdates) { chunkUpdates[key] = encoded }
+              if (movie.overview.isBlank() && meta.plot.isNotBlank()) {
+                localSource.movies.getById(movie.traktId)?.let { dbRow ->
+                  if (dbRow.overview.isBlank()) {
+                    localSource.movies.upsert(listOf(dbRow.copy(overview = meta.plot, updatedAt = nowUtcMillis())))
+                  }
+                }
+              }
               val dedupKey = resolveVodNotificationKeyIfDue(
                 meta = meta,
                 movie = movie,
@@ -3559,62 +3567,128 @@ class ScrobSyncRepository @Inject constructor(
             ShowboxdSnapshotStore.writeWatchlistMovies(remoteSource.scrobConfig.cacheDir, result)
           }
         }
-        if (result.any { it.enriched.plot.isBlank() && it.movie.overview.isBlank() }) {
-          triggerWatchlistPlotRepair(result)
+        if (result.any { it.movie.overview.isBlank() || it.enriched.plot.isBlank() }) {
+          triggerWatchlistMoviesDetailHydrationIfNeeded()
         }
       }
     }
 
-  private fun triggerWatchlistPlotRepair(entries: List<WatchlistMovieEntry>) {
+  fun triggerWatchlistMoviesDetailHydrationIfNeeded() {
     synchronized(backfillLock) {
       if (watchlistPlotRepairJob?.isActive == true) return
-      val now = System.currentTimeMillis()
-      val retryMs = 6L * 60L * 60L * 1000L
-      val missing = entries
-        .filter { entry ->
-          entry.enriched.plot.isBlank() &&
-            entry.movie.overview.isBlank() &&
-            (now - (attemptedWatchlistPlotRepair[entry.movie.traktId] ?: 0L)) >= retryMs
-        }
-        .map { it.movie }
-        .take(500)
-      if (missing.isEmpty()) return
-      missing.forEach { attemptedWatchlistPlotRepair[it.traktId] = now }
       watchlistPlotRepairJob = bgScope.launch {
-        runCatching {
-          val sem = Semaphore(6)
-          for (chunk in missing.chunked(15)) {
-            val chunkUpdates = mutableMapOf<String, org.json.JSONObject>()
-            coroutineScope {
-              chunk.map { movie ->
-                async {
-                  sem.withPermit {
-                    val meta = runCatching {
-                      remoteSource.enricher.enrichMovie(
-                        tmdbId = movie.ids.tmdb.id,
-                        imdbId = movie.ids.imdb.id,
-                        title = movie.title,
-                        year = movie.year,
-                        releaseDateHint = movie.released?.toString().orEmpty(),
-                        genresHint = movie.genres,
-                        plotHint = movie.overview,
-                        forceRefresh = true,
-                        persistImmediately = false,
-                      )
-                    }.getOrNull() ?: return@withPermit
-                    val key = remoteSource.enricher.cacheKeyFor(meta.tmdbId, meta.imdbId, meta.title, meta.year)
-                    val encoded = remoteSource.enricher.encodeCached(meta)
-                    synchronized(chunkUpdates) { chunkUpdates[key] = encoded }
-                  }
-                }
-              }.awaitAll()
-            }
-            if (chunkUpdates.isNotEmpty()) {
-              remoteSource.scrobConfig.saveMetadataCacheEntries(chunkUpdates)
-              invalidateWatchlistMetadataCache()
+        runCatching { hydrateWatchlistMoviesDetails() }
+          .onFailure {
+            if (it !is kotlinx.coroutines.CancellationException) {
+              Timber.w(it, "Watchlist movie hydration failed")
             }
           }
-        }.onFailure { Timber.w(it, "Watchlist plot repair failed") }
+      }
+    }
+  }
+
+  private suspend fun hydrateWatchlistMoviesDetails() {
+    val wlRows = localSource.watchlistMovies.getAll().distinctBy { it.idTrakt }
+    if (wlRows.isEmpty()) return
+    val now = System.currentTimeMillis()
+    val retryMs = 6L * 60L * 60L * 1000L
+    val todayStr = LocalDate.now().toString()
+    val cacheMap = remoteSource.scrobConfig.getMetadataCacheMap()
+    val missing = wlRows
+      .filter { row ->
+        (row.idTmdb > 0L || row.title.isNotBlank()) &&
+          row.overview.isBlank() &&
+          (now - (attemptedWatchlistPlotRepair[row.idTrakt] ?: 0L)) >= retryMs
+      }
+      .sortedWith(
+        compareBy<MovieDb> { row ->
+          val key = remoteSource.enricher.cacheKeyFor(row.idTmdb, row.idImdb, row.title, row.year)
+          if (cacheMap[key]?.optString("plot").isNullOrBlank()) 0 else 1
+        }
+          .thenBy { row ->
+            if (row.released.isNotBlank() && row.released <= todayStr) 0 else 1
+          }
+          .thenBy { row ->
+            when (priorityByTmdbId[row.idTmdb]) {
+              MoviePriority.HIGH -> 0
+              MoviePriority.MEDIUM -> 1
+              MoviePriority.LOW -> 2
+              else -> 3
+            }
+          }
+          .thenByDescending { it.released },
+      )
+    if (missing.isEmpty()) return
+    val sem = Semaphore(16)
+    for (chunk in missing.chunked(30)) {
+      val moviesToUpsert = mutableListOf<MovieDb>()
+      val postersToInsert = mutableListOf<MovieImage>()
+      val cacheUpdates = mutableMapOf<String, org.json.JSONObject>()
+      coroutineScope {
+        chunk.map { row ->
+          async {
+            sem.withPermit {
+              attemptedWatchlistPlotRepair[row.idTrakt] = System.currentTimeMillis()
+              val quick = remoteSource.enricher.fetchQuickMovieDetails(
+                tmdbId = row.idTmdb,
+                title = row.title,
+                year = row.year,
+              ) ?: return@withPermit
+              val newOverview = row.overview.ifBlank { quick.overview }
+              val newGenres = row.genres.ifBlank { quick.genres.joinToString(",") }
+              val newImdb = row.idImdb.ifBlank { quick.imdbId }
+              val newReleased = row.released.ifBlank { quick.releaseDate }
+              val newRuntime = if (row.runtime > 0) row.runtime else quick.runtime
+              val newRating = if (row.rating > 0f) row.rating else quick.tmdbRating
+              val updatedRow = row.copy(
+                overview = newOverview,
+                genres = newGenres,
+                idImdb = newImdb,
+                released = newReleased,
+                runtime = newRuntime,
+                rating = newRating,
+                updatedAt = nowUtcMillis(),
+              )
+              if (updatedRow.copy(updatedAt = row.updatedAt) != row) {
+                synchronized(moviesToUpsert) { moviesToUpsert.add(updatedRow) }
+              }
+              if (quick.posterUrl.isNotBlank() && row.idTmdb > 0L) {
+                val existingImg = localSource.movieImages.getByMovieId(row.idTmdb, ImageType.POSTER.key)
+                if (isImageMissingOrStale(existingImg?.fileUrl)) {
+                  val poster = MovieImage(
+                    idTmdb = row.idTmdb,
+                    type = ImageType.POSTER.key,
+                    fileUrl = quick.posterUrl,
+                    source = ImageSource.CUSTOM.key,
+                  )
+                  synchronized(postersToInsert) { postersToInsert.add(poster) }
+                }
+              }
+              if (quick.overview.isNotBlank()) {
+                val key = remoteSource.enricher.cacheKeyFor(row.idTmdb, newImdb, row.title, row.year)
+                val cached = cacheMap[key]
+                if (cached != null && cached.optString("plot").isBlank()) {
+                  val patched = org.json.JSONObject(cached.toString()).put("plot", quick.overview)
+                  synchronized(cacheUpdates) { cacheUpdates[key] = patched }
+                }
+              }
+            }
+          }
+        }.awaitAll()
+      }
+      if (moviesToUpsert.isNotEmpty() || postersToInsert.isNotEmpty()) {
+        transactions.withTransaction {
+          if (moviesToUpsert.isNotEmpty()) {
+            localSource.movies.upsert(moviesToUpsert)
+          }
+          postersToInsert.forEach { localSource.movieImages.insertMovieImage(it) }
+        }
+      }
+      if (cacheUpdates.isNotEmpty()) {
+        remoteSource.scrobConfig.saveMetadataCacheEntries(cacheUpdates)
+      }
+      if (moviesToUpsert.isNotEmpty() || cacheUpdates.isNotEmpty()) {
+        invalidateWatchlistMetadataCache()
       }
     }
   }

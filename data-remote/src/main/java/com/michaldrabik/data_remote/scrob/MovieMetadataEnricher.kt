@@ -94,6 +94,17 @@ class MovieMetadataEnricher @Inject constructor(
       categoryTitle: String,
     ): Boolean = WIKI_CHRISTMAS_CATEGORY_REGEX.containsMatchIn(categoryTitle)
 
+    internal fun normalizeGenreSlug(raw: String): String {
+      val slug = raw.trim().lowercase(Locale.ENGLISH)
+        .replace("&", "and")
+        .replace(Regex("[^a-z0-9]+"), "-")
+        .trim('-')
+      return when (slug) {
+        "sci-fi" -> "science-fiction"
+        else -> slug
+      }
+    }
+
     private val HALLOWEEN_KEYWORDS = listOf(
       "halloween", "horror", "thriller", "slasher", "haunted", "ghost", "vampire",
       "zombie", "witch", "demon", "occult", "supernatural", "werewolf", "dracula",
@@ -376,6 +387,131 @@ class MovieMetadataEnricher @Inject constructor(
         !imdbScore.isNullOrBlank() ||
         !metascore.isNullOrBlank() ||
         !rtAudienceScore.isNullOrBlank()
+  }
+
+  data class QuickMovieDetails(
+    val overview: String = "",
+    val genres: List<String> = emptyList(),
+    val imdbId: String = "",
+    val releaseDate: String = "",
+    val runtime: Int = -1,
+    val tmdbRating: Float = -1f,
+    val posterUrl: String = "",
+  )
+
+  suspend fun fetchQuickMovieDetails(
+    tmdbId: Long,
+    title: String,
+    year: Int,
+  ): QuickMovieDetails? = withContext(Dispatchers.IO) {
+    val cleanTitle = title.replace(Regex("\\s*\\(\\d{4}\\)\\s*$"), "").trim()
+    var overview = ""
+    var genres: List<String> = emptyList()
+    var imdbId = ""
+    var releaseDate = ""
+    var runtime = -1
+    var tmdbRating = -1f
+    var posterUrl = ""
+
+    // Tier 1: Direct TMDB v3 movie detail (~40ms JSON)
+    val token = scrobConfig.tmdbApiKey.trim()
+    if (tmdbId > 0L && token.isNotEmpty()) {
+      val isBearer = token.contains(".") || token.length > 40
+      val url = if (isBearer) {
+        "https://api.themoviedb.org/3/movie/$tmdbId?language=en-US"
+      } else {
+        "https://api.themoviedb.org/3/movie/$tmdbId?language=en-US&api_key=${encode(token)}"
+      }
+      val req = Request.Builder()
+        .url(url)
+        .header("Accept", "application/json")
+        .header("User-Agent", USER_AGENT)
+        .apply { if (isBearer) header("Authorization", "Bearer $token") }
+        .get()
+        .build()
+      runCatching {
+        scoresHttpClient.newCall(req).execute().use { resp ->
+          if (!resp.isSuccessful) return@use
+          val body = resp.body?.string().orEmpty()
+          if (body.isBlank()) return@use
+          val obj = JSONObject(body)
+          overview = obj.optString("overview").takeUnless { it == "null" }?.trim().orEmpty()
+          imdbId = obj.optString("imdb_id").takeUnless { it == "null" }?.trim().orEmpty()
+          releaseDate = obj.optString("release_date").takeUnless { it == "null" }?.trim()?.take(10).orEmpty()
+          runtime = obj.optInt("runtime", -1).takeIf { it > 0 } ?: -1
+          tmdbRating = obj.optDouble("vote_average", -1.0).toFloat().takeIf { it > 0f } ?: -1f
+          val posterPath = obj.optString("poster_path").takeUnless { it == "null" }?.trim().orEmpty()
+          posterUrl = if (posterPath.startsWith("/")) {
+            "https://image.tmdb.org/t/p/w500$posterPath"
+          } else {
+            posterPath
+          }
+          val genresArr = obj.optJSONArray("genres")
+          if (genresArr != null) {
+            genres = (0 until genresArr.length()).mapNotNull { idx ->
+              val name = genresArr.optJSONObject(idx)?.optString("name").orEmpty()
+              normalizeGenreSlug(name).takeIf { it.isNotBlank() }
+            }
+          }
+        }
+      }
+      if (overview.isNotBlank()) {
+        return@withContext QuickMovieDetails(
+          overview = overview,
+          genres = genres,
+          imdbId = imdbId,
+          releaseDate = releaseDate,
+          runtime = runtime,
+          tmdbRating = tmdbRating,
+          posterUrl = posterUrl,
+        )
+      }
+    }
+
+    // Tier 2: Scrob /media/movie/$tmdbId fallback
+    if (tmdbId > 0L && scrobConfig.isScrobConfigured) {
+      runCatching { scrobClient.fetchMovieDetail(tmdbId) }.getOrNull()?.let { sm ->
+        if (overview.isBlank() && sm.overview.isNotBlank()) overview = sm.overview
+        if (genres.isEmpty() && sm.genres.isNotEmpty()) {
+          genres = sm.genres.map(::normalizeGenreSlug).filter { it.isNotBlank() }
+        }
+        if (imdbId.isBlank() && sm.imdbId.isNotBlank()) imdbId = sm.imdbId
+        if (releaseDate.isBlank() && sm.releaseDate.isNotBlank()) releaseDate = sm.releaseDate.take(10)
+        if (runtime <= 0 && sm.runtime > 0) runtime = sm.runtime
+        if (tmdbRating <= 0f && sm.tmdbRating > 0f) tmdbRating = sm.tmdbRating
+        if (posterUrl.isBlank() && sm.posterPath.isNotBlank()) posterUrl = sm.posterPath
+      }
+      if (overview.isNotBlank()) {
+        return@withContext QuickMovieDetails(
+          overview = overview,
+          genres = genres,
+          imdbId = imdbId,
+          releaseDate = releaseDate,
+          runtime = runtime,
+          tmdbRating = tmdbRating,
+          posterUrl = posterUrl,
+        )
+      }
+    }
+
+    // Tier 3: Wikipedia REST summary fallback
+    if (overview.isBlank() && cleanTitle.isNotBlank()) {
+      overview = fetchWikipediaSummary(cleanTitle, year).orEmpty()
+    }
+
+    if (overview.isNotBlank() || genres.isNotEmpty() || imdbId.isNotBlank()) {
+      QuickMovieDetails(
+        overview = overview,
+        genres = genres,
+        imdbId = imdbId,
+        releaseDate = releaseDate,
+        runtime = runtime,
+        tmdbRating = tmdbRating,
+        posterUrl = posterUrl,
+      )
+    } else {
+      null
+    }
   }
 
   suspend fun fetchAudienceScoreForService(

@@ -488,10 +488,10 @@ class ScrobConfigProvider private constructor(
     synchronized(metadataCacheLock) {
       val map = ensureMetadataCacheLocked()
       map.putAll(updates)
-      if (map.size > 1200) {
+      if (map.size > 6000) {
         val trimmed = map.entries
           .sortedByDescending { it.value.optLong("updatedAt", 0L) }
-          .take(1000)
+          .take(5000)
           .associateTo(mutableMapOf()) { it.key to it.value }
         metadataCacheMem = trimmed
       }

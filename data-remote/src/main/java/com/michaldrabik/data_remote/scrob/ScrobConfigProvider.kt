@@ -82,6 +82,38 @@ class ScrobConfigProvider private constructor(
     private const val KEY_PRIORITY_MAP_JSON = "SHOWBOXD_PRIORITY_MAP_JSON"
     private const val KEY_SHOW_PRIORITY_MAP_JSON = "SHOWBOXD_SHOW_PRIORITY_MAP_JSON"
     private const val KEY_FAVORITES_SET = "SHOWBOXD_FAVORITES_SET"
+    internal const val METADATA_CACHE_MAX_ENTRIES = 6000
+    internal const val METADATA_CACHE_TRIM_TARGET = 5000
+
+    internal fun <V> trimLruEntries(
+      entries: Map<String, V>,
+      maxEntries: Int = METADATA_CACHE_MAX_ENTRIES,
+      trimTarget: Int = METADATA_CACHE_TRIM_TARGET,
+      updatedAtSelector: (V) -> Long,
+    ): MutableMap<String, V> {
+      if (entries.size <= maxEntries) {
+        return entries.toMutableMap()
+      }
+      return entries.entries
+        .sortedByDescending { updatedAtSelector(it.value) }
+        .take(trimTarget)
+        .associateTo(mutableMapOf()) { it.key to it.value }
+    }
+
+    internal fun isEmptyMetadataStubFields(
+      plot: String,
+      posterUrl: String,
+      rtAudienceScore: String,
+      imdbScore: String,
+      metascore: String,
+      vodDate: String = "",
+    ): Boolean =
+      plot.isBlank() &&
+        posterUrl.isBlank() &&
+        rtAudienceScore.isBlank() &&
+        imdbScore.isBlank() &&
+        metascore.isBlank() &&
+        vodDate.isBlank()
 
     fun normalizeOrigin(raw: String): String {
       var s = raw.trim()
@@ -488,12 +520,8 @@ class ScrobConfigProvider private constructor(
     synchronized(metadataCacheLock) {
       val map = ensureMetadataCacheLocked()
       map.putAll(updates)
-      if (map.size > 6000) {
-        val trimmed = map.entries
-          .sortedByDescending { it.value.optLong("updatedAt", 0L) }
-          .take(5000)
-          .associateTo(mutableMapOf()) { it.key to it.value }
-        metadataCacheMem = trimmed
+      if (map.size > METADATA_CACHE_MAX_ENTRIES) {
+        metadataCacheMem = trimLruEntries(map) { it.optLong("updatedAt", 0L) }
       }
       val current = metadataCacheMem ?: map
       val root = JSONObject()
@@ -510,12 +538,14 @@ class ScrobConfigProvider private constructor(
       val map = ensureMetadataCacheLocked()
       val toRemove = map.entries
         .filter { (_, v) ->
-          v.optString("plot").isBlank() &&
-            v.optString("posterUrl").isBlank() &&
-            v.optString("rtAudienceScore").isBlank() &&
-            v.optString("imdbScore").isBlank() &&
-            v.optString("metascore").isBlank() &&
-            v.optString("vodDate").isBlank()
+          isEmptyMetadataStubFields(
+            plot = v.optString("plot"),
+            posterUrl = v.optString("posterUrl"),
+            rtAudienceScore = v.optString("rtAudienceScore"),
+            imdbScore = v.optString("imdbScore"),
+            metascore = v.optString("metascore"),
+            vodDate = v.optString("vodDate"),
+          )
         }
         .map { it.key }
       if (toRemove.isEmpty()) return 0

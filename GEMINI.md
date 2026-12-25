@@ -1,5 +1,7 @@
 # Showboxd Project Instructions
 
+- **Read Spec & Invariants First**: Before changing product logic, Scrob sync, caches, snapshots, ratings, genres, or notifications, read [`docs/SPEC_AND_INVARIANTS.md`](./docs/SPEC_AND_INVARIANTS.md). Update it whenever an intentional product rule or invariant changes.
+- **Run Tests & Add Regression Tests Before Deploy**: Before committing, pushing, or installing to the Pixel 9 Pro, add a regression test for any bug fixed, ensure `ktlint`-clean formatting (`<= 120` chars, 2-space indent, trailing newline), and pass the relevant Gradle unit/invariant test suites (`./gradlew :data-remote:testDebugUnitTest :repository:testDebugUnitTest :ui-progress:testDebugUnitTest :ui-progress-movies:testDebugUnitTest :ui-my-movies:testDebugUnitTest`).
 - **Deploy to Pixel 9 Pro**: Whenever changes are completed in this project, always build the debug APK (`./gradlew assembleDebug`) and install the updated app onto the attached Pixel 9 phone (`adb install -r app/build/outputs/apk/debug/app-debug.apk`).
 - **Commit & Push to GitHub**: Whenever updates are made to Showboxd, always commit and push to the public GitHub fork (`origin` -> `adamme/showboxd`).
 - **Keep Secrets Local**: Never commit `local.properties`, `app/keystore.properties`, API keys, tokens, or personal server URLs/credentials. Keep build-time defaults in gitignored `local.properties` and commit `local.properties.example`.

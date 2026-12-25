@@ -327,6 +327,120 @@ class ScrobSyncRepository @Inject constructor(
       val dedupKey = "$tmdbOrTrakt:VOD_STREAMING"
       return dedupKey.takeUnless { existingNotifiedKeys.any { k -> k == it || k.startsWith("$it:") } }
     }
+
+    internal fun mergeMovieWithExisting(
+      item: ScrobMediaItem,
+      existing: MovieDb?,
+      today: LocalDate = LocalDate.now(),
+      nowMs: Long = nowUtcMillis(),
+    ): Movie {
+      val traktId = existing?.idTrakt ?: deterministicMovieId(item.tmdbId, item.title, item.year)
+      val effectiveTmdbId = existing?.idTmdb?.takeIf { it != 0L && it != -1L }
+        ?: if (item.tmdbId > 0L) item.tmdbId else traktId
+
+      val safeReleaseDate = MovieMetadataEnricher.parseLocalDate(item.releaseDate)?.toString().orEmpty()
+      val parsedLocalRelease = safeReleaseDate.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }
+      val resolvedYear = if (item.year > 0) item.year else (existing?.year ?: -1)
+      val resolvedStatus = when {
+        parsedLocalRelease != null && parsedLocalRelease.isAfter(today) -> MovieStatus.PLANNED
+        parsedLocalRelease == null && (resolvedYear <= 0 || resolvedYear > today.year) -> MovieStatus.PLANNED
+        else -> MovieStatus.RELEASED
+      }
+      val existingReleased = existing?.released
+        ?.takeIf { it.isNotBlank() }
+        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+      val existingGenres = existing?.genres
+        ?.split(",")
+        ?.filter { it.isNotBlank() }
+        .orEmpty()
+      return Movie(
+        ids = Ids(
+          trakt = IdTrakt(traktId),
+          slug = IdSlug(existing?.idSlug ?: "scrob-${abs(traktId)}"),
+          tvdb = IdTvdb(-1),
+          imdb = IdImdb(item.imdbId.ifBlank { existing?.idImdb.orEmpty() }),
+          tmdb = IdTmdb(effectiveTmdbId),
+          tvrage = IdTvRage(-1),
+        ),
+        title = item.title.ifBlank { existing?.title.orEmpty() },
+        year = resolvedYear,
+        overview = item.overview.ifBlank { existing?.overview.orEmpty() },
+        released = parsedLocalRelease ?: existingReleased,
+        runtime = if (item.runtime > 0) item.runtime else (existing?.runtime ?: -1),
+        country = existing?.country ?: "us",
+        trailer = existing?.trailer.orEmpty(),
+        homepage = existing?.homepage.orEmpty(),
+        language = existing?.language ?: "en",
+        status = resolvedStatus,
+        rating = if (item.tmdbRating > 0f) item.tmdbRating else (existing?.rating ?: -1f),
+        votes = existing?.votes ?: -1L,
+        commentCount = existing?.commentCount ?: -1L,
+        genres = if (item.genres.isNotEmpty()) item.genres else existingGenres,
+        updatedAt = nowMs,
+        createdAt = existing?.createdAt ?: nowMs,
+      )
+    }
+
+    internal fun mergeShowWithExisting(
+      item: ScrobMediaItem,
+      existing: ShowDb?,
+      nowMs: Long = nowUtcMillis(),
+    ): Show {
+      val traktId = existing?.idTrakt ?: deterministicShowId(item.tmdbId, item.title, item.year)
+      val effectiveTmdbId = existing?.idTmdb?.takeIf { it != 0L && it != -1L }
+        ?: if (item.tmdbId > 0L) item.tmdbId else traktId
+      val effectiveTvdbId = if (item.tvdbId > 0L) item.tvdbId else (existing?.idTvdb ?: -1L)
+      val existingGenres = existing?.genres
+        ?.split(",")
+        ?.filter { it.isNotBlank() }
+        .orEmpty()
+
+      return Show.EMPTY.copy(
+        ids = Ids(
+          trakt = IdTrakt(traktId),
+          slug = IdSlug(existing?.idSlug ?: "scrob-show-${abs(traktId)}"),
+          tvdb = IdTvdb(effectiveTvdbId),
+          imdb = IdImdb(item.imdbId.ifBlank { existing?.idImdb.orEmpty() }),
+          tmdb = IdTmdb(effectiveTmdbId),
+          tvrage = IdTvRage(existing?.idTvrage ?: -1),
+        ),
+        title = item.title.ifBlank { existing?.title.orEmpty() },
+        year = if (item.year > 0) item.year else (existing?.year ?: 0),
+        overview = item.overview.ifBlank { existing?.overview.orEmpty() },
+        firstAired = item.releaseDate.ifBlank { existing?.firstAired.orEmpty() },
+        runtime = if (item.runtime > 0) item.runtime else (existing?.runtime ?: 0),
+        rating = if (item.tmdbRating > 0f) item.tmdbRating else (existing?.rating ?: 0f),
+        genres = if (item.genres.isNotEmpty()) item.genres else existingGenres,
+        status = existing?.let { ShowStatus.fromKey(it.status) } ?: ShowStatus.RETURNING,
+        createdAt = existing?.createdAt ?: nowMs,
+        updatedAt = nowMs,
+      )
+    }
+
+    internal fun sortWatchlistRowsForHydration(
+      rows: List<MovieDb>,
+      keysWithCachedPlot: Set<String>,
+      prioritiesByTmdb: Map<Long, MoviePriority>,
+      todayStr: String,
+      keySelector: (MovieDb) -> String,
+    ): List<MovieDb> =
+      rows.sortedWith(
+        compareBy<MovieDb> { row ->
+          if (keySelector(row) in keysWithCachedPlot) 1 else 0
+        }
+          .thenBy { row ->
+            if (row.released.isNotBlank() && row.released <= todayStr) 0 else 1
+          }
+          .thenBy { row ->
+            when (prioritiesByTmdb[row.idTmdb]) {
+              MoviePriority.HIGH -> 0
+              MoviePriority.MEDIUM -> 1
+              MoviePriority.LOW -> 2
+              else -> 3
+            }
+          }
+          .thenByDescending { it.released },
+      )
   }
 
   private val syncMutex = Mutex()
@@ -2702,77 +2816,12 @@ class ScrobSyncRepository @Inject constructor(
     item: ScrobMediaItem,
     existing: MovieDb?,
     today: LocalDate = LocalDate.now(),
-  ): Movie {
-    val traktId = existing?.idTrakt ?: deterministicMovieId(item.tmdbId, item.title, item.year)
-    val effectiveTmdbId = existing?.idTmdb?.takeIf { it != 0L && it != -1L }
-      ?: if (item.tmdbId > 0L) item.tmdbId else traktId
-
-    val safeReleaseDate = MovieMetadataEnricher.parseLocalDate(item.releaseDate)?.toString().orEmpty()
-    val parsedLocalRelease = safeReleaseDate.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }
-    val resolvedYear = if (item.year > 0) item.year else (existing?.year ?: -1)
-    val resolvedStatus = when {
-      parsedLocalRelease != null && parsedLocalRelease.isAfter(today) -> MovieStatus.PLANNED
-      parsedLocalRelease == null && (resolvedYear <= 0 || resolvedYear > today.year) -> MovieStatus.PLANNED
-      else -> MovieStatus.RELEASED
-    }
-    return Movie(
-      ids = Ids(
-        trakt = IdTrakt(traktId),
-        slug = IdSlug(existing?.idSlug ?: "scrob-${abs(traktId)}"),
-        tvdb = IdTvdb(-1),
-        imdb = IdImdb(item.imdbId.ifBlank { existing?.idImdb.orEmpty() }),
-        tmdb = IdTmdb(effectiveTmdbId),
-        tvrage = IdTvRage(-1),
-      ),
-      title = item.title.ifBlank { existing?.title.orEmpty() },
-      year = resolvedYear,
-      overview = item.overview.ifBlank { existing?.overview.orEmpty() },
-      released = parsedLocalRelease ?: existing?.released?.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-      runtime = if (item.runtime > 0) item.runtime else (existing?.runtime ?: -1),
-      country = existing?.country ?: "us",
-      trailer = existing?.trailer.orEmpty(),
-      homepage = existing?.homepage.orEmpty(),
-      language = existing?.language ?: "en",
-      status = resolvedStatus,
-      rating = if (item.tmdbRating > 0f) item.tmdbRating else (existing?.rating ?: -1f),
-      votes = existing?.votes ?: -1L,
-      commentCount = existing?.commentCount ?: -1L,
-      genres = if (item.genres.isNotEmpty()) item.genres else existing?.genres?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
-      updatedAt = nowUtcMillis(),
-      createdAt = existing?.createdAt ?: nowUtcMillis(),
-    )
-  }
+  ): Movie = mergeMovieWithExisting(item, existing, today)
 
   private fun buildShowModel(
     item: ScrobMediaItem,
     existing: ShowDb?,
-  ): Show {
-    val traktId = existing?.idTrakt ?: deterministicShowId(item.tmdbId, item.title, item.year)
-    val effectiveTmdbId = existing?.idTmdb?.takeIf { it != 0L && it != -1L }
-      ?: if (item.tmdbId > 0L) item.tmdbId else traktId
-    val effectiveTvdbId = if (item.tvdbId > 0L) item.tvdbId else (existing?.idTvdb ?: -1L)
-
-    return Show.EMPTY.copy(
-      ids = Ids(
-        trakt = IdTrakt(traktId),
-        slug = IdSlug(existing?.idSlug ?: "scrob-show-${abs(traktId)}"),
-        tvdb = IdTvdb(effectiveTvdbId),
-        imdb = IdImdb(item.imdbId.ifBlank { existing?.idImdb.orEmpty() }),
-        tmdb = IdTmdb(effectiveTmdbId),
-        tvrage = IdTvRage(existing?.idTvrage ?: -1),
-      ),
-      title = item.title.ifBlank { existing?.title.orEmpty() },
-      year = if (item.year > 0) item.year else (existing?.year ?: 0),
-      overview = item.overview.ifBlank { existing?.overview.orEmpty() },
-      firstAired = item.releaseDate.ifBlank { existing?.firstAired.orEmpty() },
-      runtime = if (item.runtime > 0) item.runtime else (existing?.runtime ?: 0),
-      rating = if (item.tmdbRating > 0f) item.tmdbRating else (existing?.rating ?: 0f),
-      genres = if (item.genres.isNotEmpty()) item.genres else existing?.genres?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
-      status = existing?.let { ShowStatus.fromKey(it.status) } ?: ShowStatus.RETURNING,
-      createdAt = existing?.createdAt ?: nowUtcMillis(),
-      updatedAt = nowUtcMillis(),
-    )
-  }
+  ): Show = mergeShowWithExisting(item, existing)
 
   suspend fun ensureLocalMovie(item: ScrobMediaItem): Movie {
     val existing = when {
@@ -3594,30 +3643,22 @@ class ScrobSyncRepository @Inject constructor(
     val retryMs = 6L * 60L * 60L * 1000L
     val todayStr = LocalDate.now().toString()
     val cacheMap = remoteSource.scrobConfig.getMetadataCacheMap()
-    val missing = wlRows
-      .filter { row ->
-        (row.idTmdb > 0L || row.title.isNotBlank()) &&
-          row.overview.isBlank() &&
-          (now - (attemptedWatchlistPlotRepair[row.idTrakt] ?: 0L)) >= retryMs
-      }
-      .sortedWith(
-        compareBy<MovieDb> { row ->
-          val key = remoteSource.enricher.cacheKeyFor(row.idTmdb, row.idImdb, row.title, row.year)
-          if (cacheMap[key]?.optString("plot").isNullOrBlank()) 0 else 1
-        }
-          .thenBy { row ->
-            if (row.released.isNotBlank() && row.released <= todayStr) 0 else 1
-          }
-          .thenBy { row ->
-            when (priorityByTmdbId[row.idTmdb]) {
-              MoviePriority.HIGH -> 0
-              MoviePriority.MEDIUM -> 1
-              MoviePriority.LOW -> 2
-              else -> 3
-            }
-          }
-          .thenByDescending { it.released },
-      )
+    val keysWithCachedPlot = cacheMap.entries.asSequence()
+      .filter { it.value.optString("plot").isNotBlank() }
+      .mapTo(HashSet()) { it.key }
+    val missingCandidates = wlRows.filter { row ->
+      (row.idTmdb > 0L || row.title.isNotBlank()) &&
+        row.overview.isBlank() &&
+        (now - (attemptedWatchlistPlotRepair[row.idTrakt] ?: 0L)) >= retryMs
+    }
+    val missing = sortWatchlistRowsForHydration(
+      rows = missingCandidates,
+      keysWithCachedPlot = keysWithCachedPlot,
+      prioritiesByTmdb = priorityByTmdbId,
+      todayStr = todayStr,
+    ) { row ->
+      remoteSource.enricher.cacheKeyFor(row.idTmdb, row.idImdb, row.title, row.year)
+    }
     if (missing.isEmpty()) return
     val sem = Semaphore(16)
     for (chunk in missing.chunked(30)) {

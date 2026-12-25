@@ -55,7 +55,7 @@ class RatingsStripView : LinearLayout {
         linkView = viewRatingsStripTraktLinkIcon,
         isHidden = ratings.isHidden,
         isTapToReveal = ratings.isTapToReveal,
-        callback = onTraktClick,
+        callbackProvider = { onTraktClick },
       )
       bindValue(
         ratingsValue = ratings.imdb,
@@ -65,7 +65,7 @@ class RatingsStripView : LinearLayout {
         linkView = viewRatingsStripImdbLinkIcon,
         isHidden = ratings.isHidden,
         isTapToReveal = ratings.isTapToReveal,
-        callback = onImdbClick,
+        callbackProvider = { onImdbClick },
       )
       bindValue(
         ratingsValue = ratings.metascore,
@@ -75,7 +75,7 @@ class RatingsStripView : LinearLayout {
         linkView = viewRatingsStripMetaLinkIcon,
         isHidden = ratings.isHidden,
         isTapToReveal = ratings.isTapToReveal,
-        callback = onMetaClick,
+        callbackProvider = { onMetaClick },
       )
       bindValue(
         ratingsValue = ratings.rottenTomatoes,
@@ -85,7 +85,7 @@ class RatingsStripView : LinearLayout {
         linkView = viewRatingsStripRottenLinkIcon,
         isHidden = ratings.isHidden,
         isTapToReveal = ratings.isTapToReveal,
-        callback = onRottenClick,
+        callbackProvider = { onRottenClick },
       )
     }
   }
@@ -98,7 +98,7 @@ class RatingsStripView : LinearLayout {
     linkView: View,
     isHidden: Boolean,
     isTapToReveal: Boolean,
-    callback: ((Ratings) -> Unit)?,
+    callbackProvider: () -> ((Ratings) -> Unit)?,
   ) {
     val rating = ratingsValue?.value
     val isLoading = ratingsValue?.isLoading == true
@@ -118,16 +118,12 @@ class RatingsStripView : LinearLayout {
         onClick {
           valueView.tag?.let { valueView.text = it.toString() }
           onClick {
-            if (!ratings.isAnyLoading()) {
-              callback?.invoke(ratings)
-            }
+            callbackProvider()?.invoke(ratings)
           }
         }
       } else {
         onClick {
-          if (!ratings.isAnyLoading()) {
-            callback?.invoke(ratings)
-          }
+          callbackProvider()?.invoke(ratings)
         }
       }
     }

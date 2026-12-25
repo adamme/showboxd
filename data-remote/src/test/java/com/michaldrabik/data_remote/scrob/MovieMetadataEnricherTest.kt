@@ -296,4 +296,30 @@ class MovieMetadataEnricherTest {
       ),
     )
   }
+
+  @Test
+  fun `normalizeRottenTomatoesUrl normalizes relative, http, and schemeless URLs`() {
+    assertEquals(
+      "https://www.rottentomatoes.com/m/inception",
+      MovieMetadataEnricher.normalizeRottenTomatoesUrl("https://www.rottentomatoes.com/m/inception"),
+    )
+    assertEquals(
+      "https://www.rottentomatoes.com/m/inception",
+      MovieMetadataEnricher.normalizeRottenTomatoesUrl("http://www.rottentomatoes.com/m/inception"),
+    )
+    assertEquals(
+      "https://www.rottentomatoes.com/m/inception",
+      MovieMetadataEnricher.normalizeRottenTomatoesUrl("/m/inception"),
+    )
+    assertEquals(
+      "https://www.rottentomatoes.com/tv/andor",
+      MovieMetadataEnricher.normalizeRottenTomatoesUrl("tv/andor"),
+    )
+    assertEquals(
+      "https://rottentomatoes.com/m/tuner",
+      MovieMetadataEnricher.normalizeRottenTomatoesUrl("rottentomatoes.com/m/tuner"),
+    )
+    assertEquals(null, MovieMetadataEnricher.normalizeRottenTomatoesUrl("N/A"))
+    assertEquals(null, MovieMetadataEnricher.normalizeRottenTomatoesUrl(""))
+  }
 }

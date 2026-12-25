@@ -48,7 +48,7 @@ class ShowDetailsRatingsViewModel @Inject constructor(
         val cached = ratingsCase.loadCachedExternalRatings(show)
         val initialRatings = cached ?: traktRatings
         ratingsState.value = ratingsSpoilersCase.hideSpoilerRatings(show, initialRatings)
-        if (cached == null || cached.isAnyLoading()) {
+        if (cached == null || cached.isAnyLoading() || cached.rottenTomatoesUrl.isNullOrBlank()) {
           val ratings = ratingsCase.loadExternalRatings(show)
           ratingsState.value = ratingsSpoilersCase.hideSpoilerRatings(show, ratings)
         }

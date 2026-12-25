@@ -3,6 +3,7 @@ package com.michaldrabik.ui_show.sections.ratings
 import android.os.Bundle
 import android.view.View
 import androidx.fragment.app.viewModels
+import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.AppCountry
 import com.michaldrabik.ui_base.utilities.events.MessageEvent
@@ -11,6 +12,7 @@ import com.michaldrabik.ui_base.utilities.extensions.openImdbUrl
 import com.michaldrabik.ui_base.utilities.extensions.openWebUrl
 import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_model.IdImdb
+import com.michaldrabik.ui_model.Ratings
 import com.michaldrabik.ui_show.R
 import com.michaldrabik.ui_show.ShowDetailsViewModel
 import com.michaldrabik.ui_show.databinding.FragmentShowDetailsRatingsBinding
@@ -24,6 +26,12 @@ class ShowDetailsRatingsFragment : BaseFragment<ShowDetailsRatingsViewModel>(R.l
 
   private val parentViewModel by viewModels<ShowDetailsViewModel>({ requireParentFragment() })
   override val viewModel by viewModels<ShowDetailsRatingsViewModel>()
+  private var lastBoundRatings: Ratings? = null
+
+  override fun onDestroyView() {
+    lastBoundRatings = null
+    super.onDestroyView()
+  }
 
   override fun onViewCreated(
     view: View,
@@ -40,34 +48,35 @@ class ShowDetailsRatingsFragment : BaseFragment<ShowDetailsRatingsViewModel>(R.l
   private fun render(uiState: ShowDetailsRatingsUiState) {
     with(uiState) {
       with(binding) {
-        ratings?.let {
-          if (showDetailsRatings.isBound() && !isRefreshingRatings) {
+        ratings?.let { currentRatings ->
+          if (lastBoundRatings == currentRatings && !isRefreshingRatings) {
             return
           }
-          showDetailsRatings.bind(ratings)
-          show?.let {
-            if (show.traktId > 0L) {
+          show?.let { currentShow ->
+            if (currentShow.traktId > 0L) {
               showDetailsRatings.setPrimarySourceLabel("Trakt.tv")
-              showDetailsRatings.onTraktClick = { openLink(ShowLink.TRAKT, show.traktId.toString()) }
+              showDetailsRatings.onTraktClick = { openLink(ShowLink.TRAKT, currentShow.traktId.toString()) }
             } else {
               showDetailsRatings.setPrimarySourceLabel("TMDB")
               showDetailsRatings.onTraktClick = {
-                if (show.ids.tmdb.id > 0L) {
-                  openWebUrl("https://www.themoviedb.org/tv/${show.ids.tmdb.id}")
+                if (currentShow.ids.tmdb.id > 0L) {
+                  openWebUrl("https://www.themoviedb.org/tv/${currentShow.ids.tmdb.id}")
                 }
               }
             }
-            showDetailsRatings.onImdbClick = { openLink(ShowLink.IMDB, show.ids.imdb.id) }
-            showDetailsRatings.onMetaClick = { openLink(ShowLink.METACRITIC, show.title) }
-            showDetailsRatings.onRottenClick = {
-              val url = it.rottenTomatoesUrl
-              if (!url.isNullOrBlank()) {
-                openWebUrl(url) ?: openLink(ShowLink.ROTTEN, "${show.title} ${show.year}")
+            showDetailsRatings.onImdbClick = { openLink(ShowLink.IMDB, currentShow.ids.imdb.id) }
+            showDetailsRatings.onMetaClick = { openLink(ShowLink.METACRITIC, currentShow.title) }
+            showDetailsRatings.onRottenClick = { clickedRatings ->
+              val url = MovieMetadataEnricher.normalizeRottenTomatoesUrl(clickedRatings.rottenTomatoesUrl)
+              if (url != null) {
+                openWebUrl(url) ?: openLink(ShowLink.ROTTEN, currentShow.title)
               } else {
-                openLink(ShowLink.ROTTEN, "${show.title} ${show.year}")
+                openLink(ShowLink.ROTTEN, currentShow.title)
               }
             }
           }
+          lastBoundRatings = currentRatings
+          showDetailsRatings.bind(currentRatings)
         }
       }
     }

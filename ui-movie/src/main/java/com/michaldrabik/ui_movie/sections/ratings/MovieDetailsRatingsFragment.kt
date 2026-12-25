@@ -3,6 +3,7 @@ package com.michaldrabik.ui_movie.sections.ratings
 import android.os.Bundle
 import android.view.View
 import androidx.fragment.app.viewModels
+import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.ui_base.BaseFragment
 import com.michaldrabik.ui_base.common.AppCountry
 import com.michaldrabik.ui_base.utilities.events.MessageEvent
@@ -11,6 +12,7 @@ import com.michaldrabik.ui_base.utilities.extensions.openImdbUrl
 import com.michaldrabik.ui_base.utilities.extensions.openWebUrl
 import com.michaldrabik.ui_base.utilities.viewBinding
 import com.michaldrabik.ui_model.IdImdb
+import com.michaldrabik.ui_model.Ratings
 import com.michaldrabik.ui_movie.MovieDetailsViewModel
 import com.michaldrabik.ui_movie.R
 import com.michaldrabik.ui_movie.databinding.FragmentMovieDetailsRatingsBinding
@@ -26,6 +28,12 @@ class MovieDetailsRatingsFragment :
   private val parentViewModel by viewModels<MovieDetailsViewModel>({ requireParentFragment() })
   override val viewModel by viewModels<MovieDetailsRatingsViewModel>()
   private val binding by viewBinding(FragmentMovieDetailsRatingsBinding::bind)
+  private var lastBoundRatings: Ratings? = null
+
+  override fun onDestroyView() {
+    lastBoundRatings = null
+    super.onDestroyView()
+  }
 
   override fun onViewCreated(
     view: View,
@@ -42,34 +50,35 @@ class MovieDetailsRatingsFragment :
   private fun render(uiState: MovieDetailsRatingsUiState) {
     with(uiState) {
       with(binding) {
-        ratings?.let {
-          if (movieDetailsRatings.isBound() && !isRefreshingRatings) {
+        ratings?.let { currentRatings ->
+          if (lastBoundRatings == currentRatings && !isRefreshingRatings) {
             return
           }
-          movieDetailsRatings.bind(ratings)
-          movie?.let {
-            if (movie.traktId > 0L) {
+          movie?.let { currentMovie ->
+            if (currentMovie.traktId > 0L) {
               movieDetailsRatings.setPrimarySourceLabel("Trakt.tv")
-              movieDetailsRatings.onTraktClick = { openMovieLink(MovieLink.TRAKT, movie.traktId.toString()) }
+              movieDetailsRatings.onTraktClick = { openMovieLink(MovieLink.TRAKT, currentMovie.traktId.toString()) }
             } else {
               movieDetailsRatings.setPrimarySourceLabel("TMDB")
               movieDetailsRatings.onTraktClick = {
-                if (movie.ids.tmdb.id > 0L) {
-                  openWebUrl("https://www.themoviedb.org/movie/${movie.ids.tmdb.id}")
+                if (currentMovie.ids.tmdb.id > 0L) {
+                  openWebUrl("https://www.themoviedb.org/movie/${currentMovie.ids.tmdb.id}")
                 }
               }
             }
-            movieDetailsRatings.onImdbClick = { openMovieLink(MovieLink.IMDB, movie.ids.imdb.id) }
-            movieDetailsRatings.onMetaClick = { openMovieLink(MovieLink.METACRITIC, movie.title) }
-            movieDetailsRatings.onRottenClick = {
-              val url = it.rottenTomatoesUrl
-              if (!url.isNullOrBlank()) {
-                openWebUrl(url) ?: openMovieLink(MovieLink.ROTTEN, "${movie.title} ${movie.year}")
+            movieDetailsRatings.onImdbClick = { openMovieLink(MovieLink.IMDB, currentMovie.ids.imdb.id) }
+            movieDetailsRatings.onMetaClick = { openMovieLink(MovieLink.METACRITIC, currentMovie.title) }
+            movieDetailsRatings.onRottenClick = { clickedRatings ->
+              val url = MovieMetadataEnricher.normalizeRottenTomatoesUrl(clickedRatings.rottenTomatoesUrl)
+              if (url != null) {
+                openWebUrl(url) ?: openMovieLink(MovieLink.ROTTEN, currentMovie.title)
               } else {
-                openMovieLink(MovieLink.ROTTEN, "${movie.title} ${movie.year}")
+                openMovieLink(MovieLink.ROTTEN, currentMovie.title)
               }
             }
           }
+          lastBoundRatings = currentRatings
+          movieDetailsRatings.bind(currentRatings)
         }
       }
     }

@@ -30,10 +30,10 @@ enum class ShowLink {
       "https://www.themoviedb.org/tv/$id"
     }
     METACRITIC -> {
-      "https://www.metacritic.com/search/$id?category=1"
+      "https://www.metacritic.com/search/${Uri.encode(id)}?category=1"
     }
     ROTTEN -> {
-      "https://www.rottentomatoes.com/search?search=$id"
+      "https://www.rottentomatoes.com/search?search=${Uri.encode(id)}"
     }
     JUST_WATCH -> {
       "https://www.justwatch.com/${country.code}/${country.justWatchQuery}?content_type=show&q=${

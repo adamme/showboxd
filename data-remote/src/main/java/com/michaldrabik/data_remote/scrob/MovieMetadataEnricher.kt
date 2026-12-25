@@ -96,6 +96,22 @@ class MovieMetadataEnricher @Inject constructor(
         }
         .minOrNull()
 
+    fun normalizeRottenTomatoesUrl(raw: String?): String? {
+      val clean = raw?.trim().orEmpty()
+      if (clean.isEmpty() || clean.equals("null", ignoreCase = true) || clean.equals("N/A", ignoreCase = true)) {
+        return null
+      }
+      return when {
+        clean.startsWith("https://", ignoreCase = true) -> clean
+        clean.startsWith("http://", ignoreCase = true) -> "https://${clean.removePrefix("http://").removePrefix("HTTP://")}"
+        clean.startsWith("/m/") || clean.startsWith("/tv/") -> "https://www.rottentomatoes.com$clean"
+        clean.startsWith("m/") || clean.startsWith("tv/") -> "https://www.rottentomatoes.com/$clean"
+        clean.startsWith("www.rottentomatoes.com/", ignoreCase = true) ||
+          clean.startsWith("rottentomatoes.com/", ignoreCase = true) -> "https://$clean"
+        else -> null
+      }
+    }
+
     fun normalizeTitle(raw: String): String =
       raw
         .replace(Regex("\\(\\d{4}\\)\\s*$"), "")
@@ -403,7 +419,7 @@ class MovieMetadataEnricher @Inject constructor(
           cachedScore.isNotBlank()
         if (isTrustedCache) {
           cachedRtScore = cachedScore
-          cachedRtUrl = cached.optString("rtUrl").trim()
+          cachedRtUrl = normalizeRottenTomatoesUrl(cached.optString("rtUrl")).orEmpty()
         }
       }
     }
@@ -416,11 +432,11 @@ class MovieMetadataEnricher @Inject constructor(
         fetchOmdbScores(resolvedImdb, cleanTitle, year, isSeries)
       }
       val rtDef = async {
-        if (cachedRtScore.isNotBlank()) {
+        if (cachedRtScore.isNotBlank() && cachedRtUrl.isNotBlank()) {
           RtScrapeResult(url = cachedRtUrl, audienceScore = cachedRtScore)
         } else if (isSeries) {
           scrapeRottenTomatoesTv(cleanTitle, year)
-        } else if (year > 1900) {
+        } else if (cleanTitle.isNotBlank()) {
           scrapeRottenTomatoes(cleanTitle, year, client = scoresHttpClient)
         } else {
           null
@@ -441,10 +457,22 @@ class MovieMetadataEnricher @Inject constructor(
         ?: finalImdbId?.takeIf { it != resolvedImdb }?.let { fetchCinemetaImdbScore(it, isSeries) }
         ?: finalImdbId?.let { fetchImdbDatasetScore(it) }
       val finalMeta = mc?.takeIf { it.isNotBlank() } ?: omdb?.metascore?.takeIf { it.isNotBlank() }
-      val finalRt = rt?.audienceScore?.takeIf { it.isNotBlank() }
+      val finalRt = cachedRtScore.takeIf { it.isNotBlank() }
+        ?: rt?.audienceScore?.takeIf { it.isNotBlank() }
         ?: rt?.criticScore?.takeIf { it.isNotBlank() }
         ?: omdb?.rtScore?.takeIf { it.isNotBlank() }
-      val finalRtUrl = rt?.url?.takeIf { it.isNotBlank() }
+      val finalRtUrl = normalizeRottenTomatoesUrl(rt?.url) ?: normalizeRottenTomatoesUrl(cachedRtUrl)
+
+      if (!isSeries && finalRtUrl != null) {
+        runCatching {
+          val key = cacheKeyFor(tmdbId, finalImdbId ?: resolvedImdb, cleanTitle, year)
+          val existing = scrobConfig.getMetadataCacheMap()[key]
+          if (existing != null && normalizeRottenTomatoesUrl(existing.optString("rtUrl")) == null) {
+            val patched = JSONObject(existing.toString()).put("rtUrl", finalRtUrl)
+            scrobConfig.saveMetadataCacheEntries(mapOf(key to patched))
+          }
+        }
+      }
 
       ExternalScoresResult(
         tmdbScore = if (tmdbVal > 0f) String.format(Locale.ENGLISH, "%.1f", tmdbVal) else null,

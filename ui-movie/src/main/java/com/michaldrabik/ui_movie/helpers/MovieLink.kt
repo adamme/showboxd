@@ -26,10 +26,10 @@ enum class MovieLink {
       "https://www.themoviedb.org/movie/$id"
     }
     METACRITIC -> {
-      "https://www.metacritic.com/search/$id?category=2"
+      "https://www.metacritic.com/search/${Uri.encode(id)}?category=2"
     }
     ROTTEN -> {
-      "https://www.rottentomatoes.com/search?search=$id"
+      "https://www.rottentomatoes.com/search?search=${Uri.encode(id)}"
     }
     JUST_WATCH -> {
       "https://www.justwatch.com/${country.code}/${country.justWatchQuery}" +

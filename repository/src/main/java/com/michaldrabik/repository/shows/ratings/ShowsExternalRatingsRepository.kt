@@ -4,6 +4,7 @@ import com.michaldrabik.common.ConfigVariant
 import com.michaldrabik.common.extensions.nowUtcMillis
 import com.michaldrabik.data_local.LocalDataSource
 import com.michaldrabik.data_remote.RemoteDataSource
+import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.repository.mappers.Mappers
 import com.michaldrabik.ui_model.Ratings
 import com.michaldrabik.ui_model.Show
@@ -26,7 +27,7 @@ class ShowsExternalRatingsRepository @Inject constructor(
     val imdbVal = local.imdb?.takeIf { it.isNotBlank() }
     val metaVal = local.metascore?.takeIf { it.isNotBlank() }
     val rtVal = local.rottenTomatoes?.takeIf { it.isNotBlank() }
-    val rtUrl = local.rottenTomatoesUrl?.takeIf { it.isNotBlank() }
+    val rtUrl = MovieMetadataEnricher.normalizeRottenTomatoesUrl(local.rottenTomatoesUrl)
 
     val isFresh = nowUtcMillis() - local.updatedAt < ConfigVariant.RATINGS_CACHE_DURATION
     val allExternalPresent = !imdbVal.isNullOrBlank() && !metaVal.isNullOrBlank() && !rtVal.isNullOrBlank()
@@ -48,12 +49,15 @@ class ShowsExternalRatingsRepository @Inject constructor(
     val cachedImdb = localRatings?.imdb?.takeIf { it.isNotBlank() }
     val cachedMeta = localRatings?.metascore?.takeIf { it.isNotBlank() }
     val cachedRt = localRatings?.rottenTomatoes?.takeIf { it.isNotBlank() }
-    val cachedRtUrl = localRatings?.rottenTomatoesUrl?.takeIf { it.isNotBlank() }
+    val cachedRtUrl = MovieMetadataEnricher.normalizeRottenTomatoesUrl(localRatings?.rottenTomatoesUrl)
     val cachedTrakt = localRatings?.trakt?.takeIf { it.isNotBlank() } ?: primaryVal
 
-    val hasCompleteCache = !cachedImdb.isNullOrBlank() && !cachedMeta.isNullOrBlank() && !cachedRt.isNullOrBlank()
+    val hasCompleteCache = !cachedImdb.isNullOrBlank() &&
+      !cachedMeta.isNullOrBlank() &&
+      !cachedRt.isNullOrBlank() &&
+      !cachedRtUrl.isNullOrBlank()
     val isFreshRow = localRatings != null && (nowUtcMillis() - localRatings.updatedAt < ConfigVariant.RATINGS_CACHE_DURATION)
-    if (isFreshRow || hasCompleteCache) {
+    if ((isFreshRow && !cachedRtUrl.isNullOrBlank()) || hasCompleteCache) {
       return Ratings(
         trakt = Ratings.Value(cachedTrakt, false),
         imdb = Ratings.Value(cachedImdb, false),
@@ -77,9 +81,12 @@ class ShowsExternalRatingsRepository @Inject constructor(
     val mergedImdb = traktRatings?.imdb?.value?.takeIf { it.isNotBlank() } ?: cachedImdb
     val mergedMeta = traktRatings?.metascore?.value?.takeIf { it.isNotBlank() } ?: cachedMeta
     val mergedRt = traktRatings?.rottenTomatoes?.value?.takeIf { it.isNotBlank() } ?: cachedRt
-    val mergedRtUrl = traktRatings?.rottenTomatoesUrl?.takeIf { it.isNotBlank() } ?: cachedRtUrl
+    val mergedRtUrl = MovieMetadataEnricher.normalizeRottenTomatoesUrl(traktRatings?.rottenTomatoesUrl) ?: cachedRtUrl
 
-    val needsEnricher = mergedImdb.isNullOrBlank() || mergedMeta.isNullOrBlank() || mergedRt.isNullOrBlank()
+    val needsEnricher = mergedImdb.isNullOrBlank() ||
+      mergedMeta.isNullOrBlank() ||
+      mergedRt.isNullOrBlank() ||
+      mergedRtUrl.isNullOrBlank()
 
     val remoteRatings = if (needsEnricher) {
       val scores = remoteSource.enricher.fetchExternalScores(

@@ -441,6 +441,99 @@ class ScrobSyncRepository @Inject constructor(
           }
           .thenByDescending { it.released },
       )
+
+    internal fun roundStarsToTenScale(stars: Float): Int =
+      (stars * 2f).roundToInt().coerceIn(1, 10)
+
+    internal fun isQualifyingRewindMovie(
+      rating10: Int?,
+      isHearted: Boolean,
+    ): Boolean = rating10 == 10 && isHearted
+
+    internal fun isQualifyingRewindSeries(
+      isSeriesComplete: Boolean,
+      showRating10: Int?,
+      seriesAverageStars: Float?,
+      isHearted: Boolean,
+    ): Boolean =
+      isSeriesComplete &&
+        isHearted &&
+        (showRating10 == 10 || (seriesAverageStars != null && seriesAverageStars >= 4.95f))
+
+    internal fun isSeasonalEntryMatch(
+      entry: WatchlistMovieEntry,
+      month: Month,
+    ): Boolean {
+      val plot = entry.enriched.plot.ifBlank { entry.movie.overview }
+      return when (month) {
+        Month.OCTOBER -> MovieMetadataEnricher.isHalloweenMatch(
+          entry.movie.title,
+          entry.enriched.genre + " " + entry.movie.genres.joinToString(" "),
+          plot,
+        )
+        Month.DECEMBER -> {
+          if (entry.enriched.christmasVetted) {
+            entry.enriched.isChristmas
+          } else {
+            val genres = entry.movie.genres + listOfNotNull(entry.enriched.genre.takeIf { it.isNotBlank() })
+            entry.enriched.isChristmas ||
+              MovieMetadataEnricher.isChristmasText(entry.movie.title, plot, genres)
+          }
+        }
+        else -> false
+      }
+    }
+
+    internal fun selectTonightTop5(
+      entries: List<WatchlistMovieEntry>,
+      savedIds: List<Long>,
+      nowMonth: Month,
+      random: kotlin.random.Random = kotlin.random.Random.Default,
+    ): List<WatchlistMovieEntry> {
+      val watchNow = entries.filter { it.isWatchNow }
+      if (watchNow.isEmpty()) return emptyList()
+
+      val picked = mutableListOf<WatchlistMovieEntry>()
+      if (savedIds.isNotEmpty()) {
+        for (savedId in savedIds) {
+          if (picked.size >= 5) break
+          watchNow.firstOrNull {
+            it.movie.ids.tmdb.id == savedId && picked.none { p -> p.movie.traktId == it.movie.traktId }
+          }?.let { picked.add(it) }
+        }
+      }
+
+      if (picked.size < 5) {
+        val remainingAll = watchNow.filter { c -> picked.none { it.movie.traktId == c.movie.traktId } }
+        val highRemaining = remainingAll.filter { it.priority == MoviePriority.HIGH }.shuffled(random)
+        val otherRemaining = remainingAll.filter { it.priority != MoviePriority.HIGH }.shuffled(random)
+        for (item in (highRemaining + otherRemaining)) {
+          if (picked.size >= 5) break
+          picked.add(item)
+        }
+
+        if (nowMonth == Month.OCTOBER || nowMonth == Month.DECEMBER) {
+          val seasonalInPicked = picked.any { isSeasonalEntryMatch(it, nowMonth) }
+          if (!seasonalInPicked) {
+            val seasonalHigh = watchNow
+              .filter {
+                it.priority == MoviePriority.HIGH &&
+                  isSeasonalEntryMatch(it, nowMonth) &&
+                  picked.none { p -> p.movie.traktId == it.movie.traktId }
+              }
+              .randomOrNull(random)
+            if (seasonalHigh != null) {
+              if (picked.size >= 5) {
+                picked[picked.lastIndex] = seasonalHigh
+              } else {
+                picked.add(seasonalHigh)
+              }
+            }
+          }
+        }
+      }
+      return picked
+    }
   }
 
   private val syncMutex = Mutex()
@@ -4209,50 +4302,8 @@ class ScrobSyncRepository @Inject constructor(
   }
 
   fun buildTonightTop5(entries: List<WatchlistMovieEntry>): List<WatchlistMovieEntry> {
-    val watchNow = entries.filter { it.isWatchNow }
-    if (watchNow.isEmpty()) return emptyList()
-
     val savedIds = remoteSource.scrobConfig.getTonightTop5Ids()
-    val picked = mutableListOf<WatchlistMovieEntry>()
-
-    // 1. Keep previously chosen random 5 items stable across app opens & background syncs
-    if (savedIds.isNotEmpty()) {
-      for (savedId in savedIds) {
-        if (picked.size >= 5) break
-        watchNow.firstOrNull { it.movie.ids.tmdb.id == savedId && picked.none { p -> p.movie.traktId == it.movie.traktId } }
-          ?.let { picked.add(it) }
-      }
-    }
-
-    // 2. Backfill any missing slots randomly (preferring High priority watch-now movies)
-    if (picked.size < 5) {
-      val remainingAll = watchNow.filter { c -> picked.none { it.movie.traktId == c.movie.traktId } }
-      val highRemaining = remainingAll.filter { it.priority == MoviePriority.HIGH }.shuffled()
-      val otherRemaining = remainingAll.filter { it.priority != MoviePriority.HIGH }.shuffled()
-      for (item in (highRemaining + otherRemaining)) {
-        if (picked.size >= 5) break
-        picked.add(item)
-      }
-
-      // Seasonal rule: in Oct/Dec, ensure a High-priority Halloween or Christmas movie is featured when backfilling
-      val nowMonth = LocalDate.now().month
-      if (nowMonth == Month.OCTOBER || nowMonth == Month.DECEMBER) {
-        val seasonalInPicked = picked.any { isSeasonalMatch(it, nowMonth) }
-        if (!seasonalInPicked) {
-          val seasonalHigh = watchNow
-            .filter { it.priority == MoviePriority.HIGH && isSeasonalMatch(it, nowMonth) && picked.none { p -> p.movie.traktId == it.movie.traktId } }
-            .randomOrNull()
-          if (seasonalHigh != null) {
-            if (picked.size >= 5) {
-              picked[picked.lastIndex] = seasonalHigh
-            } else {
-              picked.add(seasonalHigh)
-            }
-          }
-        }
-      }
-    }
-
+    val picked = selectTonightTop5(entries, savedIds, LocalDate.now().month)
     val newIds = picked.map { it.movie.ids.tmdb.id }.filter { it > 0L }
     if (newIds.isNotEmpty() && newIds != savedIds) {
       remoteSource.scrobConfig.setTonightTop5Ids(newIds)
@@ -4332,21 +4383,8 @@ class ScrobSyncRepository @Inject constructor(
     return candidates.random()
   }
 
-  fun isSeasonalMatch(entry: WatchlistMovieEntry, month: Month = LocalDate.now().month): Boolean {
-    return when (month) {
-      Month.OCTOBER -> MovieMetadataEnricher.isHalloweenMatch(
-        entry.movie.title,
-        entry.enriched.genre + " " + entry.movie.genres.joinToString(" "),
-        entry.enriched.plot,
-      )
-      Month.DECEMBER -> MovieMetadataEnricher.isChristmasMatch(
-        entry.movie.title,
-        entry.enriched.genre + " " + entry.movie.genres.joinToString(" "),
-        entry.enriched.plot,
-      )
-      else -> false
-    }
-  }
+  fun isSeasonalMatch(entry: WatchlistMovieEntry, month: Month = LocalDate.now().month): Boolean =
+    isSeasonalEntryMatch(entry, month)
 
   suspend fun applyPriorityChange(
     movie: Movie,
@@ -4483,7 +4521,7 @@ class ScrobSyncRepository @Inject constructor(
 
   // ---- Ratings, Hearts, Sunrise Date & Series Completion ----
 
-  fun roundToHalfStarInt(stars: Float): Int = (stars * 2f).roundToInt().coerceIn(1, 10)
+  fun roundToHalfStarInt(stars: Float): Int = roundStarsToTenScale(stars)
 
   suspend fun saveLocalMovieRating(movie: Movie, stars: Float, ratedAt: ZonedDateTime = nowUtc()) {
     localSource.ratings.replace(
@@ -4894,9 +4932,8 @@ class ScrobSyncRepository @Inject constructor(
       val year = zdt.year
       watchedByYear[year] = (watchedByYear[year] ?: 0) + 1
 
-      val isFiveStars = r?.rating == 10
       val isHearted = favoriteKeys.contains(movie.ids.tmdb.id to "movie")
-      if (isFiveStars && isHearted) {
+      if (isQualifyingRewindMovie(r?.rating, isHearted)) {
         itemsByYear.getOrPut(year) { mutableListOf() }.add(
           RewindItem(
             id = "movie:${movie.traktId}",
@@ -4947,11 +4984,12 @@ class ScrobSyncRepository @Inject constructor(
 
     val qualifyingShows = myShows.filter { show ->
       val summary = summaries[show.traktId] ?: return@filter false
-      if (!summary.isSeriesComplete) return@filter false
-      val showRating = showRatings[show.traktId]?.rating
-      val avg = summary.seriesAverageStars
-      val isFiveStars = showRating == 10 || (avg != null && avg >= 4.95f)
-      isFiveStars && favoriteKeys.contains(show.ids.tmdb.id to "series")
+      isQualifyingRewindSeries(
+        isSeriesComplete = summary.isSeriesComplete,
+        showRating10 = showRatings[show.traktId]?.rating,
+        seriesAverageStars = summary.seriesAverageStars,
+        isHearted = favoriteKeys.contains(show.ids.tmdb.id to "series"),
+      )
     }
 
     if (qualifyingShows.isNotEmpty()) {

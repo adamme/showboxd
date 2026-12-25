@@ -57,6 +57,16 @@ class ScrobApiClient @Inject constructor(
     private const val MARKER_MEDIUM = "showboxd:priority:medium"
     private const val MARKER_LOW = "showboxd:priority:low"
     private const val MARKER_PINNED = "showboxd:pinned"
+
+    fun starsToScrob10Scale(stars: Float): Double {
+      val clamped = stars.coerceIn(0.5f, 5.0f)
+      return round(clamped * 2.0 * 10.0) / 10.0
+    }
+
+    fun scrob10ToStarsScale(rating10: Float): Float {
+      val halfSteps = round(rating10.coerceIn(0f, 10f)).toInt()
+      return (halfSteps / 2f).coerceIn(0f, 5f)
+    }
   }
 
   private val noRedirectClient by lazy {
@@ -890,15 +900,9 @@ class ScrobApiClient @Inject constructor(
 
   // --- Ratings (Showboxd 0.5..5.0 <-> Scrob 1.0..10.0) ---
 
-  fun starsToScrob10(stars: Float): Double {
-    val clamped = stars.coerceIn(0.5f, 5.0f)
-    return round(clamped * 2.0 * 10.0) / 10.0
-  }
+  fun starsToScrob10(stars: Float): Double = starsToScrob10Scale(stars)
 
-  fun scrob10ToStars(rating10: Float): Float {
-    val halfSteps = round(rating10.coerceIn(0f, 10f)).toInt()
-    return (halfSteps / 2f).coerceIn(0f, 5f)
-  }
+  fun scrob10ToStars(rating10: Float): Float = scrob10ToStarsScale(rating10)
 
   suspend fun postRatingStars(
     mediaType: String,

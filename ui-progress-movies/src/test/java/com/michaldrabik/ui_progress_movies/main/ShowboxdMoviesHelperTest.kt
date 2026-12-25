@@ -320,4 +320,133 @@ class ShowboxdMoviesHelperTest {
     )
     assertEquals(listOf("Snowed In", "Silent Night"), matches.map { it.movie.title })
   }
+
+  @Test
+  fun `filterAndSortBrowse orders COMING_SOON nearest-first before IN_THEATERS before released newest-first`() {
+    fun stageEntry(
+      id: Long,
+      title: String,
+      stage: LifecycleStage,
+      releaseDate: String = "",
+      year: Int = 2026,
+    ) = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(id)),
+        title = title,
+        year = year,
+      ),
+      priority = MoviePriority.HIGH,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = title,
+        year = year,
+        releaseDate = releaseDate,
+        stage = stage,
+      ),
+    )
+
+    val csUnknown = stageEntry(1L, "CS TBA", LifecycleStage.COMING_SOON, year = 0)
+    val csYearOnly = stageEntry(2L, "CS 2027", LifecycleStage.COMING_SOON, year = 2027)
+    val csLate = stageEntry(3L, "CS July", LifecycleStage.COMING_SOON, releaseDate = "2027-07-04", year = 2027)
+    val csSoon = stageEntry(4L, "CS Feb", LifecycleStage.COMING_SOON, releaseDate = "2027-02-14", year = 2027)
+    val theaters = stageEntry(5L, "Theaters", LifecycleStage.IN_THEATERS, releaseDate = "2026-12-20", year = 2026)
+    val availOld = stageEntry(6L, "Avail Old", LifecycleStage.AVAILABLE, releaseDate = "2024-03-01", year = 2024)
+    val availNew = stageEntry(7L, "Avail New", LifecycleStage.AVAILABLE, releaseDate = "2025-11-15", year = 2025)
+
+    val sorted = ShowboxdMoviesHelper.filterAndSortBrowse(
+      allEntries = listOf(availOld, csUnknown, theaters, csLate, availNew, csYearOnly, csSoon),
+      query = "",
+      filterMode = BrowseFilterMode.ALL,
+    )
+
+    assertEquals(
+      listOf("CS Feb", "CS July", "CS 2027", "CS TBA", "Theaters", "Avail New", "Avail Old"),
+      sorted.map { it.movie.title },
+    )
+  }
+
+  @Test
+  fun `filterAndSortBrowse enforces WATCH_NOW Hide Unreleased priority and minimum audience rating`() {
+    fun scoredEntry(
+      id: Long,
+      title: String,
+      stage: LifecycleStage,
+      priority: MoviePriority,
+      rt: String,
+    ) = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(id)),
+        title = title,
+        year = 2026,
+      ),
+      priority = priority,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(title = title, year = 2026, rtAudienceScore = rt, stage = stage),
+    )
+
+    val cs = scoredEntry(1L, "Coming Soon", LifecycleStage.COMING_SOON, MoviePriority.HIGH, "95%")
+    val theaters = scoredEntry(2L, "In Theaters", LifecycleStage.IN_THEATERS, MoviePriority.HIGH, "90%")
+    val availHighGood = scoredEntry(3L, "High Good", LifecycleStage.AVAILABLE, MoviePriority.HIGH, "85%")
+    val availHighLow = scoredEntry(4L, "High Low", LifecycleStage.AVAILABLE, MoviePriority.HIGH, "60%")
+    val availMedGood = scoredEntry(5L, "Med Good", LifecycleStage.AVAILABLE, MoviePriority.MEDIUM, "92%")
+    val all = listOf(cs, theaters, availHighGood, availHighLow, availMedGood)
+
+    assertEquals(
+      listOf("High Good", "High Low", "Med Good"),
+      ShowboxdMoviesHelper.filterAndSortBrowse(all, "", BrowseFilterMode.WATCH_NOW).map { it.movie.title },
+    )
+    assertEquals(
+      listOf("In Theaters", "High Good", "High Low", "Med Good"),
+      ShowboxdMoviesHelper.filterAndSortBrowse(all, "", BrowseFilterMode.HIDE_UNRELEASED).map { it.movie.title },
+    )
+    val highRated = ShowboxdMoviesHelper.filterAndSortBrowse(
+      allEntries = all,
+      query = "",
+      filterMode = BrowseFilterMode.HIDE_UNRELEASED,
+      priorityFilter = MoviePriority.HIGH,
+      minAudienceRating = 80,
+      ratingService = AudienceRatingService.ROTTEN_TOMATOES,
+    )
+    assertEquals(
+      listOf("In Theaters", "High Good"),
+      highRated.map { it.movie.title },
+    )
+  }
+
+  @Test
+  fun `browseDateText formats sublines for IN_THEATERS COMING_SOON and released stages`() {
+    val theatersVod = entry(1L, "T1").let {
+      it.copy(enriched = it.enriched.copy(stage = LifecycleStage.IN_THEATERS, vodDate = "Dec 30, 2026"))
+    }
+    val theatersOnly = entry(2L, "T2").let {
+      it.copy(enriched = it.enriched.copy(stage = LifecycleStage.IN_THEATERS))
+    }
+    val comingDated = entry(3L, "C1").let {
+      it.copy(enriched = it.enriched.copy(stage = LifecycleStage.COMING_SOON, releaseDate = "2027-02-14"))
+    }
+    val comingYearOnly = entry(4L, "C2").let {
+      it.copy(
+        movie = it.movie.copy(year = 2028),
+        enriched = it.enriched.copy(stage = LifecycleStage.COMING_SOON, releaseDate = ""),
+      )
+    }
+    val comingTba = entry(5L, "C3").let {
+      it.copy(
+        movie = it.movie.copy(year = 0),
+        enriched = it.enriched.copy(stage = LifecycleStage.COMING_SOON, releaseDate = ""),
+      )
+    }
+    val released = entry(6L, "R1").let {
+      it.copy(enriched = it.enriched.copy(stage = LifecycleStage.NEW_RELEASE))
+    }
+
+    assertEquals("VOD: Dec 30, 2026", ShowboxdMoviesHelper.browseDateText(theatersVod))
+    assertEquals("In theaters only", ShowboxdMoviesHelper.browseDateText(theatersOnly))
+    assertEquals("Feb 14, 2027", ShowboxdMoviesHelper.browseDateText(comingDated))
+    assertEquals("2028", ShowboxdMoviesHelper.browseDateText(comingYearOnly))
+    assertEquals("TBA", ShowboxdMoviesHelper.browseDateText(comingTba))
+    assertEquals("2024", ShowboxdMoviesHelper.browseDateText(released))
+  }
 }

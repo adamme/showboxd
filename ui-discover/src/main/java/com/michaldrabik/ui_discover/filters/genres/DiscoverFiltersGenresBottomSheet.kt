@@ -83,8 +83,7 @@ internal class DiscoverFiltersGenresBottomSheet : BaseBottomSheetFragment(R.layo
 
     val genresNames = genres.map { it.name }
     Genre
-      .values()
-      .filter { it != Genre.CHRISTMAS }
+      .showGenres()
       .sortedBy { requireContext().getString(it.displayName) }
       .forEach { genre ->
         val chip = Chip(requireContext()).apply {

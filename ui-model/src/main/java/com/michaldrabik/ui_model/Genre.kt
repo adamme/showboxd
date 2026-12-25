@@ -28,5 +28,18 @@ enum class Genre(
 
   companion object {
     fun fromSlug(slug: String) = entries.find { it.slug.equals(slug, ignoreCase = true) }
+
+    fun movieGenres(): List<Genre> = entries
+
+    fun showGenres(): List<Genre> = entries.filter { it != CHRISTMAS }
+
+    fun partitionPinned(
+      sortedGenres: List<Genre>,
+      pinnedGenres: Set<Genre>,
+    ): Pair<List<Genre>, List<Genre>> {
+      val pinned = sortedGenres.filter { it in pinnedGenres }
+      val unpinned = if (pinned.isNotEmpty()) sortedGenres.filter { it !in pinnedGenres } else sortedGenres
+      return pinned to unpinned
+    }
   }
 }

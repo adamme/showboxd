@@ -74,4 +74,43 @@ class CollectionItemFilterTest {
     assertThat(filter.filterGenres(christmasMovie, listOf("christmas"))).isTrue()
     assertThat(filter.filterGenres(nonChristmasMovie, listOf("christmas"))).isFalse()
   }
+
+  @Test
+  fun `Genre movieGenres includes CHRISTMAS while showGenres excludes CHRISTMAS`() {
+    val movieGenres = com.michaldrabik.ui_model.Genre
+      .movieGenres()
+    val showGenres = com.michaldrabik.ui_model.Genre
+      .showGenres()
+
+    assertThat(movieGenres).contains(com.michaldrabik.ui_model.Genre.CHRISTMAS)
+    assertThat(movieGenres).contains(com.michaldrabik.ui_model.Genre.TIME_TRAVEL)
+    assertThat(showGenres).doesNotContain(com.michaldrabik.ui_model.Genre.CHRISTMAS)
+    assertThat(showGenres).contains(com.michaldrabik.ui_model.Genre.TIME_TRAVEL)
+    assertThat(showGenres).hasSize(movieGenres.size - 1)
+  }
+
+  @Test
+  fun `Genre partitionPinned separates pinned genres first without duplicates`() {
+    val sorted = listOf(
+      com.michaldrabik.ui_model.Genre.ACTION,
+      com.michaldrabik.ui_model.Genre.CHRISTMAS,
+      com.michaldrabik.ui_model.Genre.DRAMA,
+      com.michaldrabik.ui_model.Genre.TIME_TRAVEL,
+    )
+    val (pinned, unpinned) = com.michaldrabik.ui_model.Genre.partitionPinned(
+      sorted,
+      setOf(com.michaldrabik.ui_model.Genre.DRAMA, com.michaldrabik.ui_model.Genre.CHRISTMAS),
+    )
+
+    assertThat(pinned)
+      .containsExactly(
+        com.michaldrabik.ui_model.Genre.CHRISTMAS,
+        com.michaldrabik.ui_model.Genre.DRAMA,
+      ).inOrder()
+    assertThat(unpinned)
+      .containsExactly(
+        com.michaldrabik.ui_model.Genre.ACTION,
+        com.michaldrabik.ui_model.Genre.TIME_TRAVEL,
+      ).inOrder()
+  }
 }

@@ -116,9 +116,8 @@ internal class CollectionFiltersGenreBottomSheet : BaseBottomSheetFragment(R.lay
       clearButton.visibleIf(genres.isNotEmpty())
 
       val selectedNames = genres.map { it.name }.toSet()
-      val sortedAll = Genre.values().sortedBy { requireContext().getString(it.displayName) }
-      val pinned = sortedAll.filter { it in pinnedGenres }
-      val unpinned = if (pinned.isNotEmpty()) sortedAll.filter { it !in pinnedGenres } else sortedAll
+      val sortedAll = Genre.movieGenres().sortedBy { requireContext().getString(it.displayName) }
+      val (pinned, unpinned) = Genre.partitionPinned(sortedAll, pinnedGenres)
 
       val hasPinned = pinned.isNotEmpty()
       genresPinnedHeader.visibleIf(hasPinned)

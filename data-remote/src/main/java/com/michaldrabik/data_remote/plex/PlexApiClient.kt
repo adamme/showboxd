@@ -20,6 +20,45 @@ class PlexApiClient @Inject constructor(
   private val config: ScrobConfigProvider,
 ) {
 
+  internal data class PlexCandidate(
+    val ratingKey: String,
+    val title: String,
+    val guids: List<String>,
+  )
+
+  companion object {
+    internal fun buildTargetGuids(
+      tmdbId: Long,
+      tvdbId: Long,
+      imdbId: String,
+    ): Set<String> =
+      buildSet {
+        if (tmdbId > 0L) add("tmdb://$tmdbId")
+        if (tvdbId > 0L) add("tvdb://$tvdbId")
+        if (imdbId.startsWith("tt", ignoreCase = true)) add("imdb://${imdbId.lowercase()}")
+      }
+
+    internal fun selectMatchingRatingKey(
+      candidates: List<PlexCandidate>,
+      targetGuids: Set<String>,
+      title: String,
+    ): String? {
+      if (candidates.isEmpty()) return null
+      var titleFallbackKey: String? = null
+      for (candidate in candidates) {
+        val ratingKey = candidate.ratingKey.trim()
+        if (ratingKey.isEmpty()) continue
+        if (targetGuids.isNotEmpty() && candidate.guids.any { it.trim().lowercase() in targetGuids }) {
+          return ratingKey
+        }
+        if (titleFallbackKey == null && title.isNotEmpty() && candidate.title.trim().equals(title, ignoreCase = true)) {
+          titleFallbackKey = ratingKey
+        }
+      }
+      return titleFallbackKey
+    }
+  }
+
   suspend fun removeShowFromContinueWatching(
     tmdbId: Long,
     tvdbId: Long,
@@ -56,11 +95,7 @@ class PlexApiClient @Inject constructor(
     title: String,
   ): String? {
     val cleanTitle = title.trim()
-    val targetGuids = buildSet {
-      if (tmdbId > 0L) add("tmdb://$tmdbId")
-      if (tvdbId > 0L) add("tvdb://$tvdbId")
-      if (imdbId.startsWith("tt")) add("imdb://${imdbId.lowercase()}")
-    }
+    val targetGuids = buildTargetGuids(tmdbId, tvdbId, imdbId)
 
     if (cleanTitle.isNotEmpty()) {
       val hubJson = fetchJson("$baseUrl/hubs/search?query=${encode(cleanTitle)}&includeGuids=1&limit=15", token)
@@ -106,30 +141,23 @@ class PlexApiClient @Inject constructor(
     title: String,
   ): String? {
     if (metadataArr == null || metadataArr.length() == 0) return null
-    var titleFallbackKey: String? = null
-    for (i in 0 until metadataArr.length()) {
-      val item = metadataArr.optJSONObject(i) ?: continue
-      val ratingKey = item.optString("ratingKey").trim()
-      if (ratingKey.isEmpty()) continue
-
-      val guids = item.optJSONArray("Guid")
-      if (guids != null && targetGuids.isNotEmpty()) {
-        for (g in 0 until guids.length()) {
-          val guidId = guids.optJSONObject(g)?.optString("id")?.trim()?.lowercase().orEmpty()
-          if (guidId in targetGuids) {
-            return ratingKey
-          }
+    val candidates = (0 until metadataArr.length()).mapNotNull { i ->
+      val item = metadataArr.optJSONObject(i) ?: return@mapNotNull null
+      val guidsArr = item.optJSONArray("Guid")
+      val guids = if (guidsArr != null) {
+        (0 until guidsArr.length()).mapNotNull { g ->
+          guidsArr.optJSONObject(g)?.optString("id")
         }
+      } else {
+        emptyList()
       }
-
-      if (titleFallbackKey == null && title.isNotEmpty()) {
-        val itemTitle = item.optString("title").trim()
-        if (itemTitle.equals(title, ignoreCase = true)) {
-          titleFallbackKey = ratingKey
-        }
-      }
+      PlexCandidate(
+        ratingKey = item.optString("ratingKey"),
+        title = item.optString("title"),
+        guids = guids,
+      )
     }
-    return titleFallbackKey
+    return selectMatchingRatingKey(candidates, targetGuids, title)
   }
 
   private fun fetchJson(

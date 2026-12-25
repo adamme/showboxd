@@ -205,4 +205,95 @@ class StatisticsViewModelTest : BaseMockTest() {
 
       job.cancel()
     }
+
+  @Test
+  internal fun `Should compute ratingsBreakdown buckets and prefer season ratings over show rating`() =
+    runTest {
+      val zone = ZoneId.systemDefault()
+      val thisYear = ZonedDateTime.now(zone)
+      val thisYearMs = thisYear.toInstant().toEpochMilli()
+
+      val showWithSeasonRating = Show.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = IdTrakt(100)),
+        runtime = 45,
+        genres = listOf("drama"),
+      )
+      val showFallbackRating = Show.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = IdTrakt(101)),
+        runtime = 30,
+        genres = listOf("comedy"),
+      )
+      coEvery { showsRepository.myShows.loadAll() } returns listOf(showWithSeasonRating, showFallbackRating)
+      coEvery { showsRepository.watchlistShows.loadAll() } returns emptyList()
+      coEvery { showsRepository.hiddenShows.loadAll() } returns emptyList()
+      coEvery { database.episodes.getAllByShowsIds(any()) } returns listOf(
+        TestData.createEpisode().copy(
+          idShowTrakt = 100,
+          idSeason = 1001,
+          seasonNumber = 1,
+          episodeNumber = 1,
+          isWatched = true,
+          lastWatchedAt = thisYear,
+        ),
+        TestData.createEpisode().copy(
+          idShowTrakt = 101,
+          idSeason = 1011,
+          seasonNumber = 1,
+          episodeNumber = 1,
+          isWatched = true,
+          lastWatchedAt = thisYear,
+        ),
+      )
+      coEvery { moviesRepository.myMovies.loadAll() } returns listOf(
+        Movie.EMPTY.copy(
+          ids = Ids.EMPTY.copy(trakt = IdTrakt(200)),
+          runtime = 110,
+          createdAt = thisYearMs,
+          updatedAt = thisYearMs,
+        ),
+      )
+      fun ratingRow(
+        id: Long,
+        type: String,
+        value: Int,
+      ) = com.michaldrabik.data_local.database.model.Rating(
+          idTrakt = id,
+          type = type,
+          rating = value,
+          seasonNumber = null,
+          episodeNumber = null,
+          ratedAt = thisYear,
+          createdAt = thisYear,
+          updatedAt = thisYear,
+        )
+      coEvery { database.ratings.getAllByType("movie") } returns listOf(ratingRow(200L, "movie", 8))
+      coEvery { database.ratings.getAllByType("season") } returns listOf(ratingRow(1001L, "season", 10))
+      coEvery { database.ratings.getAllByType("show") } returns listOf(
+        ratingRow(100L, "show", 2),
+        ratingRow(101L, "show", 6),
+      )
+
+      val job = launch(UnconfinedTestDispatcher()) { SUT.uiState.toList(stateResult) }
+      SUT.loadData(limit = 0, initialDelay = 0)
+
+      val total = stateResult.last().ratingBreakdown!!
+      // Movie: 8 (4.0★), Show 100 uses season rating 10 (5.0★) ignoring show rating 2, Show 101 uses 6 (3.0★)
+      assertThat(total.totalRated).isEqualTo(3)
+      assertThat(total.countsByRating).containsExactly(6, 1, 8, 1, 10, 1)
+      assertThat(total.averageStars).isWithin(0.01f).of(4.0f)
+
+      SUT.selectTab(StatisticsTab.MOVIES)
+      val moviesOnly = stateResult.last().ratingBreakdown!!
+      assertThat(moviesOnly.totalRated).isEqualTo(1)
+      assertThat(moviesOnly.countsByRating).containsExactly(8, 1)
+      assertThat(moviesOnly.averageStars).isWithin(0.01f).of(4.0f)
+
+      SUT.selectTab(StatisticsTab.SHOWS)
+      val showsOnly = stateResult.last().ratingBreakdown!!
+      assertThat(showsOnly.totalRated).isEqualTo(2)
+      assertThat(showsOnly.countsByRating).containsExactly(6, 1, 10, 1)
+      assertThat(showsOnly.averageStars).isWithin(0.01f).of(4.0f)
+
+      job.cancel()
+    }
 }

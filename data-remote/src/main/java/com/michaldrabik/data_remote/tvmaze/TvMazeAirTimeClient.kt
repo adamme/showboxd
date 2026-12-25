@@ -27,6 +27,28 @@ class TvMazeAirTimeClient @Inject constructor(
     private const val BASE_URL = "https://api.tvmaze.com"
     private const val CACHE_TTL_MS = 6L * 3600L * 1000L // Re-check every 6 hours for schedule changes
     private const val NEGATIVE_CACHE_TTL_MS = 12L * 3600L * 1000L
+
+    internal fun buildShowCacheKey(
+      tvdbId: Long,
+      imdbId: String,
+      title: String,
+    ): String? =
+      when {
+        imdbId.startsWith("tt") -> "imdb:$imdbId"
+        tvdbId > 0L -> "tvdb:$tvdbId"
+        title.isNotBlank() -> "title:${title.trim().lowercase()}"
+        else -> null
+      }
+
+    internal fun parseAirStampToUtc(airstamp: String?): ZonedDateTime? {
+      val clean = airstamp?.trim().orEmpty()
+      if (clean.isEmpty() || clean == "null") return null
+      return runCatching {
+        ZonedDateTime.parse(clean).withZoneSameInstant(ZoneOffset.UTC)
+      }.onFailure {
+        Timber.w(it, "Failed to parse TVMaze airstamp: $clean")
+      }.getOrNull()
+    }
   }
 
   private data class CachedShowId(
@@ -51,12 +73,7 @@ class TvMazeAirTimeClient @Inject constructor(
   ): ZonedDateTime? = withContext(Dispatchers.IO) {
     if (seasonNumber <= 0 || episodeNumber <= 0) return@withContext null
 
-    val showKey = when {
-      imdbId.startsWith("tt") -> "imdb:$imdbId"
-      tvdbId > 0L -> "tvdb:$tvdbId"
-      title.isNotBlank() -> "title:${title.trim().lowercase()}"
-      else -> return@withContext null
-    }
+    val showKey = buildShowCacheKey(tvdbId, imdbId, title) ?: return@withContext null
     val epKey = "$showKey:s${seasonNumber}e$episodeNumber"
     val now = System.currentTimeMillis()
 
@@ -115,13 +132,7 @@ class TvMazeAirTimeClient @Inject constructor(
   ): ZonedDateTime? {
     val obj = fetchJson("$BASE_URL/shows/$tvmazeShowId/episodebynumber?season=$seasonNumber&number=$episodeNumber")
       ?: return null
-    val airstamp = obj.optString("airstamp", "").trim()
-    if (airstamp.isEmpty() || airstamp == "null") return null
-    return runCatching {
-      ZonedDateTime.parse(airstamp).withZoneSameInstant(ZoneOffset.UTC)
-    }.onFailure {
-      Timber.w(it, "Failed to parse TVMaze airstamp: $airstamp")
-    }.getOrNull()
+    return parseAirStampToUtc(obj.optString("airstamp", ""))
   }
 
   private fun fetchJson(url: String): JSONObject? =

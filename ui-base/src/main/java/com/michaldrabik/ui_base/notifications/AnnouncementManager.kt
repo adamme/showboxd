@@ -3,7 +3,6 @@ package com.michaldrabik.ui_base.notifications
 import android.content.Context
 import androidx.work.WorkManager
 import com.michaldrabik.common.extensions.nowUtc
-import com.michaldrabik.common.extensions.nowUtcDay
 import com.michaldrabik.common.extensions.toMillis
 import com.michaldrabik.common.extensions.toZonedDateTime
 import com.michaldrabik.data_local.LocalDataSource
@@ -46,6 +45,77 @@ class AnnouncementManager @Inject constructor(
 
   companion object {
     private const val MOVIE_MIN_THRESHOLD_DAYS = 30L
+
+    internal data class ScheduledMovieAlert(
+      val category: MovieReleaseCategory,
+      val releaseDate: LocalDate,
+      val delayMillis: Long,
+      val dedupKey: String,
+    )
+
+    internal fun computeMovieAnnouncementAlerts(
+      movieTmdbId: Long,
+      movieTraktId: Long,
+      movieReleased: LocalDate?,
+      enrichedReleaseDate: String,
+      enrichedVodDate: String,
+      isStreamingFirst: Boolean,
+      notifyTheaters: Boolean,
+      notifyVod: Boolean,
+      notifyHour: Int,
+      notifyMinute: Int,
+      notifiedSet: Set<String>,
+      nowLocal: ZonedDateTime,
+      horizonDays: Long = MOVIE_MIN_THRESHOLD_DAYS,
+    ): List<ScheduledMovieAlert> {
+      val zone = nowLocal.zone
+      val today = nowLocal.toLocalDate()
+      val horizon = today.plusDays(horizonDays)
+
+      val vodDate = MovieMetadataEnricher.parseLocalDate(enrichedVodDate)
+        ?: if (isStreamingFirst) {
+          MovieMetadataEnricher.parseLocalDate(enrichedReleaseDate) ?: movieReleased
+        } else {
+          null
+        }
+      val theatricalDate = if (!isStreamingFirst) {
+        (MovieMetadataEnricher.parseLocalDate(enrichedReleaseDate) ?: movieReleased)
+          ?.takeIf { vodDate == null || it != vodDate }
+      } else {
+        null
+      }
+
+      val candidates = buildList {
+        if (notifyTheaters && theatricalDate != null) {
+          add(theatricalDate to MovieReleaseCategory.THEATERS)
+        }
+        if (notifyVod && vodDate != null) {
+          add(vodDate to MovieReleaseCategory.VOD_STREAMING)
+        }
+      }
+
+      val alerts = mutableListOf<ScheduledMovieAlert>()
+      val tmdbOrTrakt = movieTmdbId.takeIf { it > 0L } ?: movieTraktId
+      for ((releaseDate, category) in candidates) {
+        if (releaseDate.isBefore(today) || releaseDate.isAfter(horizon)) continue
+        val dedupKey = "$tmdbOrTrakt:${category.name}"
+        if (notifiedSet.any { it == dedupKey || it.startsWith("$dedupKey:") }) continue
+
+        val targetZdt = releaseDate.atTime(notifyHour, notifyMinute).atZone(zone)
+        val delayMs = Duration.between(nowLocal, targetZdt).toMillis()
+        if (delayMs < 0L) continue
+
+        alerts.add(
+          ScheduledMovieAlert(
+            category = category,
+            releaseDate = releaseDate,
+            delayMillis = delayMs,
+            dedupKey = dedupKey,
+          ),
+        )
+      }
+      return alerts
+    }
   }
 
   private val logFormatter by lazy { DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy, HH:mm") }
@@ -235,46 +305,29 @@ class AnnouncementManager @Inject constructor(
         plotHint = movie.overview,
       )
 
-      val vodDate = MovieMetadataEnricher.parseLocalDate(enriched.vodDate)
-        ?: if (enriched.isStreamingFirst) {
-          MovieMetadataEnricher.parseLocalDate(enriched.releaseDate) ?: movie.released
-        } else {
-          null
-        }
-      val theatricalDate = if (!enriched.isStreamingFirst) {
-        (MovieMetadataEnricher.parseLocalDate(enriched.releaseDate) ?: movie.released)
-          ?.takeIf { vodDate == null || it != vodDate }
-      } else {
-        null
-      }
-
-      val candidates = buildList {
-        if (notifyTheaters && theatricalDate != null) {
-          add(theatricalDate to MovieReleaseCategory.THEATERS)
-        }
-        if (notifyVod && vodDate != null) {
-          add(vodDate to MovieReleaseCategory.VOD_STREAMING)
-        }
-      }
-
-      for ((releaseDate, category) in candidates) {
-        if (releaseDate.isBefore(today) || releaseDate.isAfter(horizon)) continue
-        val tmdbOrTrakt = movie.ids.tmdb.id.takeIf { it > 0L } ?: movie.traktId
-        val dedupKey = "$tmdbOrTrakt:${category.name}"
-        if (notifiedSet.any { it == dedupKey || it.startsWith("$dedupKey:") }) continue
-
-        val targetZdt = releaseDate.atTime(notifyHour, notifyMinute).atZone(zone)
-        val delayMs = Duration.between(nowLocal, targetZdt).toMillis()
-        if (delayMs < 0L) continue
-
+      val alerts = computeMovieAnnouncementAlerts(
+        movieTmdbId = movie.ids.tmdb.id,
+        movieTraktId = movie.traktId,
+        movieReleased = movie.released,
+        enrichedReleaseDate = enriched.releaseDate,
+        enrichedVodDate = enriched.vodDate,
+        isStreamingFirst = enriched.isStreamingFirst,
+        notifyTheaters = notifyTheaters,
+        notifyVod = notifyVod,
+        notifyHour = notifyHour,
+        notifyMinute = notifyMinute,
+        notifiedSet = notifiedSet,
+        nowLocal = nowLocal,
+      )
+      for (alert in alerts) {
         movieAnnouncementScheduler.scheduleAnnouncement(
           context = context,
           movie = movie,
           language = language,
-          category = category,
+          category = alert.category,
           isNetflix = enriched.isNetflix,
-          delayMillis = delayMs,
-          dedupKey = dedupKey,
+          delayMillis = alert.delayMillis,
+          dedupKey = alert.dedupKey,
         )
       }
     }

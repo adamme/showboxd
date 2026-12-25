@@ -322,4 +322,50 @@ class MovieMetadataEnricherTest {
     assertEquals(null, MovieMetadataEnricher.normalizeRottenTomatoesUrl("N/A"))
     assertEquals(null, MovieMetadataEnricher.normalizeRottenTomatoesUrl(""))
   }
+
+  @Test
+  fun `isChristmasText detects December holiday movies and avoids false positives`() {
+    assertTrue(
+      MovieMetadataEnricher.isChristmasText(
+        title = "Elf",
+        plot = "Raised as an oversized helper at the North Pole.",
+      ),
+    )
+    assertTrue(
+      MovieMetadataEnricher.isChristmasText(
+        title = "The Holdovers",
+        plot = "A cranky teacher stays on campus over winter break.",
+      ),
+    )
+    assertTrue(
+      MovieMetadataEnricher.isChristmasText(
+        title = "Eight Crazy Nights",
+        plot = "A festive animated musical comedy.",
+      ),
+    )
+    assertTrue(
+      MovieMetadataEnricher.isChristmasText(
+        title = "Untitled Festive Film",
+        plot = "Two strangers fall in love during a snowy Hanukkah celebration in December.",
+      ),
+    )
+    assertTrue(
+      MovieMetadataEnricher.isChristmasText(
+        title = "Winter Miracle",
+        plot = "A family gathers on Christmas Eve to save the town bakery.",
+      ),
+    )
+    assertFalse(
+      MovieMetadataEnricher.isChristmasText(
+        title = "Roman Holiday",
+        plot = "A princess explores Rome by herself after sneaking out of the embassy.",
+      ),
+    )
+    assertFalse(
+      MovieMetadataEnricher.isChristmasText(
+        title = "Inception",
+        plot = "A thief finds himself trapped inside a dream world.",
+      ),
+    )
+  }
 }

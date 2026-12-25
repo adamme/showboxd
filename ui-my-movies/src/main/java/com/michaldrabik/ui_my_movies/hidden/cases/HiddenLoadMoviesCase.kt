@@ -2,6 +2,7 @@ package com.michaldrabik.ui_my_movies.hidden.cases
 
 import com.michaldrabik.common.Config
 import com.michaldrabik.common.dispatchers.CoroutineDispatchers
+import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.repository.TranslationsRepository
 import com.michaldrabik.repository.images.MovieImagesProvider
 import com.michaldrabik.repository.movies.MoviesRepository
@@ -118,7 +119,14 @@ class HiddenLoadMoviesCase @Inject constructor(
     }
 
   private fun List<CollectionListItem.MovieItem>.filterByGenre(genres: List<String>) =
-    filter { genres.isEmpty() || it.movie.genres.any { genre -> genre.lowercase() in genres } }
+    filter { item ->
+      genres.isEmpty() ||
+        item.movie.genres.any { genre -> genre.lowercase() in genres } ||
+        ("time-travel" in genres &&
+          MovieMetadataEnricher.isTimeTravelText(item.movie.title, item.movie.overview, item.movie.genres)) ||
+        ("christmas" in genres &&
+          MovieMetadataEnricher.isChristmasText(item.movie.title, item.movie.overview, item.movie.genres))
+    }
 
   suspend fun loadTranslation(
     movie: Movie,

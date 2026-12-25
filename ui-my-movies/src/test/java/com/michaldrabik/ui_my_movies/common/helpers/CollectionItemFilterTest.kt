@@ -53,4 +53,25 @@ class CollectionItemFilterTest {
     assertThat(filter.filterUpcoming(releasingTomorrow, UpcomingFilter.UPCOMING)).isTrue()
     assertThat(filter.filterUpcoming(futureYearNoDate, UpcomingFilter.UPCOMING)).isTrue()
   }
+
+  @Test
+  fun `filterGenres matches christmas genre for December holiday movies`() {
+    val christmasMovie = movieItem(released = LocalDate.of(2003, 11, 7)).copy(
+      movie = Movie.EMPTY.copy(
+        title = "Elf",
+        overview = "Raised by Santa's elves at the North Pole.",
+        genres = listOf("comedy", "family"),
+      ),
+    )
+    val nonChristmasMovie = movieItem(released = LocalDate.of(1953, 8, 27)).copy(
+      movie = Movie.EMPTY.copy(
+        title = "Roman Holiday",
+        overview = "A princess explores Rome by herself.",
+        genres = listOf("romance", "comedy"),
+      ),
+    )
+
+    assertThat(filter.filterGenres(christmasMovie, listOf("christmas"))).isTrue()
+    assertThat(filter.filterGenres(nonChristmasMovie, listOf("christmas"))).isFalse()
+  }
 }

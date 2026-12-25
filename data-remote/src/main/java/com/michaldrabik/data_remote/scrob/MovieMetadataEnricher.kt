@@ -57,6 +57,7 @@ class MovieMetadataEnricher @Inject constructor(
     )
 
     private val TIME_TRAVEL_QIDS = setOf("Q182154", "Q2750812", "Q1047698")
+    private val CHRISTMAS_QIDS = setOf("Q28026639", "Q19809", "Q106996", "Q130881", "Q315796", "Q172578")
 
     private val HALLOWEEN_KEYWORDS = listOf(
       "halloween", "horror", "thriller", "slasher", "haunted", "ghost", "vampire",
@@ -64,10 +65,63 @@ class MovieMetadataEnricher @Inject constructor(
       "frankenstein", "nosferatu", "exorcist", "conjuring", "terrifier", "scream",
     )
 
-    private val CHRISTMAS_KEYWORDS = listOf(
-      "christmas", "xmas", "santa", "scrooge", "grinch", "holiday", "mistletoe",
-      "north pole", "nutcracker", "krampus", "reindeer", "noel", "yule", "december",
-      "snowman", "gingerbread", "home alone", "elf",
+    private val CHRISTMAS_REGEX = Regex(
+      """\b(christmas\w*|x[\s-]?mas|santa(?:\s+claus)?|mrs\.?\s*claus|kris\s+kringle|saint\s+nick|st\.?\s*nick|father\s+christmas|scrooge|grinch|krampus|nutcracker|mistletoe|north\s+pole|reindeer|rudolph|frosty|gingerbread|eggnog|candy\s+cane\w*|yule(?:tide)?|noel|nativity|hanukkah|chanukah|menorah|dreidel|kwanzaa|boxing\s+day|winter\s+solstice|polar\s+express|home\s+alone|nakatomi|sleigh|tinsel|stocking\s+stuffer\w*|december\s+2[45]|dec\.?\s*2[45]|(?:christmas|december|winter|festive)\s+holiday\w*|holiday\s+(?:season|spirit|cheer|magic|miracle|romance|comedy|special|party|tradition\w*|eve|wish|feast|gift\w*|shop\w*|tree|lights))\b""",
+      RegexOption.IGNORE_CASE,
+    )
+
+    private val CHRISTMAS_CLASSIC_TITLES = setOf(
+      "elf",
+      "the holiday",
+      "holiday inn",
+      "die hard",
+      "die hard 2",
+      "gremlins",
+      "love actually",
+      "its a wonderful life",
+      "it s a wonderful life",
+      "the family stone",
+      "the holdovers",
+      "the nightmare before christmas",
+      "trading places",
+      "tokyo godfathers",
+      "klaus",
+      "arthur christmas",
+      "the polar express",
+      "jingle all the way",
+      "bad santa",
+      "the santa clause",
+      "the santa clause 2",
+      "the santa clause 3",
+      "a boy called christmas",
+      "violent night",
+      "red one",
+      "spirited",
+      "noelle",
+      "the christmas chronicles",
+      "last christmas",
+      "happiest season",
+      "single all the way",
+      "deck the halls",
+      "four christmases",
+      "the family man",
+      "while you were sleeping",
+      "fred claus",
+      "jack frost",
+      "rise of the guardians",
+      "miracle on 34th street",
+      "a christmas story",
+      "a christmas carol",
+      "white christmas",
+      "national lampoons christmas vacation",
+      "national lampoon s christmas vacation",
+      "the muppet christmas carol",
+      "scrooged",
+      "the snowmen",
+      "the snowman",
+      "joyeux noel",
+      "eight crazy nights",
+      "the hebrew hammer",
     )
 
     private val HUMAN_DATE_FORMATTERS = listOf(
@@ -143,9 +197,22 @@ class MovieMetadataEnricher @Inject constructor(
       return HALLOWEEN_KEYWORDS.any { haystack.contains(it) }
     }
 
-    fun isChristmasMatch(title: String, genre: String, plot: String): Boolean {
-      val haystack = "$title $genre $plot".lowercase(Locale.US)
-      return CHRISTMAS_KEYWORDS.any { haystack.contains(it) }
+    fun isChristmasMatch(title: String, genre: String, plot: String): Boolean =
+      isChristmasText(title, plot, if (genre.isNotBlank()) listOf(genre) else emptyList())
+
+    fun isChristmasText(
+      title: String,
+      plot: String,
+      genres: List<String> = emptyList(),
+    ): Boolean {
+      if (genres.any { it.equals("christmas", true) || it.equals("holiday", true) }) {
+        return true
+      }
+      val normTitle = normalizeTitle(title)
+      if (normTitle in CHRISTMAS_CLASSIC_TITLES) {
+        return true
+      }
+      return CHRISTMAS_REGEX.containsMatchIn("$title $plot")
     }
 
     private val TIME_TRAVEL_REGEX = Regex(
@@ -986,6 +1053,8 @@ class MovieMetadataEnricher @Inject constructor(
       title = title,
       year = year,
       releaseDate = cleanRel,
+      isTimeTravel = isTimeTravelText(title, plotHint, genresHint),
+      isChristmas = isChristmasText(title, plotHint, genresHint),
       genre = genresHint.firstOrNull().orEmpty(),
       plot = plotHint,
       posterUrl = posterHint,
@@ -1144,11 +1213,13 @@ class MovieMetadataEnricher @Inject constructor(
     }
     val vodDate = streamingLocal?.let(::formatHumanDate).orEmpty()
 
-    // 4. Wikidata Time Travel + Netflix distributor check
+    // 4. Wikidata Time Travel + Christmas + Netflix distributor check
     var isTimeTravel = isTimeTravelText(cleanTitle, resolvedPlot, genresHint)
+    var isChristmas = isChristmasText(cleanTitle, resolvedPlot, genresHint)
     if (resolvedImdbId.isNotBlank()) {
       queryWikidataSignals(resolvedImdbId)?.let { wd ->
         if (wd.isTimeTravel) isTimeTravel = true
+        if (wd.isChristmas) isChristmas = true
         if (wd.isNetflix) isNetflix = true
       }
     }
@@ -1156,6 +1227,10 @@ class MovieMetadataEnricher @Inject constructor(
     // 5. Wikipedia plot fallback if still missing
     if (resolvedPlot.isBlank()) {
       resolvedPlot = fetchWikipediaSummary(cleanTitle, year).orEmpty()
+      if (resolvedPlot.isNotBlank()) {
+        if (!isTimeTravel && isTimeTravelText(cleanTitle, resolvedPlot, genresHint)) isTimeTravel = true
+        if (!isChristmas && isChristmasText(cleanTitle, resolvedPlot, genresHint)) isChristmas = true
+      }
     }
 
     val hasTheatricalWindowFirst = origReleaseLocal != null &&
@@ -1199,6 +1274,7 @@ class MovieMetadataEnricher @Inject constructor(
       isNetflix = isNetflix,
       isStreamingFirst = effectiveStreamingFirst,
       isTimeTravel = isTimeTravel,
+      isChristmas = isChristmas,
       genre = effectiveGenre,
       plot = resolvedPlot,
       posterUrl = resolvedPoster,
@@ -1702,11 +1778,12 @@ class MovieMetadataEnricher @Inject constructor(
     return vodCalendarCache
   }
 
-  // ---- Wikidata Signals (Netflix & Time Travel) ----
+  // ---- Wikidata Signals (Netflix, Time Travel & Christmas) ----
 
   private data class WikidataSignals(
     val isNetflix: Boolean = false,
     val isTimeTravel: Boolean = false,
+    val isChristmas: Boolean = false,
   )
 
   private fun queryWikidataSignals(imdbId: String): WikidataSignals? {
@@ -1726,6 +1803,7 @@ class MovieMetadataEnricher @Inject constructor(
       val bindings = JSONObject(raw).getJSONObject("results").getJSONArray("bindings")
       var netflix = false
       var timeTravel = false
+      var christmas = false
       for (i in 0 until bindings.length()) {
         val row = bindings.optJSONObject(i) ?: continue
         val dist = row.optJSONObject("distLabel")?.optString("value").orEmpty()
@@ -1742,8 +1820,21 @@ class MovieMetadataEnricher @Inject constructor(
         ) {
           timeTravel = true
         }
+        if (CHRISTMAS_QIDS.any { genreUri.endsWith(it) || subjectUri.endsWith(it) } ||
+          genreLabel.contains("christmas", true) ||
+          subjectLabel.contains("christmas", true) ||
+          genreLabel.contains("hanukkah", true) ||
+          subjectLabel.contains("hanukkah", true) ||
+          genreLabel.contains("chanukah", true) ||
+          subjectLabel.contains("chanukah", true) ||
+          genreLabel.contains("kwanzaa", true) ||
+          subjectLabel.contains("kwanzaa", true) ||
+          genreLabel.contains("holiday film", true)
+        ) {
+          christmas = true
+        }
       }
-      WikidataSignals(isNetflix = netflix, isTimeTravel = timeTravel)
+      WikidataSignals(isNetflix = netflix, isTimeTravel = timeTravel, isChristmas = christmas)
     }.getOrNull()
   }
 
@@ -1834,6 +1925,8 @@ class MovieMetadataEnricher @Inject constructor(
       isNetflix = cleanNetflix,
       isStreamingFirst = cleanStreamingFirst,
       isTimeTravel = obj.optBoolean("isTimeTravel"),
+      isChristmas = obj.optBoolean("isChristmas") ||
+        isChristmasText(title, obj.optString("plot").ifBlank { plotHint }),
       genre = obj.optString("genre"),
       plot = obj.optString("plot").ifBlank { plotHint },
       posterUrl = obj.optString("posterUrl").ifBlank { posterHint },
@@ -1859,6 +1952,7 @@ class MovieMetadataEnricher @Inject constructor(
       .put("isNetflix", m.isNetflix)
       .put("isStreamingFirst", m.isStreamingFirst)
       .put("isTimeTravel", m.isTimeTravel)
+      .put("isChristmas", m.isChristmas)
       .put("genre", m.genre)
       .put("plot", m.plot)
       .put("posterUrl", m.posterUrl)

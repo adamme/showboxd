@@ -254,4 +254,51 @@ class ShowboxdMoviesHelperTest {
     )
     assertEquals(listOf("Beta", "Alpha"), sorted.map { it.movie.title })
   }
+
+  @Test
+  fun `filterAndSortBrowse matches christmas genre via Wikidata flag, classics, or December holiday plot`() {
+    val plotHoliday = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(50L)),
+        title = "Snowed In",
+        year = 2024,
+        genres = listOf("comedy", "romance"),
+        overview = "Stranded at a cabin on Christmas Eve, two rivals find holiday spirit.",
+      ),
+      priority = MoviePriority.HIGH,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "Snowed In",
+        year = 2024,
+        stage = LifecycleStage.AVAILABLE,
+      ),
+    )
+    val wikidataFlag = WatchlistMovieEntry(
+      movie = Movie.EMPTY.copy(
+        ids = Ids.EMPTY.copy(trakt = com.michaldrabik.ui_model.IdTrakt(51L)),
+        title = "Silent Night",
+        year = 2023,
+        genres = listOf("action"),
+      ),
+      priority = MoviePriority.MEDIUM,
+      isHearted = false,
+      userRatingStars = null,
+      enriched = EnrichedMovieMetadata(
+        title = "Silent Night",
+        year = 2023,
+        isChristmas = true,
+        stage = LifecycleStage.AVAILABLE,
+      ),
+    )
+    val nonHoliday = entry(52L, "Roman Holiday", movieGenres = listOf("romance"))
+
+    val matches = ShowboxdMoviesHelper.filterAndSortBrowse(
+      allEntries = listOf(plotHoliday, wikidataFlag, nonHoliday),
+      query = "",
+      filterMode = BrowseFilterMode.ALL,
+      selectedGenreSlugs = setOf("christmas"),
+    )
+    assertEquals(listOf("Snowed In", "Silent Night"), matches.map { it.movie.title })
+  }
 }

@@ -1,6 +1,7 @@
 package com.michaldrabik.ui_my_movies.common.helpers
 
 import com.michaldrabik.common.extensions.nowUtcDay
+import com.michaldrabik.data_remote.scrob.MovieMetadataEnricher
 import com.michaldrabik.ui_base.utilities.extensions.removeDiacritics
 import com.michaldrabik.ui_model.UpcomingFilter
 import com.michaldrabik.ui_my_movies.common.recycler.CollectionListItem
@@ -51,6 +52,16 @@ class CollectionItemFilter @Inject constructor() {
     genres: List<String>,
   ): Boolean {
     if (genres.isEmpty()) {
+      return true
+    }
+    if ("time-travel" in genres &&
+      MovieMetadataEnricher.isTimeTravelText(item.movie.title, item.movie.overview, item.movie.genres)
+    ) {
+      return true
+    }
+    if ("christmas" in genres &&
+      MovieMetadataEnricher.isChristmasText(item.movie.title, item.movie.overview, item.movie.genres)
+    ) {
       return true
     }
     return item.movie.genres.any { genre -> genre.lowercase() in genres }

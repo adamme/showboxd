@@ -10,6 +10,7 @@ enum class Genre(
   ADVENTURE("adventure", R.string.textGenreAdventure),
   ANIMATION("animation", R.string.textGenreAnimation),
   ANIME("anime", R.string.textGenreAnime),
+  CHRISTMAS("christmas", R.string.textGenreChristmas),
   COMEDY("comedy", R.string.textGenreComedy),
   CRIME("crime", R.string.textGenreCrime),
   DOCUMENTARY("documentary", R.string.textGenreDocumentary),
